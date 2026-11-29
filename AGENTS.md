@@ -1,0 +1,74 @@
+# PlotPin — Agent Guide
+
+> Local-first single-user campaign mapper. Tauri 2 + React 18 + TypeScript strict + Leaflet 1.9 (`CRS.Simple`). No database, no network, no telemetry.
+
+This file is the single source of truth for AI-agent behavior in this repo (OpenCode). Edit behavior here.
+
+## How to work in this repo
+
+1. **Read the frozen contracts first** — they outrank any issue text:
+   - `docs/PlotPin Technical Specification.md` (v1.1: build rules, INV-1..6, FR-1..8, DoD §13)
+   - `docs/PlotPin Architecture & Design Doc.md` (seam interfaces, pipelines, store shape)
+   - `docs/PlotPin campaign.json Schema v1.md` (on-disk format draft; Tech Spec §4.2 is normative on conflicts)
+   - `docs/PlotPin Visual UX Wireframes.html` (Iteration 4 frozen layout + tokens)
+2. **Build in dependency order** — each layer compiles and tests green before the next:
+   `domain/` → Rust core + `storage/` client → `viewport/` + canvas layer → React shell + store → panels/lookup/links/recovery → Playwright E2E.
+3. **Route every mutation through `dispatch(command)`** (`src/domain/`): apply → push inverse → mark dirty → `AutosaveScheduler.tick()` (2 s idle debounce). No component mutates store state directly.
+4. **Verify before finishing**: `npm run typecheck`, `npm run lint` (includes zero-network + seam-boundary rules), schema round-trip tests, and any INV-1..6 tests touching your change. E2E happy paths: onboarding ≤15 min, lookup ≤3 interactions, recovery drill, quit-with-unsaved guard, mode-toggle fuzz, ghost containment.
+
+## Rules that fail the build when broken
+
+- **Terminology contract (binding):** UI strings, docs, and UX copy say **Pin / Map / Campaign / Event**. The word `marker` lives in code types only — never in a user-facing string. `journalLinks` renders as **"Event Links"**.
+- **Two seams only.** `storage/` (persistence) and `viewport/` (raster, coord transforms, overlays). See dependency rules below.
+- **Player Mode boundary is one function:** `projectPlayerView(doc): PlayerProjection` in `src/domain/playerProjection.ts`. Player Mode renders exclusively from the projection — never from `store.campaign`, never via CSS hiding, never by component branching on the flag. `playerVisible` defaults to `false`; an unset field hides, never leaks. Ghost Preview (15% opacity, non-interactive, GM Mode only) is the single declared INV-6 exception and must stay typed as such plus behind its top-bar kill-switch.
+- **Frame path stays clean:** zero React reconciliation during pan/zoom. React → commands for authoring; Leaflet → events for viewport. `CoordMapper` owns all arithmetic; nothing outside `viewport/` multiplies by zoom factors.
+- **Atomic persistence (Rust owns writes):** tmp → fsync → rotate `.bak` → rename → fsync dir. Invalid state never reaches the writer (TS validates, Rust re-validates). `.bak` holds the newest file proven valid; corrupt live files are preserved as `campaign.json.corrupt-<ts>`, never deleted. App never boots an empty campaign over existing files.
+- **Zero network:** any `fetch`/socket import fails lint. No telemetry, no analytics, Tauri updater disabled.
+- **TypeScript strict, zero `any`** in `domain/`, `storage/`, `viewport/`.
+
+```
+# Module dependency rules (enforced by dependency-cruiser in CI)
+ui → store → domain → (nothing)
+ui → viewport (bridge only)
+storage/ (TS client) → domain (types only)
+viewport/ → domain (types only)
+domain/ → nothing              # pure, no imports above it
+Rust core → serde/jsonschema only
+```
+
+## Invariants (all release-blocking, all automated)
+
+| ID | Statement |
+|----|-----------|
+| INV-1 | Crash at any save instruction leaves old *or* new complete valid file |
+| INV-2 | Saving invalid state is impossible |
+| INV-3 | Recovery never drops data silently (quarantine + `campaign.recovery-report.md`) |
+| INV-4 | Pin/panel deletion is soft in session (undoable), hard only after confirm + successful save |
+| INV-5 | PlayerProjection contains zero entities with `playerVisible === false`, including nested panel bodies and link targets; exports/screenshots/clipboard in Player Mode read the projection |
+| INV-6 | Ghost Preview never reaches Player Mode, export, screenshot, or sharing contexts |
+
+Property tests: crash-injection across the pipeline (INV-1), `apply ∘ inverse = identity` for every command (undo), randomized-doc leak sweep + rapid-toggle fuzzing (INV-5/6). Fixtures: F0 smoke, F1 referential stress, **F2 perf gate** (8000×6000, 500+ pins), F3/F4 advisory, F-crash, F-leak adversarial visibility mixes.
+
+## Performance budgets (G4)
+
+p95 input-to-frame < 100 ms per interaction class (pan/zoom/add/drag) on F2; cold start ≤ 3 s on F2; mode-toggle + projection build ≤ 150 ms on F2 (advisory); ghost layer must not regress P-1. Red path binds: G4 failure at Day 4 ⇒ Kill or one time-boxed 2-day Tiling pivot; second red kills. Tiling (R1.4) lands behind the Viewport Seam, never before.
+
+## Stack & layout
+
+Tauri 2 · React 18 · TypeScript strict · Leaflet 1.9 `CRS.Simple` · Zustand (serializable domain state only) · Vitest + Playwright + property tests. Toolchain pinned via `.nvmrc` + `package.json` engines.
+
+```
+src/domain/      # types, schema binding, commands + inverses, playerProjection.ts
+src/storage/     # TS client over Rust core (the ONLY door to disk)
+src/viewport/    # RasterSource, CoordMapper, CanvasLayer, HitTest, overlays
+src/ui/          # React components incl. ViewModeToggle, GhostLayer, read-only Player Pin Card
+src/store/       # Zustand stores (ui / campaign / status / undo, cap 100, coalesced text)
+src-tauri/       # load_campaign, save_campaign, lock/unlock, probe_asset + atomic pipeline
+schemas/         # campaign.schema.v1.json — normative grammar, validated on load AND write
+tests/fixtures/ # F0–F4, F-crash, F-leak (deterministic generator)
+docs/ADRs/       # one ADR per seam + one for the PlayerProjection boundary (DoD)
+```
+
+## Open questions — do not decide unilaterally
+
+DD-1 `journalLinks` derived projection (recommended) vs author-editable · DD-2 default locale DE/EN · DD-5 GM/Player shortcuts · DD-6 route-recording interaction · DD-7 pin-overlap rule (interim: "offset + expand on hover" behind a constant) · OQ1 brand · OQ4 packaging · OQ6 georeferencing (default: no; if ever reversed, sidecar field only, never in render path). Flag: Roadmap dating (22 Feb vs 07 Mar 2027; Stage 1 from 7 Dec vs Stage 0 ending 5 Dec) needs PM confirmation.

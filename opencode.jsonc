@@ -1,0 +1,81 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // PlotPin — local-first campaign mapper (Tauri 2 + React 18 + TS strict).
+  // AGENTS.md is auto-loaded as the canonical agent guide; the `instructions`
+  // below ensure the frozen contracts are also always in context.
+  // No model pinned here — uses the user's default. Set "model" explicitly
+  // if the team standardises on one (e.g. "provider/model-name").
+  "instructions": [
+    "docs/PlotPin Technical Specification.md",
+    "docs/PlotPin Architecture & Design Doc.md",
+    "docs/PlotPin campaign.json Schema v1.md"
+  ],
+  "formatter": true,
+  "watcher": {
+    "ignore": [
+      "dist/**",
+      "build/**",
+      "src-tauri/target/**",
+      "playwright-report/**",
+      "test-results/**",
+      "node_modules/**"
+    ]
+  },
+  "permissions": [
+    {
+      "action": "shell",
+      "resource": "npm run typecheck*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "npm run lint*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "npm run test*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "npm run schema:check*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "npx tsc *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "npx vitest*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "npx playwright*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "npx depcruise*",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "cargo *",
+      "effect": "allow"
+    },
+    {
+      "action": "shell",
+      "resource": "git push *",
+      "effect": "ask"
+    },
+    {
+      "action": "shell",
+      "resource": "rm -rf *",
+      "effect": "deny"
+    }
+  ]
+}

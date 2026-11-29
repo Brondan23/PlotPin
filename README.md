@@ -1,0 +1,33 @@
+# PlotPin — Your campaign, pinned.
+
+Local-first, single-user campaign mapper (Tauri 2 + React 18 + TypeScript strict + Leaflet `CRS.Simple`). No database, no network, no telemetry.
+
+## Quickstart
+
+```bash
+nvm use        # pinned in .nvmrc (Node 22)
+npm ci
+npm run typecheck
+npm run lint
+npm run test
+npm run dev    # Tauri dev shell (Stage 1 target; browser prototype Stage 0 only)
+```
+
+## Frozen contracts (read before coding)
+
+- `docs/PlotPin Technical Specification.md` — build rules, INV-1..6, FR-1..8
+- `docs/PlotPin Architecture & Design Doc.md` — seam interfaces, pipelines, store shape
+- `docs/PlotPin campaign.json Schema v1.md` — on-disk format draft
+- `docs/PlotPin Visual UX Wireframes.html` — Iteration 4 frozen layout + tokens
+- `docs/ADRs/` — seam + PlayerProjection decisions (DoD)
+- `AGENTS.md` — canonical AI-agent instructions
+
+## Layout
+
+`src/domain/` · `src/storage/` · `src/viewport/` · `src/ui/` · `src/store/` · `src-tauri/` · `schemas/` · `tests/fixtures/` (F0–F4, F-crash, F-leak).
+
+## Compliance notes for agents
+
+- UI copy: **Pin / Map / Campaign / Event** (code type `marker` never user-facing; links shown as **Event Links**).
+- Player Mode renders only from `projectPlayerView()`; `playerVisible` defaults to `false`.
+- Rust core owns writes (tmp → fsync → `.bak` → rename → fsync dir). Zero network (lint-enforced).

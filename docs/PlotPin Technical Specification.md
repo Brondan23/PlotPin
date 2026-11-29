@@ -1,0 +1,393 @@
+# PlotPin — Technical Specification
+
+**Status:** Ready to implement · v1.1 (updated for Design Handoff freeze: D17 Player View, Q19 Ghost Preview)
+**Base documents:** Product Spec Rev. 3 + PM ratifications (D13–D17), Roadmap v1.1, Design Handoff Rev. 0.4 (frozen), Wireframe Iteration 4 (frozen), UX-Copy Spec (frozen, conditional item)
+**Owner:** Dev Team PlotPin · **Approver:** Brondan (CEO) / PM
+**Scope note:** Defines *how* to build PlotPin. Issue/Milestone slicing follows separately.
+
+### Change log v1.0 → v1.1
+
+| # | Change | Trigger |
+|---|---|---|
+| 1 | Non-goal "player-facing view" replaced by "remote/networked player view"; local **Player Mode** is now in scope (FR-7) | D17 ratification |
+| 2 | Schema v1 extended: `marker.playerVisible`, `marker.visitedAt`, top-level `routes[]`, `partyPosition` | D17; visibility flag pre-provisioned in data model v1 |
+| 3 | New invariants INV-5 (spoiler-leak boundary) and INV-6 (ghost-preview containment), release-blocking | PM decision on INV-V and Q19 |
+| 4 | New functional requirements FR-7 (Player Mode) and FR-8 (Ghost Preview with kill-switch) | Design Handoff Rev. 0.3/0.4 |
+| 5 | Terminology contract added (UI: Pin/Map/Campaign/Event; code: marker) | UX-Copy Spec §2 |
+| 6 | Stage 0 scope-guard codified; canvas keyboard-focus added to spike agenda | PM directive |
+| 7 | Stage 1 scope extended by Player Mode components C15–C18 | D17 |
+| 8 | Open questions refreshed (DD-1 still open; roadmap date discrepancy flagged) | this revision |
+
+---
+
+## 1. Overview
+
+PlotPin is a **local-first, single-user desktop tool for tabletop RPG campaign planning**: pin markers (places, NPCs, plot hooks) onto an interactive map, attach panels with rich text, look up anything in ≤ 3 interactions — and present the table a **Player Mode** that shows only what the GM chose to reveal. No multiplayer, no VTT, no cloud. The Player Mode is a *presentation state of the same local app* (D17), not a networked client.
+
+**Product identity**
+
+| Field | Value |
+|---|---|
+| Name | PlotPin (internal-only; OQ1 brand check pending, non-blocking) |
+| Claim (EN) | "Your campaign, pinned." |
+| Primary user | The GM (single user), offline, private data |
+
+**Hard rule from the product spec:** **Data loss = zero. Atomic persistence from day 1.** Second hard rule, same rank: **A spoiler leak in Player Mode is a data-loss-class damage event** and is guarded by release-blocking invariants (INV-5/INV-6), not good intentions.
+
+### Terminology contract (binding, from UX-Copy Spec)
+
+- UI surfaces, docs, and UX copy say **Pin**, **Map**, **Campaign**, **Event**.
+- The word **"Marker" survives only in code** (types, internals). No user-facing string may contain it.
+- The `journalLinks` concept is UI-labeled **"Event Links"** pending DD-1 resolution; keep UI strings in the i18n catalog so a DD-1 flip costs strings, not structure.
+
+---
+
+## 2. Tech Stack
+
+| Layer | Choice | Rationale |
+|---|---|---|
+| UI framework | React 18 + TypeScript (strict mode) | Team competency, ecosystem, typed schema contracts |
+| Map rendering | Leaflet with `CRS.Simple` (pixel coordinates) | Proven pan/zoom; pixel space suffices for fantasy maps (OQ6 Step 1 default = **no georeferencing**, Non-Goal 6) |
+| App shell (Stage 1 target) | Tauri 2 | Local-first, small binary, native FS access for atomic writes; browser prototype allowed in Stage 0 only |
+| State | Zustand (or equivalent minimal store) | One directional flow: Store → View; stores hold only serializable domain state |
+| Persistence | Plain files on disk (JSON + assets), **no database** | Transparent, portable, diffable, user-ownable |
+| Testing | Vitest (unit), Playwright (E2E), property tests for persistence and leak invariants | Null-data-loss *and* null-leak verification are automated |
+
+**Constraints**
+
+- Domain logic is UI-framework-agnostic where practical (pure TS modules under `src/domain/`).
+- No runtime network calls. No telemetry. No analytics. Zero-network is CI-enforced (lint fails on any `fetch`/socket import).
+- Node/TS toolchain versions pinned (`.nvmrc`, `package.json` engines).
+
+---
+
+## 3. Architecture
+
+### 3.1 Module map
+
+```
+┌─────────────────────────────────────────────┐
+│                  UI (React)                 │
+│  MapViewport │ PinEditor │ PanelView │      │
+│  LookupBar   │ EventLinkDialog │           │
+│  ViewModeToggle (C15)                       │
+└──────────────┬──────────────────────────────┘
+               │ actions / selectors
+┌──────────────┴──────────────────────────────┐
+│              Store (Zustand)                │
+│  campaign state, mode (gm|player),          │
+│  PlayerProjection (memoized), dirty, error  │
+└───────┬───────────────────────┬─────────────┘
+        │ commands              │ reads
+┌───────┴────────┐   ┌──────────┴─────────────┐
+│ Storage Seam   │   │  Viewport Seam         │
+│ (persistence,  │   │  (raster source,       │
+│ atomic writes, │   │  coord transforms,     │
+│ recovery)      │   │  Route/Party overlays) │
+└────────────────┘   └────────────────────────┘
+```
+
+Two seams only. The **Player Mode boundary lives in the domain layer** (§5.6): one function, one filter point — not the renderer, not CSS (this placement is normative per the frozen design handoff).
+
+**Georef ruling (OQ6):** No georeferencing in v1; pixel coordinates everywhere. If ever reversed, georef enters as an optional sidecar field; any transform must **never live in the render path** (T1–T4).
+
+### 3.2 Directory layout (Stage 1 skeleton)
+
+```
+plotpin/
+├─ src/
+│  ├─ domain/            # types, schema, validation, commands, playerProjection.ts
+│  ├─ storage/           # Storage Seam: TS client over Rust core
+│  ├─ viewport/          # Viewport Seam: raster source, coord mapping, overlays
+│  ├─ ui/                # React components (incl. ViewModeToggle, GhostLayer)
+│  ├─ store/             # Zustand stores
+│  └─ main.tsx / main.rs (Tauri entry)
+├─ schemas/              # campaign.schema.v1.json (normative grammar)
+├─ tests/
+│  ├─ fixtures/          # F0–F4 + F-crash + F-leak (see §8)
+│  └─ e2e/
+└─ docs/
+```
+
+---
+
+## 4. Data Model & File Format
+
+### 4.1 Campaign folder layout
+
+Unchanged from v1.0:
+
+```
+MyCampaign/
+├─ campaign.json      # single source of truth (schemaVersion: 1)
+├─ campaign.json.bak  # last-known-good copy (rotating, see §5.4)
+├─ maps/<map-id>/image.png|jpg|webp
+└─ assets/            # panel images/attachments (optional)
+```
+
+### 4.2 `campaign.json` v1 (frozen schema, extended for D17)
+
+Top level: `meta`, `maps` (**array**, D13), `markers`, `panels`, `journalLinks`, **`routes`**, **`partyPosition`**.
+
+```jsonc
+{
+  "schemaVersion": 1,
+  "meta": { "id": "uuid", "name": "…", "createdAt": "…", "updatedAt": "…", "appVersion": "0.1.0" },
+  "maps": [
+    {
+      "id": "uuid", "name": "Barovia Overview",
+      "imagePath": "maps/<map-id>/image.png",
+      "imageWidth": 8000, "imageHeight": 6000,
+      "initialView": { "x": 4000, "y": 3000, "zoom": 0.5 }
+    }
+  ],
+  "markers": [
+    {
+      "id": "uuid",
+      "mapId": "uuid",
+      "name": "Village of Barovia",
+      "category": "location",           // location | npc | quest | note
+      "geometry": { "type": "point", "x": 1234, "y": 567 },
+      "playerVisible": false,           // NEW (D17). Default false = GM-only. Fail-safe: an unset field hides, never leaks.
+      "visitedAt": null,                // NEW. ISO timestamp when the party reached this pin (Player Mode "Visited on…" badge); null = not visited
+      "panelIds": ["uuid"],
+      "journalEntryIds": ["uuid"],
+      "createdAt": "…", "updatedAt": "…"
+    }
+  ],
+  "panels": [
+    { "id": "uuid", "title": "…", "bodyMarkdown": "…", "assetPaths": ["…"], "createdAt": "…", "updatedAt": "…" }
+  ],
+  "journalLinks": [                     // see DD-1: candidate for derived projection
+    { "id": "uuid", "fromId": "uuid", "toId": "uuid", "label": "foreshadows" }
+  ],
+  "routes": [                           // NEW (D17): planned journeys, rendered in Player Mode
+    { "id": "uuid", "mapId": "uuid", "name": "Road to Vallaki", "points": [{ "x": 0, "y": 0 }],
+      "playerVisible": false, "createdAt": "…", "updatedAt": "…" }
+  ],
+  "partyPosition": {                    // NEW (D17): where the party currently stands + trail
+    "mapId": "uuid", "x": 0, "y": 0,
+    "history": [{ "mapId": "uuid", "x": 0, "y": 0, "at": "2026-11-12T20:00:00Z" }]
+  }
+}
+```
+
+Schema rules (binding):
+
+- **S1** `schemaVersion` from day 1; unknown future major versions rejected with a clear message; minor versions forward-compatible to read.
+- **S2** All `id`s UUID v4, client-generated, immutable.
+- **S3** Referential integrity checked at load; orphans quarantined into `campaign.recovery-report.md`, never silently dropped.
+- **S4** `geometry` is a flat discriminated union (`point` in v1; polygon/line additive later).
+- **S5** `maps` is an **array** (D13).
+- **S6** JSON Schema (`schemas/campaign.schema.v1.json`) is the normative grammar; validation on load **and** write.
+- **S7** *(new)* `playerVisible` defaults to `false` on every pin and route. Any code path that materializes a default of `true` is a defect. Deletion of the field reads as `false`.
+- **S8** *(new)* The Freeze-Review caveat stands: the D17 additions above integrate the ratified decisions (Option B, D17, party/route from the domain model) — final word-for-word mechanics check against the dev schema draft remains part of the freeze protocol, exactly as agreed.
+
+### 4.3 Load pipeline
+
+`read → parse → validate → integrity check (S3) → hydrate store`. Outcomes: clean load, recovery load (from `.bak` with diff summary), or hard stop with readable error. Never partial state flagged as loaded.
+
+### 4.4 Panel body
+
+CommonMark subset (headings, emphasis, lists, links, code, blockquotes, images from `assetPaths`), no arbitrary HTML, sanitized deterministic rendering. In Player Mode, **panel bodies render only from the PlayerProjection** (§5.6) — a GM-only panel never reaches the render tree, not merely hidden.
+
+---
+
+## 5. Persistence & Leak Contract
+
+### 5.1 Atomic write procedure
+
+Unchanged and normative:
+
+1. Serialize full state → `campaign.json.tmp` (same directory).
+2. `fsync` tmp file.
+3. Rename tmp → `campaign.json` (atomic, same volume; cross-volume moves forbidden).
+4. Rotate previous live file into `.bak` slot (§5.4).
+5. `fsync` directory (POSIX; Windows relies on rename atomicity + `.bak`).
+
+Triggers: explicit save, 2 s idle autosave debounce, app close. Invalid state never reaches the writer.
+
+### 5.2 Recovery semantics
+
+Unchanged: `.bak` attempted on live failure; Recovery Mode with loss summary; Safe Mode (read-only repair view) if both fail; the app never boots an empty campaign over existing files.
+
+### 5.3 Persistence invariants (test-mandatory)
+
+- **INV-1** Crash at any instruction during save leaves old *or* new complete valid file (crash-injection property tests).
+- **INV-2** Saving invalid state is impossible.
+- **INV-3** Recovery never drops data silently (quarantine + report).
+- **INV-4** Pin/panel deletion soft in session (undoable), hard only after confirmation + successful save.
+
+### 5.4 Backup rotation (D15)
+
+Unchanged: single-slot `.bak` holding the newest file *proven valid*; rotation metadata in `campaign.json.bak.meta`; corrupted live files preserved as `campaign.json.corrupt-<ts>` — evidence is never deleted.
+
+### 5.5 Concurrency
+
+Unchanged: single-writer via `campaign.lock` (PID + timestamp, stale detection, takeover prompt); second instance blocked.
+
+### 5.6 Spoiler-leak invariants (NEW — release-blocking, rank equal to persistence)
+
+> Corresponds to **INV-V** in the frozen Design Handoff. Renumbered here to fit the invariant register.
+
+- **INV-5 (single boundary):** Player Mode renders exclusively from `projectPlayerView(doc: CampaignDoc): PlayerProjection` — a pure function in `src/domain/playerProjection.ts`. It includes only: pins with `playerVisible === true`, routes with `playerVisible === true`, `partyPosition`, visited badges (`visitedAt`), and panel bodies of player-visible pins. No UI component in Player Mode may read `store.campaign` directly; lint-enforced. Filtering happens at this one point — never in the renderer, never via CSS opacity/display, never by component branching on the flag.
+- **INV-6 (ghost containment):** The Ghost Preview (FR-8) is a *declared exception* to INV-5, existing only in GM Mode, wired to its global kill-switch. Its exception status must be documented at the projection boundary itself (code comment + type distinction), because an undocumented exception is a bug waiting for an owner.
+- **Verification (all release-blocking, not bug-triage):**
+  1. Property test: for randomized campaign docs, `PlayerProjection` contains zero entities with `playerVisible === false` (including nested panel bodies and journal-link targets).
+  2. CI **rapid-toggle fuzzing**: hammering the GM↔Player toggle must never surface a GM-only frame (assertion via projection snapshots per rendered frame).
+  3. Export/share paths (screenshot function, image export, any clipboard payload) must operate on `PlayerProjection` when Player Mode is active — GM-only pins and ghost previews must never reach them. Test class: same severity as INV-1.
+  4. The UX copy string "Nothing was lost" stays frozen-conditional: it may ship only once the `.bak` invariant tests (INV-1..3) are green — coupling truth claims to proof, per UX-Copy Spec.
+
+### 5.7 PlayerProjection shape
+
+```typescript
+interface PlayerProjection {
+  pins: Array<{ pin: Marker; pinCardReadonly: true }>;   // playerVisible only
+  routes: Route[];                                       // playerVisible only
+  partyPosition: PartyPosition;
+  // GM-only panel bodies are structurally absent — not flagged, absent.
+}
+```
+
+Computed once per mode entry and per `dispatch` delta; memoized; never re-derived per frame (frame-path discipline, §6 of the design doc).
+
+---
+
+## 6. Functional Requirements
+
+### FR-1 Map Display (MapViewport)
+
+As v1.0: single raster, pan/zoom 0.1×–4×, `CRS.Simple`, nothing but Leaflet transforms in the frame path, raster behind the Viewport Seam. Additions:
+
+- In Player Mode the viewport renders **Route Overlay (C16)** as a polished gold line with dark casing, **Party Position Marker (C17)**, and visited-pin ✓ badges — all sourced from the projection.
+- Mode switches re-project, never re-load the map.
+
+### FR-2 Pin Management
+
+As v1.0 (create via double-click, move with 8 px snap, edit, confirm-gated delete, canvas rendering). Additions:
+
+- Every pin editing affordance includes the **visibility toggle** (`playerVisible`), surfaced as hollow-pin styling for GM-only pins in GM Mode (Option B, ratified). Hollow is a *reserved* GM-Mode meaning (hidden-from-players), never decorative; tooltip and pin card echo the visibility state redundantly.
+- **Pin-Overlap rendering rule remains normatively open** (Iteration 5 backlog) — implement the interim rule "offset + expand on hover" behind a constant so the frozen behavior can swap without redesign.
+
+### FR-3 Panels — unchanged.
+
+### FR-4 Lookup (G2) — unchanged; ≤ 3 interactions verified in E2E.
+
+### FR-5 Event Links (Journal Links) — unchanged; UI-labeled "Event Links" per terminology contract; DD-1 open.
+
+### FR-6 Campaign Lifecycle — unchanged.
+
+### FR-7 Player Mode (NEW — D17)
+
+- **C15 View Mode Toggle:** Segmented Control in the top bar (decision record; label/switch alternatives rejected, documented). The active mode must be **permanently visible** — a GM must always know which view is on screen. Keyboard shortcuts GM/Player are reserved but **not assigned yet** (open question, see §10).
+- Player Mode is read-only: pan/zoom, pin selection, read-only Pin Card (C18). All mutating commands are unreachable — enforced by the projection boundary (§5.6), not by disabling buttons.
+- Rapid toggling must be safe (INV-5 fuzzing) and fast: mode-entry projection computation ≤ 150 ms on F2 (advisory budget).
+- Undo stacks are per-mode (`undoSlice` holds the GM command stack; Player Mode performs no commands, hence no undo).
+
+### FR-8 Ghost Preview (NEW — Q19, accepted with mandatory equipment)
+
+- In GM Mode, GM-only pins may be rendered as ghost previews at 15 % opacity, non-interactive (not clickable, excluded from hit-testing), so the GM sees what the players *won't*.
+- **Mandatory equipment (all three, release-blocking):**
+  1. **Global kill-switch**, in the same top-bar zone as the View Mode Toggle — one action, immediate, no dialog.
+  2. **Declared INV-6 exception** at the projection boundary (typed distinction, not a comment-only promise).
+  3. **Leak test:** Ghost ON must never reach Player Mode, export, screenshot, or any sharing context (same hardness class as INV-5, test item in §8/F-leak).
+
+---
+
+## 7. Performance Requirements (Goal G4)
+
+| ID | Requirement | Verification |
+|---|---|---|
+| P-1 | p95 input-to-frame < 100 ms for pan, zoom, pin interactions at ≥ 8000×6000 px | Stage 0 spike, then CI regression |
+| P-2 | G4 operational = p95 input-to-frame **per interaction class** (pan/zoom/add/drag) | Frozen measurement plan |
+| P-3 | Fixtures: **F2 gate**, F3/F4 advisory | Deterministic generator |
+| P-4 | Thermal-drift clause (warm-up, interleaved runs) | Harness README |
+| P-5 | Cold start ≤ 3 s on F2 | Startup timing |
+| P-6 | *(new)* Mode toggle + projection build ≤ 150 ms on F2 | CI timing (advisory) |
+| P-7 | *(new)* Ghost layer must not degrade P-1 when enabled | Same harness, ghost on |
+
+**Red path (§7 of product spec, binding):** unchanged — G4 failure at Day 4 ⇒ Kill or one time-boxed 2-day Tiling pivot; second red kills.
+
+**Tiling (R1.4):** unchanged — inside Stage 1, behind the Viewport Seam, never before.
+
+---
+
+## 8. Test Fixtures
+
+| Fixture | Purpose | Contents |
+|---|---|---|
+| F0 | Smoke | Tiny map, 5 pins, 3 panels, 2 links, mixed `playerVisible` |
+| F1 | Referential stress | Orphans, unknown fields, missing `playerVisible` (→ reads false per S7) |
+| F2 | **Perf gate** | 8000×6000, 500+ pins, 300+ panels, dense links, mixed visibility + 3 routes |
+| F3 / F4 | Advisory perf | Mid-size / extreme single-image profiles |
+| F-crash | Persistence tests | Truncated/zero-byte/schema-invalid, tmp leftover, stale lock |
+| **F-leak** *(new)* | INV-5/6 tests | Adversarial visibility mixes: nested GM-only panels linked from visible pins, ghost-enabled docs, border cases of derived projections |
+
+---
+
+## 9. Error Handling & UX
+
+Unchanged from v1.0 (actionable errors, honest dirty state, typed-confirmation quit, centralized strings DE+EN), plus:
+
+- Player Mode inherits the Recovery/Save UX but never shows GM-only hints; its strings come from the frozen UX-Copy Player-View set.
+- The kill-switch and toggle follow the frozen layout contract (Screens 1–9); screens Map-Switcher-Open-State, Pin-Overlap, Export, Truncation are frozen-contract backlog (Iteration 5) — token freeze freezes appearance, **not behavior**; the overlap rule stays normatively open.
+
+---
+
+## 10. Stage 0 Deliverables (Spike Window, 1.–5. Dec 2026)
+
+Four exit artifacts, unchanged — plus the scope guard:
+
+1. **G4 measurement report** (p95 per interaction class, F2 gate, thermal protocol) → Go/Kill/Pivot per red path.
+2. **Persistence design specification** accepted (now covering INV-5/6 verification strategy in outline).
+3. **Frozen `campaign.json` schema v1** — including D17 additions (§4.2), word-for-word freeze review.
+4. **OQ6 Step 1 decision** recorded at kickoff (default: no georeferencing).
+
+**Scope guard (PM directive, binding):** No Player-Mode implementation may displace spike work. Stage 0 measures the **GM core flow**; the Spike agenda additionally carries the **canvas keyboard-focus investigation** (accessibility finding from the design review; verdict feeds Design Handoff Rev. 2/Iteration 5).
+
+**Design-side parallel track (for coordination, not dev deliverable):** Motion values remain Draft until spike data replaces them (post-5.12 Freeze-Addendum); Iteration 5 backlog = measured motion values, canvas-focus verdict, pin-overlap rule, route-recording interaction in GM Mode, ghost-preview finalization per Q19 equipment.
+
+---
+
+## 11. Stage 1 Scope Contract
+
+Everything from v1.0 (Tauri shell, Storage Seam with INV-1..4 automated, Viewport Seam, pins, panels, lookup, event links, multi-map from day one, tiling inside Stage 1, M4b groundwork) **plus, per D17, in priority order after the GM core flow:**
+
+- FR-7 Player Mode: C15 Toggle (segmented control), C16 Route Overlay, C17 Party Position Marker, C18 read-only Player Pin Card.
+- `playerProjection.ts` with lint-enforced boundary + INV-5 property/fuzz/release tests.
+- FR-8 Ghost Preview incl. kill-switch, typed INV-6 exception, F-leak tests.
+- Schema S7/S8 (`playerVisible` fail-safe default, routes, `partyPosition`).
+
+**Explicit non-goals (updated):** multiplayer/networked sessions, VTT features, cloud sync, **remote or multi-device player views** (local Player Mode is in scope), georeferencing (unless OQ6 reverses), plugins, mobile.
+
+---
+
+## 12. Open Questions
+
+| ID | Question | Status |
+|---|---|---|
+| OQ1 | Brand/public-release clearance | Open; blocks release only |
+| OQ4 | Packaging/distribution details | Open; blocks release only |
+| OQ6 | Georeferencing need | Step 1 decided at Stage 0 kickoff (default: no) |
+| **DD-1** | `journalLinks` derived projection vs author-editable | Open; recommended: derived; affects freeze wording |
+| **DD-2** | Default locale for internal milestone (DE/EN) | Open; early Stage 1 |
+| **DD-5** | *(new)* GM/Player keyboard shortcuts (G/P proposed, from design open question 18) | Open; assign before alpha |
+| **DD-6** | *(new)* Route-recording interaction in GM Mode (how routes get created/edited) | Open; Iteration 5 input |
+| **DD-7** | *(new)* Pin-overlap rendering rule (normatively open per freeze review) | Open; interim rule §FR-2 |
+| **FLAG** | Roadmap dating discrepancy: PM's reset message cites "Stage 1 from 7 December / usable 22 Feb 2027" while the dashboard cites usable 07 Mar 2027; "7 December" collides with Stage 0 ending 5 December | Needs PM confirmation of Roadmap v1.1/v1.2 dating before Stage 1 scheduling locks |
+
+---
+
+## 13. Definition of Done (engineering-wide)
+
+- TypeScript strict, zero `any` in domain/storage/viewport.
+- Persistence invariants INV-1..4 **and** leak invariants INV-5..6 covered by automated tests (property, integration, E2E; leak tests release-blocking).
+- JSON Schema validation on load and write; S7 fail-safe default verified.
+- E2E: onboarding ≤ 15 min (G1), lookup ≤ 3 interactions (G2), recovery drill, quit-with-unsaved guard, **mode-toggle fuzz drill**, ghost-containment drill.
+- Perf budgets P-1..P-7 monitored in CI on F2.
+- Terminology contract holds: no user-facing "marker".
+- Docs: README quickstart, ADRs for both seams, plus an ADR for the PlayerProjection boundary.
+
+---
+
+*End of technical specification v1.1 — base for issue breakdown.*

@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+src-tauri/target/
+
+# Tauri / dev artifacts
+*.AppImage
+*.deb
+*.dmg
+*.msi
+*.nsis.zip
+
+# Env / secrets
+.env
+.env.*
+!.env.example
+
+# Campaign data created during dev/E2E (never commit real user data)
+*.campaign.json.tmp
+campaign.lock
+tests/e2e/.tmp/
+playwright-report/
+test-results/
+
+# Logs / OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db

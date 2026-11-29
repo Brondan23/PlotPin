@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PlotPin — Visual UX Wireframes (Iteration 4)</title>
+<style>
+  :root {
+    --color-surface-map: #1a1a1e;
+    --color-surface-panel: #232329;
+    --color-surface-bar: #1f1f24;
+    --color-surface-raised: #2c2c33;
+    --color-text-primary: #e8e8ec;
+    --color-text-secondary: #a0a0ab;
+    --color-accent-action: #6d4aff;
+    --color-pin-enemy: #e05555;
+    --color-pin-quest: #e0a02e;
+    --color-pin-secret: #9a5fd0;
+    --color-pin-location: #4f9ee0;
+    --color-state-success: #3fae62;
+    --color-state-warning: #e0a02e;
+    --color-state-danger: #e05555;
+    --color-route: #f5c04e;
+    --pin-ring-outer: #121215;
+    --pin-ring-halo: #f0f0f4;
+    --radius-card: 8px;
+    --font-size-body: 14px;
+    --font-size-tooltip: 12px;
+    --bar-height: 48px;
+    --statusbar-height: 28px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { background: #121215; color: var(--color-text-primary); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; font-size: var(--font-size-body); padding: 32px 24px 64px; max-width: 1200px; margin: 0 auto; }
+  .doc-header { margin-bottom: 40px; }
+  .doc-header h1 { font-size: 22px; margin-bottom: 6px; }
+  .doc-header p { color: var(--color-text-secondary); font-size: 13px; line-height: 1.5; }
+  .screen-label { margin: 56px 0 12px; display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+  .screen-label h2 { font-size: 16px; }
+  .screen-label span { color: var(--color-text-secondary); font-size: 12px; }
+  .badge { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(109,74,255,0.18); color: #a48fff; border: 1px solid rgba(109,74,255,0.4); }
+  .badge.new { background: rgba(63,174,98,0.15); color: #7fd49a; border-color: rgba(63,174,98,0.4); }
+  .badge.decided { background: rgba(109,74,255,0.22); color: #c7b8ff; border-color: rgba(109,74,255,0.55); }
+
+  .app { width: 100%; height: 640px; border: 1px solid #33333a; border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; background: var(--color-surface-map); position: relative; }
+  .topbar { height: var(--bar-height); background: var(--color-surface-bar); border-bottom: 1px solid #2e2e35; display: flex; align-items: center; padding: 0 16px; gap: 16px; flex-shrink: 0; }
+  .brand { font-weight: 600; font-size: 14px; }
+  .brand em { color: var(--color-accent-action); font-style: normal; }
+  .map-switch { background: var(--color-surface-raised); border: 1px solid #3a3a42; border-radius: 6px; padding: 6px 12px; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .map-switch .chev { color: var(--color-text-secondary); font-size: 10px; }
+  .topbar-spacer { flex: 1; }
+  .save-state { font-size: 12px; color: var(--color-state-success); display: flex; align-items: center; gap: 6px; }
+  .save-state::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--color-state-success); }
+  .icon-btn { width: 30px; height: 30px; border-radius: 6px; background: transparent; border: 1px solid transparent; color: var(--color-text-secondary); display: flex; align-items: center; justify-content: center; font-size: 14px; cursor: pointer; }
+  .icon-btn:hover { background: var(--color-surface-raised); }
+  .icon-btn.disabled { opacity: 0.35; pointer-events: none; }
+  .statusbar { height: var(--statusbar-height); background: var(--color-surface-bar); border-top: 1px solid #2e2e35; display: flex; align-items: center; padding: 0 16px; gap: 20px; font-size: 11px; color: var(--color-text-secondary); flex-shrink: 0; }
+  .main { flex: 1; display: flex; min-height: 0; }
+  .map-area { flex: 1; position: relative; overflow: hidden; }
+
+  .fake-map { position: absolute; inset: 0; background:
+    radial-gradient(circle at 62% 30%, #2b2f24 0%, transparent 34%),
+    radial-gradient(circle at 30% 62%, #24292b 0%, transparent 40%),
+    linear-gradient(155deg, #23231f 0%, #1d1e22 55%, #202124 100%); }
+  .fake-river { position: absolute; left: 18%; top: 8%; width: 8px; height: 88%; background: #2c3d4a; border-radius: 6px; transform: rotate(14deg); }
+  .fake-forest { position: absolute; right: 12%; top: 16%; width: 220px; height: 160px;
+    background: radial-gradient(circle at 40% 40%, #25301f 0%, transparent 70%), radial-gradient(circle at 70% 60%, #25301f 0%, transparent 65%); border-radius: 40%; }
+  .fake-road { position: absolute; left: 24%; top: 46%; width: 46%; height: 4px; background: #3a3630; border-radius: 2px; transform: rotate(-8deg); }
+  .map-caption { position: absolute; right: 16px; bottom: 14px; font-size: 11px; color: rgba(232,232,236,0.4); letter-spacing: 0.4px; }
+
+  .pin { position: absolute; width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--pin-ring-outer); box-shadow: 0 0 0 2px var(--pin-ring-halo), 0 2px 6px rgba(0,0,0,0.5); display: inline-flex; align-items: center; justify-content: center; font-size: 10px; cursor: pointer; }
+  .pin.enemy { background: var(--color-pin-enemy); }
+  .pin.quest { background: var(--color-pin-quest); }
+  .pin.secret { background: var(--color-pin-secret); }
+  .pin.location { background: var(--color-pin-location); }
+  .pin.selected { outline: 2px solid var(--color-accent-action); outline-offset: 3px; }
+  .pin.hollow { background: rgba(255,255,255,0.06) !important; }
+  .pin.static { position: static; }
+  .visited-badge { position: absolute; top: -6px; right: -6px; width: 11px; height: 11px; border-radius: 50%; background: var(--color-state-success); border: 2px solid var(--pin-ring-halo); display: flex; align-items: center; justify-content: center; font-size: 6px; color: #0d1f13; font-weight: 700; }
+
+  .route-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+  .party-marker { position: absolute; width: 28px; height: 28px; border-radius: 50%; background: var(--pin-ring-halo); border: 3px solid var(--color-accent-action); box-shadow: 0 0 0 2px var(--pin-ring-outer), 0 2px 8px rgba(0,0,0,0.6); display: flex; align-items: center; justify-content: center; font-size: 13px; cursor: grab; }
+
+  .tooltip { position: absolute; background: var(--color-surface-raised); border: 1px solid #3a3a42; border-radius: 6px; padding: 5px 10px; font-size: var(--font-size-tooltip); white-space: nowrap; transform: translate(-50%, -130%); box-shadow: 0 4px 12px rgba(0,0,0,0.5); }
+  .placement-hint { position: absolute; left: 50%; bottom: 18px; transform: translateX(-50%); background: rgba(31,31,36,0.92); border: 1px solid #3a3a42; border-radius: 999px; padding: 7px 16px; font-size: 12px; color: var(--color-text-secondary); }
+  .placement-hint kbd { background: var(--color-surface-raised); border: 1px solid #3a3a42; border-radius: 4px; padding: 1px 5px; font-size: 11px; color: var(--color-text-primary); }
+  .ghost-pin { position: absolute; width: 22px; height: 22px; border-radius: 50%; border: 2px dashed var(--color-accent-action); opacity: 0.7; }
+
+  .panel { width: 400px; min-width: 320px; background: var(--color-surface-panel); border-left: 1px solid #2e2e35; display: flex; flex-direction: column; flex-shrink: 0; }
+  .panel-head { padding: 14px 16px 10px; border-bottom: 1px solid #2e2e35; }
+  .type-row { display: flex; gap: 6px; margin-bottom: 10px; align-items: center; flex-wrap: wrap; }
+  .chip { font-size: 11px; padding: 3px 9px; border-radius: 999px; border: 1px solid #3a3a42; color: var(--color-text-secondary); background: var(--color-surface-raised); cursor: pointer; }
+  .chip.active { border-color: var(--color-pin-enemy); color: var(--color-text-primary); background: rgba(224,85,85,0.15); }
+  .gm-flag { margin-left: auto; font-size: 11px; color: var(--color-pin-secret); display: flex; align-items: center; gap: 5px; }
+  .panel-title-input { width: 100%; background: transparent; border: none; border-bottom: 1px solid transparent; color: var(--color-text-primary); font-size: 16px; font-weight: 600; padding: 2px 0 6px; outline: none; font-family: inherit; }
+  .panel-body { flex: 1; padding: 14px 16px; display: flex; flex-direction: column; gap: 12px; min-height: 0; }
+  .event-status { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--color-text-secondary); }
+  .event-status select { background: var(--color-surface-raised); border: 1px solid #3a3a42; color: var(--color-text-primary); border-radius: 6px; padding: 4px 8px; font-size: 12px; font-family: inherit; }
+  .note-editor { flex: 1; background: var(--color-surface-map); border: 1px solid #2e2e35; border-radius: var(--radius-card); padding: 12px; font-size: 13px; line-height: 1.55; overflow: auto; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+  .note-editor .ph { color: #6a6a75; }
+  .note-editor .md-h { font-weight: 700; }
+  .note-editor .md-l { color: var(--color-pin-quest); }
+  .panel-footer { padding: 10px 16px; border-top: 1px solid #2e2e35; display: flex; align-items: center; gap: 12px; }
+  .autosave-indicator { font-size: 11px; color: var(--color-state-success); }
+  .panel-footer .spacer { flex: 1; }
+
+  .card-title { font-size: 16px; font-weight: 600; padding-bottom: 6px; }
+  .readonly-note { flex: 1; background: var(--color-surface-map); border: 1px solid #2e2e35; border-radius: var(--radius-card); padding: 12px; font-size: 13px; line-height: 1.6; overflow: auto; }
+  .readonly-note .md-h { font-weight: 700; }
+  .visited-info { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--color-state-success); }
+
+  .btn { font-family: inherit; font-size: 13px; padding: 8px 16px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; background: var(--color-surface-raised); color: var(--color-text-primary); }
+  .btn.primary { background: var(--color-accent-action); }
+  .btn.primary:hover { filter: brightness(1.12); }
+  .btn.ghost { background: transparent; border-color: #3a3a42; }
+  .btn:focus-visible { outline: 2px solid var(--color-accent-action); outline-offset: 2px; }
+
+  .overlay { position: absolute; inset: 0; background: rgba(10,10,12,0.72); display: flex; align-items: center; justify-content: center; }
+  .dialog { width: 440px; background: var(--color-surface-panel); border: 1px solid #3a3a42; border-radius: 12px; padding: 28px; box-shadow: 0 12px 40px rgba(0,0,0,0.6); }
+  .dialog h3 { font-size: 16px; margin-bottom: 10px; }
+  .dialog p { font-size: 13px; line-height: 1.55; color: var(--color-text-secondary); margin-bottom: 20px; }
+  .dialog p strong { color: var(--color-text-primary); }
+  .dialog-actions { display: flex; gap: 10px; }
+  .dialog .btn { flex: 1; text-align: center; }
+
+  .empty-state { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; }
+  .empty-state h4 { font-size: 15px; font-weight: 600; }
+  .empty-state p { font-size: 13px; color: var(--color-text-secondary); margin-bottom: 14px; }
+
+  .save-failed { font-size: 12px; color: var(--color-state-danger); display: flex; align-items: center; gap: 6px; }
+  .save-failed::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--color-state-danger); }
+  .retry-btn { font-size: 12px; padding: 3px 12px; border-radius: 999px; background: var(--color-state-danger); border: none; color: #fff; cursor: pointer; font-family: inherit; }
+  .banner { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); background: var(--color-surface-raised); border: 1px solid var(--color-state-danger); border-radius: 10px; padding: 14px 18px; width: 480px; box-shadow: 0 10px 30px rgba(0,0,0,0.55); z-index: 10; }
+  .banner h4 { font-size: 14px; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; }
+  .banner h4::before { content: "⚠"; color: var(--color-state-danger); }
+  .banner p { font-size: 12px; line-height: 1.5; color: var(--color-text-secondary); margin-bottom: 12px; }
+  .banner p strong { color: var(--color-text-primary); }
+  .banner-actions { display: flex; gap: 10px; }
+  .banner .btn { font-size: 12px; padding: 7px 14px; }
+
+  .view-toggle { display: flex; background: var(--color-surface-raised); border: 1px solid #3a3a42; border-radius: 8px; padding: 2px; gap: 2px; }
+  .view-toggle span { font-size: 12px; padding: 5px 14px; border-radius: 6px; color: var(--color-text-secondary); cursor: pointer; }
+  .view-toggle span.on { background: var(--color-accent-action); color: #fff; font-weight: 600; }
+
+  .board { position: relative; height: 240px; border-radius: 10px; border: 1px solid #33333a; overflow: hidden; margin-bottom: 10px; }
+  .board-tag { position: absolute; top: 10px; left: 14px; font-size: 11px; letter-spacing: 0.6px; z-index: 5; padding: 3px 10px; border-radius: 999px; background: rgba(10,10,12,0.55); }
+  .compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; margin-top: 18px; }
+  .opt-card { background: var(--color-surface-panel); border: 1px solid #3a3a42; border-radius: 12px; padding: 20px; }
+  .opt-card.recommended { border-color: var(--color-accent-action); box-shadow: 0 0 0 1px rgba(109,74,255,0.4); }
+  .opt-card.decided { border-color: var(--color-state-success); box-shadow: 0 0 0 1px rgba(63,174,98,0.4); }
+  .opt-card.rejected { opacity: 0.75; }
+  .opt-card h3 { font-size: 14px; margin-bottom: 4px; }
+  .opt-card .verdict { font-size: 11px; color: var(--color-state-danger); }
+  .opt-card .verdict.rec { color: var(--color-state-success); }
+  .opt-demo { background: var(--color-surface-map); border-radius: 8px; padding: 14px; display: flex; gap: 14px; align-items: center; margin-bottom: 4px; flex-wrap: wrap; }
+  .legend-line { font-size: 11px; color: var(--color-text-secondary); margin-top: 10px; line-height: 1.6; }
+
+  .findings-table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 12px; }
+  .findings-table th { text-align: left; color: var(--color-text-secondary); font-weight: 600; padding: 8px 10px; border-bottom: 1px solid #3a3a42; }
+  .findings-table td { padding: 8px 10px; border-bottom: 1px solid #2a2a31; vertical-align: top; color: var(--color-text-primary); line-height: 1.5; }
+  .sev-critical { color: var(--color-state-danger); font-weight: 700; }
+  .sev-moderate { color: var(--color-state-warning); font-weight: 600; }
+  .sev-done { color: var(--color-state-success); font-weight: 600; }
+</style>
+</head>
+<body>
+
+<div class="doc-header">
+  <h1>PlotPin — Visual UX Wireframes <span class="badge">ITERATION 4 — PM Review 2026-11-29 incorporated</span></h1>
+  <p><strong>PM decisions now baked in:</strong> D17 (Player View ratified, Stage-0 priority guard), Option B hollow pin (re-validation below), Segmented Control toggle (decided), palette conditional on mid-tone proof. New in this iteration: Screen 9 (semantics re-validation — the critical finding), Screen 5 extended with the mid-tone case, Screen 8 rewritten as a decision record.</p>
+</div>
+
+<!-- ============================================================ -->
+<!-- PM FINDINGS DISPOSITION -->
+<!-- ============================================================ -->
+<div class="screen-label"><h2>PM Findings — disposition table</h2><span>every finding from the PM review of Iteration 3, its fix, and where it lives in this iteration</span></div>
+<table class="findings-table">
+  <tr><th>PM Finding</th><th>Severity</th><th>Fix in this iteration</th><th>Status</th></tr>
+  <tr>
+    <td><strong>F1:</strong> Hollow pin double-semantics — "hollow = invisible to players" collides with hollow as a normal pin style; can a GM tell which pin is hidden while in Player Mode?</td>
+    <td class="sev-critical">Critical</td>
+    <td>Screen 9: re-validation proves the collision <em>cannot occur in Player Mode</em> (GM-only pins are filtered out — there is nothing hollow to confuse), and GM Mode keeps exactly one hollow meaning. Disambiguation rule written into the panel and tooltips.</td>
+    <td class="sev-done">Resolved — Screen 9</td>
+  </tr>
+  <tr>
+    <td><strong>F2:</strong> Toggle variants presented without team recommendation</td>
+    <td class="sev-moderate">Moderate</td>
+    <td>Screen 8 rewritten as decision record: Segmented Control <strong>decided by PM</strong>, matches the team's own analysis; alternatives marked "rejected, documented" as ordered.</td>
+    <td class="sev-done">Resolved — Screen 8</td>
+  </tr>
+  <tr>
+    <td><strong>F3:</strong> Contrast proof lacks a mid-tone map case</td>
+    <td class="sev-moderate">Moderate</td>
+    <td>Screen 5 extended with a mid-tone forest/satellite-style swatch alongside dark and parchment. Palette freeze now unblocked once PM accepts all three cases.</td>
+    <td class="sev-done">Resolved — Screen 5</td>
+  </tr>
+  <tr>
+    <td><strong>F4:</strong> PM inline comments never arrived — tracker item open</td>
+    <td class="sev-moderate">Moderate</td>
+    <td>PM declared the review itself closes the item. Handoff Rev. 0.4 tracker set to "closed by PM review".</td>
+    <td class="sev-done">Closed</td>
+  </tr>
+  <tr>
+    <td><strong>F5:</strong> Question 13 (Player View ratification) blocking Spec Rev 4</td>
+    <td class="sev-critical">Critical</td>
+    <td>PM ratified as <strong>D17</strong> with scope guard: Player View must not delay Stage 0 (Dec 1–5); GM core flow has priority in the spike. Design team's job done; Spec Rev 4 drafting passes to PM-side workflow — Handoff Rev. 0.4 records D17 as binding input.</td>
+    <td class="sev-done">Ratified (D17)</td>
+  </tr>
+</table>
+
+<!-- ================= SCREEN 9: SEMANTICS RE-VALIDATION (NEW) ================= -->
+<div class="screen-label">
+  <h2>Screen 9 — Hollow-pin semantics re-validation <span class="badge new">NEW — resolves PM Finding F1 (Critical)</span></h2>
+  <span>Question posed by PM: "Can a GM in Player Mode distinguish which pin is hidden, when hollow is the normal state?" Answer, with the reasoning laid bare:</span>
+</div>
+
+<div class="compare-grid">
+  <div class="opt-card decided">
+    <h3>Analysis A — Player Mode: the question dissolves</h3>
+    <span class="verdict rec">No collision possible — and here is the proof</span>
+    <div class="opt-demo">
+      <span class="pin static location">🏰</span>
+      <span class="pin static quest">⚔</span>
+      <span class="pin static secret">✦</span>
+      <span style="font-size:11px; color:var(--color-text-secondary);">all pins in Player Mode are filled — uniform by construction</span>
+    </div>
+    <ul>
+      <li>INV-V filters GM-only pins <strong>at the data boundary</strong> — a hidden pin is not rendered at all, hollow or otherwise</li>
+      <li>Therefore "which pin is hidden?" is a question with an empty answer set in Player Mode: the player-visible population contains zero GM-only pins, so zero hollow pins exist there</li>
+      <li>The PM concern scenario — GM squints at Player Mode, unsure which hollow dot is secret — cannot arise: there is nothing hollow on screen</li>
+      <li>This holds for whichever visibility option had been chosen (A, B, or C); it is a property of the filter, not of the styling</li>
+    </ul>
+  </div>
+
+  <div class="opt-card decided">
+    <h3>Analysis B — GM Mode: hollow retains exactly one meaning</h3>
+    <span class="verdict rec">Disambiguation rule enforced in panel + tooltip</span>
+    <div class="opt-demo">
+      <span class="pin static enemy"></span>
+      <span class="pin static hollow enemy"></span>
+      <span style="font-size:11px; color:var(--color-text-secondary);">filled = visible · hollow = GM only (one meaning, one place)</span>
+    </div>
+    <ul>
+      <li>Hollow appears in GM Mode only, and only ever means "GM only"</      </li>
+      <li>The style is never used decoratively elsewhere (no hollow as "type accent", no hollow as "dimmed") — written into the render spec as a reserved visual</li>
+      <li>Backed up redundantly: tooltip echo "GM only" (per Copy Spec), panel checkbox "GM only" reflects the same state, and a GM can select any hollow pin to verify its flag in the panel</li>
+      <li>Self-test at F2 density: hollow-vs-filled remains the loudest shape difference in peripheral vision, which is where the DM actually operates during session</li>
+    </ul>
+  </div>
+</div>
+
+<p class="legend-line">
+<strong>Verdict delivered to PM:</strong> Option B survives the re-validation — not because the collision was patched cosmetically, but because it structurally cannot occur: Player Mode's population excludes hidden pins entirely (Analysis A), and GM Mode reserves hollow for exactly one meaning with redundant tooltip/panel echoes (Analysis B). The one residual risk we state honestly: a DM entering Player Mode who expects to "check" a secret's position must remember it cannot be seen there — by design. If PM wants a GM-side "preview mode" (player view with hidden pins ghosted at 15 % opacity, GM-only eyes), that is a small, seam-compatible addition we can sketch in Iteration 5. Decision on that belongs to PM.
+</p>
+
+<!-- ================= SCREEN 5 EXTENDED: MID-TONE CASE ================= -->
+<div class="screen-label">
+  <h2>Screen 5 — Pin contrast proof, now with all three terrain cases <span class="badge new">MID-TONE ADDED — resolves PM Finding F3</span></h2>
+  <span>PM ruling: palette freeze conditional on this proof. Dark, mid-tone, and parchment cases shown; judge the palette here, not in prose.</span>
+</div>
+
+<div class="board" style="background: linear-gradient(155deg, #16161a 0%, #101014 100%);">
+  <span class="board-tag">CASE 1 — DARK MAP (near-black terrain)</span>
+  <div style="position:absolute; left: 6%; top: 52%; display:flex; gap: 22px; align-items:center;">
+    <span class="pin static enemy"></span><span class="pin static quest"></span><span class="pin static secret"></span><span class="pin static location"></span><span class="pin static hollow secret"></span>
+  </div>
+  <span style="position:absolute; left: 4%; top: 30%; font-size:10px; color:#5a5a66;">Double ring holds silhouette on near-black terrain; hollow variant also legible</span>
+</div>
+
+<div class="board" style="background:
+  radial-gradient(circle at 40% 45%, #3e5a3c 0%, transparent 55%),
+  radial-gradient(circle at 68% 25%, #52683f 0%, transparent 45%),
+  linear-gradient(155deg, #4a5f44 0%, #3d5140 55%, #55604a 100%);">
+  <span class="board-tag">CASE 2 — MID-TONE MAP (satellite/forest greens, ≈ 45–55 % luminance)</span>
+  <div style="position:absolute; left: 6%; top: 52%; display:flex; gap: 22px; align-items:center;">
+    <span class="pin static enemy"></span><span class="pin static quest"></span><span class="pin static secret"></span><span class="pin static location"></span><span class="pin static hollow secret"></span>
+  </div>
+  <span style="position:absolute; left: 4%; top: 30%; font-size:10px; color:#d8e4d0;">The adversarial case PM asked for: neither ring matches the mid-luminance background, so the double ring produces separation on BOTH sides simultaneously</span>
+</div>
+
+<div class="board" style="background: linear-gradient(155deg, #efe3c6 0%, #e0d2ae 55%, #e8dabd 100%);">
+  <span class="board-tag" style="color:#efe3c6;">CASE 3 — LIGHT MAP (parchment terrain)</span>
+  <div style="position:absolute; left: 6%; top: 52%; display:flex; gap: 22px; align-items:center;">
+    <span class="pin static enemy"></span><span class="pin static quest"></span><span class="pin static secret"></span><span class="pin static location"></span><span class="pin static hollow secret"></span>
+  </div>
+  <span style="position:absolute; left: 4%; top: 30%; font-size:10px; color:#6b5f43;">Bright parchment: dark outer ring keeps pins crisp; hollow center stays distinguishable from filled via luminance delta</span>
+</div>
+
+<p class="legend-line">Construction unchanged (2 px #121215 outer + 2 px #f0f0f4 halo + type glyph + shadow). The mid-tone case is the strongest argument for the double ring: single-border constructions must pick a side and fail on the other; a matched pair of opposite-luminance rings separates from everything in between. ⚠ Awaiting PM's final palette verdict against all three cases.</p>
+
+<!-- ================= SCREEN 8 REWRITTEN: DECISION RECORD ================= -->
+<div class="screen-label">
+  <h2>Screen 8 — View Mode Toggle: decision record <span class="badge decided">DECIDED BY PM — Segmented Control</span></h2>
+  <span>PM ruling: mode switching is rare but high-risk (spoiler leak on confusion), so the active mode must be permanently visible. Alternatives retained below as "rejected, documented", per PM directive.</span>
+</div>
+
+<div class="compare-grid">
+  <div class="opt-card decided">
+    <h3>Segmented Control — <em style="color:#7fd49a; font-style:normal; font-size:12px;">PM DECISION</em></h3>
+    <span class="verdict rec">Active mode permanently visible; both modes named at all times</span>
+    <div class="opt-demo">
+      <div class="view-toggle"><span class="on">GM</span><span>Player</span></div>
+      <div class="view-toggle" style="margin-left:18px;"><span>GM</span><span class="on">Player</span></div>
+      <span style="font-size:11px; color:var(--color-text-secondary);">both states shown — current mode highlighted, other mode one click away</span>
+    </div>
+    <ul>
+      <li>Current mode readable at a glance from across the table</li>
+      <li>Mirrors the team's Iteration 3 lean and the PM's risk argument — rare, high-stakes switch deserves persistent state visibility</li>
+      <li>Keyboard: ←/→ within the group, plus proposed shortcuts G/P remain open for PM confirmation</li>
+      <li>Announced politely on change (a11y §9, Handoff Rev. 0.4)</li>
+    </ul>
+  </div>
+
+  <div class="opt-card rejected">
+    <h3>Labelled switch — <em style="color:var(--color-state-danger); font-style:normal; font-size:11px;">rejected, documented</em></h3>
+    <span class="verdict">Trivializes a high-risk mode change; hides the off-state</span>
+    <div class="opt-demo">
+      <div style="display:flex; align-items:center; gap:10px;">
+        <span style="font-size:12px; color:var(--color-text-secondary);">Player view</span>
+        <span style="display:inline-block; width:40px; height:22px; border-radius:999px; background:var(--color-accent-action); position:relative;"><span style="position:absolute; right:2px; top:2px; width:18px; height:18px; border-radius:50%; background:#fff;"></span></span>
+      </div>
+    </div>
+    <ul>
+      <li>Shows "on/off", not "GM/Player" — the inactive mode has no name on screen</li>
+      <li>Kept in the record so the reasoning survives; not a live option</li>
+    </ul>
+  </div>
+</div>
+
+<div class="compare-grid" style="grid-template-columns: 1fr;">
+  <div class="opt-card rejected">
+    <h3>Swap-label button — <em style="color:var(--color-state-danger); font-style:normal; font-size:11px;">rejected, documented</em></h3>
+    <span class="verdict">Buries the current mode in a verb; invites toggle confusion</span>
+    <div class="opt-demo">
+      <button class="btn ghost" style="font-size:12px;">Switch to Player view <kbd style="font-size:10px; opacity:0.7; padding:1px 4px; border:1px solid #3a3a42; border-radius:4px;">P</kbd></button>
+    </div>
+    <ul>
+      <li>The control names where a click WILL take you, not where you ARE — exactly backwards for spoiler-risk navigation</li>
+      <li>Documented per PM directive; not a live option</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ================= CARRY-OVER SCREENS ================= -->
+
+<div class="screen-label"><h2>Screens 1–4, 6, 7 — carried over from Iterations 1–3</h2><span>First run · empty campaign · GM Mode workscreen · recovery · visibility options (Screen 6 superseded: Option B now decided, re-validated in Screen 9) · Player Mode</span></div>
+
+<!-- Screen 3 GM Mode (representative, with decided toggle + decided hollow pin) -->
+<div class="app">
+  <div class="topbar">
+    <div class="brand">Plot<em>Pin</em></div>
+    <div class="view-toggle"><span class="on">GM</span><span>Player</span></div>
+    <div class="map-switch">Region Map — The Three Feathers <span class="chev">▼</span></div>
+    <div class="topbar-spacer"></div>
+    <span class="save-state">Saved</span>
+    <button class="icon-btn">↺</button>
+    <button class="icon-btn disabled">↻</button>
+    <button class="icon-btn">⋯</button>
+  </div>
+  <div class="main">
+    <div class="map-area">
+      <div class="fake-map"></div>
+      <div class="fake-river"></div>
+      <div class="fake-forest"></div>
+      <div class="fake-road"></div>
+      <div class="map-caption">WESTFALE ROAD · ZOOM 140%</div>
+
+      <div class="pin quest" style="left: 34%; top: 38%;">⚔</div>
+      <div class="pin location" style="left: 58%; top: 22%;">🏰</div>
+      <div class="pin hollow secret" style="left: 71%; top: 52%;">✦</div>
+      <div class="pin enemy selected" style="left: 46%; top: 44%;"></div>
+      <div class="tooltip" style="left: 46%; top: 44%;">Bandit Ambush</div>
+      <div class="ghost-pin" style="left: 63%; top: 68%;"></div>
+      <div class="placement-hint">Click the map to place the pin — <kbd>Esc</kbd> to cancel</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="type-row">
+          <span class="chip">📍 Location</span>
+          <span class="chip active">⚔ Enemy</span>
+          <span class="chip">🎲 Event</span>
+          <span class="chip">✦ Secret</span>
+          <label class="gm-flag"><input type="checkbox" checked> GM only</label>
+        </div>
+        <input class="panel-title-input" value="Bandit Ambush">
+      </div>
+      <div class="panel-body">
+        <div class="event-status">Status
+          <select><option>Planned</option><option>Hinted</option><option>Triggered</option><option>Resolved</option></select>
+        </div>
+        <div class="note-editor">
+<span class="md-h">## Ambush</span><br>
+Six bandits, one <span class="md-l">veteran leader</span>. They demand toll: 10 gp per traveler.<br><br>
+<span class="md-h">### If fight breaks out</span><br>
+Two archers in the treeline (east side).<br>
+Leader flees at 50% HP — leads to <span class="md-l">hideout</span>.<br><br>
+<span class="md-h">### Loot</span><br>
+• 35 gp, silver locket (secret: initials "E.V.")<br>
+• Letter naming a buyer in Millbrook
+        </div>
+      </div>
+      <div class="panel-footer">
+        <span class="autosave-indicator">✓ Changes save automatically</span>
+        <span class="spacer"></span>
+        <button class="btn ghost" style="font-size:12px; padding:6px 12px;">Delete pin</button>
+      </div>
+    </div>
+  </div>
+  <div class="statusbar"><span>Saved · 12 pins · hollow = GM only (exactly one meaning in GM Mode)</span></div>
+</div>
+
+<!-- Screen 7 Player Mode (carried, representative) -->
+<div class="app">
+  <div class="topbar">
+    <div class="brand">Plot<em>Pin</em></div>
+    <div class="view-toggle"><span>GM</span><span class="on">Player</span></div>
+    <div class="map-switch">Region Map — The Three Feathers <span class="chev">▼</span></div>
+    <div class="topbar-spacer"></div>
+    <span class="save-state">Saved</span>
+    <button class="icon-btn">⋯</button>
+  </div>
+  <div class="main">
+    <div class="map-area">
+      <div class="fake-map"></div>
+      <div class="fake-river"></div>
+      <div class="fake-forest"></div>
+      <div class="fake-road"></div>
+      <div class="map-caption">WESTFALE ROAD · ZOOM 140%</div>
+
+      <svg class="route-svg" viewBox="0 0 800 540" preserveAspectRatio="none">
+        <polyline points="112,270 240,300 330,186 420,225 520,205 580,118"
+          fill="none" stroke="#121215" stroke-width="5" stroke-dasharray="8 6" stroke-linecap="round"/>
+        <polyline points="112,270 240,300 330,186 420,225 520,205 580,118"
+          fill="none" stroke="#f5c04e" stroke-width="2.5" stroke-dasharray="8 6" stroke-linecap="round"/>
+      </svg>
+
+      <div class="pin location" style="left: 28%; top: 50%;">🏰<span class="visited-badge">✓</span></div>
+      <div class="pin quest" style="left: 41%; top: 55%;">⚔<span class="visited-badge">✓</span></div>
+      <div class="pin quest" style="left: 52%; top: 34%;">⚔<span class="visited-badge">✓</span></div>
+      <div class="pin location" style="left: 65%; top: 41%;">🏰<span class="visited-badge">✓</span></div>
+      <div class="pin location selected" style="left: 72%; top: 22%;">🏰</div>
+      <div class="tooltip" style="left: 72%; top: 22%;">Millbrook</div>
+      <div class="party-marker" style="left: 72%; top: 22%;">🧭</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <div class="type-row"><span class="chip active">📍 Location</span><span class="chip" style="border:none; cursor:default;">Visited ✓</span></div>
+        <div class="card-title">Millbrook</div>
+      </div>
+      <div class="panel-body">
+        <div class="visited-info">✓ Visited on 12 Nov 2026</div>
+        <div class="readonly-note">
+<span class="md-h">Millbrook</span><br>
+A river town of about 300 souls. Two bridges, one toll.<br><br>
+<span class="md-h">Places the party knows:</span><br>
+• The Gilded Trout — inn, warm beds, rumors for a coin<br>
+• Ferry master Odo — owes the party a favor<br><br>
+The mayor seeks help with disappearances at the mill.
+        </div>
+      </div>
+      <div class="panel-footer">
+        <span class="autosave-indicator" style="color: var(--color-text-secondary); font-size: 11px;">Read-only view</span>
+      </div>
+    </div>
+  </div>
+  <div class="statusbar"><span>Player view · 5 visited locations · route ≈ 46 miles · read-only · zero GM-only pins exist in this view (INV-V)</span></div>
+</div>
+
+<p class="legend-line">
+<strong>Decision log snapshot after PM review 2026-11-29:</strong> D17 Player View ratified (Stage-0 priority guard noted) · Visibility Option B hollow pin decided, re-validated in Screen 9 · Toggle Segmented Control decided (alternatives documented) · Palette conditional freeze — awaiting PM verdict on the three-case proof in Screen 5. Remaining open: preview-mode-with-ghosted-secrets (PM decision offered in Screen 9), route-recording interaction in GM Mode, map-switcher open state, pin overlap rule, canvas keyboard focus (spike Dec 1–5), long-name truncation, export dialog.
+</p>
+
+</body>
+</html>
