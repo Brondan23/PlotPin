@@ -120,7 +120,6 @@ export function checkReferentialIntegrity(doc: CampaignDoc): readonly IntegrityI
   const issues: IntegrityIssue[] = [];
 
   const mapIds = new Set<string>();
-  const markerIds = new Set<string>();
   const panelIds = new Set<string>();
   /** journalLink endpoints may reference any authored entity (Pins or panels). */
   const entityIds = new Set<string>();
@@ -151,7 +150,6 @@ export function checkReferentialIntegrity(doc: CampaignDoc): readonly IntegrityI
 
   doc.markers.forEach((marker, i) => {
     const path = `/markers/${String(i)}`;
-    markerIds.add(marker.id);
     entityIds.add(marker.id);
     claimId(marker.id, path);
     if (!mapIds.has(marker.mapId)) {

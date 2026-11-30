@@ -100,7 +100,7 @@ export function generateF1(seed: number = F1_DEFAULT_SEED): CampaignDoc {
     },
     playerVisible: i % 2 === 0,
     visitedAt: null,
-    panelIds: [panelIds[i % panelIds.length] ?? mapId],
+    panelIds: [must(panelIds[i % panelIds.length], 'panel')],
     journalEntryIds: [],
     createdAt: timestamp(100 + i),
     updatedAt: timestamp(100 + i),
@@ -125,7 +125,7 @@ export function generateF1(seed: number = F1_DEFAULT_SEED): CampaignDoc {
         },
         // playerVisible deliberately absent (S7 fail-safe).
         visitedAt: null,
-        panelIds: [panelIds[3 % panelIds.length] ?? mapId],
+        panelIds: [must(panelIds[3 % panelIds.length], 'panel')],
         journalEntryIds: [],
         createdAt: timestamp(103),
         updatedAt: timestamp(103),
@@ -147,7 +147,7 @@ export function generateF1(seed: number = F1_DEFAULT_SEED): CampaignDoc {
       },
       // playerVisible deliberately absent (S7 fail-safe).
       visitedAt: null,
-      panelIds: [panelIds[5 % panelIds.length] ?? mapId],
+      panelIds: [must(panelIds[5 % panelIds.length], 'panel')],
       journalEntryIds: [],
       createdAt: timestamp(105),
       updatedAt: timestamp(105),
@@ -156,10 +156,25 @@ export function generateF1(seed: number = F1_DEFAULT_SEED): CampaignDoc {
   if (markers.length !== spec.markerCount) throw new Error('F1: marker count drift');
 
   const journalLinks: JournalLink[] = [
-    { id: nextUuid(rand), fromId: markers[0]?.id ?? mapId, toId: markers[1]?.id ?? mapId, label: 'foreshadows' },
+    {
+      id: nextUuid(rand),
+      fromId: must(markers[0], 'marker').id,
+      toId: must(markers[1], 'marker').id,
+      label: 'foreshadows',
+    },
     // Orphan Event Link endpoint (planted).
-    { id: nextUuid(rand), fromId: markers[1]?.id ?? mapId, toId: ghostLinkId, label: 'leads to' },
-    { id: nextUuid(rand), fromId: markers[2]?.id ?? mapId, toId: markers[4]?.id ?? mapId, label: 'mentions' },
+    {
+      id: nextUuid(rand),
+      fromId: must(markers[1], 'marker').id,
+      toId: ghostLinkId,
+      label: 'leads to',
+    },
+    {
+      id: nextUuid(rand),
+      fromId: must(markers[2], 'marker').id,
+      toId: must(markers[4], 'marker').id,
+      label: 'mentions',
+    },
   ];
   if (journalLinks.length !== spec.journalLinkCount) throw new Error('F1: link count drift');
 
