@@ -19,6 +19,7 @@ npm run dev    # Tauri dev shell (Stage 1 target; browser prototype Stage 0 only
 - `docs/PlotPin Architecture & Design Doc.md` — seam interfaces, pipelines, store shape
 - `docs/PlotPin campaign.json Schema v1.md` — on-disk format draft
 - `docs/PlotPin Visual UX Wireframes.html` — Iteration 4 frozen layout + tokens
+- `docs/design/persistence-design.md` — persistence design spec (Stage 0, pp-00003)
 - `docs/ADRs/` — seam + PlayerProjection decisions (DoD)
 - `AGENTS.md` — canonical AI-agent instructions
 
