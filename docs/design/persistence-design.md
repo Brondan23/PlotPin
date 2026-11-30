@@ -15,10 +15,11 @@ restated here, not re-decided.
 | Date | _pending — recorded on merge of the PR implementing pp-00003_ |
 | Conditions | _none recorded; any review conditions are appended here, never edited away_ |
 
-Acceptance is the PR review of this paper: merging the PR with PM
-approval fills in the date above (follow-up amend if the merge lands
-before the field is filled). The paper is reviewed word-for-word
-against Tech Spec v1.1 §5 before merge (DoD, §9 below).
+Acceptance is the PR review of this paper (PR #43): the review
+approval itself is the acceptance record; merging fills in the date
+above (follow-up amend if the merge lands before the field is
+filled). The paper is reviewed word-for-word against Tech Spec
+v1.1 §5 before merge (DoD, §9 below).
 
 ## 1. Principle
 
@@ -63,7 +64,9 @@ word-for-word review, §9).
 save_campaign(dir, json):
   1  validate(json)                    # JSON Schema (schemas/campaign.schema.v1.json); reject early
   2  containment-check every asset path in json   # canonicalize; must resolve inside dir
-  3  exclusive-create dir/campaign.json.tmp; write(json); fsync(tmp)
+  3  unlink stale dir/campaign.json.tmp if present (safe: single-writer
+     lock guarantees no live writer owns it; a crash may leave one);
+     exclusive-create dir/campaign.json.tmp; write(json); fsync(tmp)
   4  if exists(dir/campaign.json):
        copy-if-needed -> dir/campaign.json.bak      # previous live, proven valid by induction
        write dir/campaign.json.bak.meta { rotatedAt, previousSize }
@@ -93,7 +96,8 @@ the INV-1 crash tests assert (§7).
 
 | Crash point | Live | `.bak` | Outcome on next load |
 |---|---|---|---|
-| Before/during step 3 | old, valid | old, valid | clean load; stray `.tmp` ignored/quarantined |
+| Before/during step 3 | old, valid | old, valid | clean load; stray `.tmp` ignored/quarantined on load, unlinked before next save (§2.2 step 3) |
+| First save (no live file yet), before/during step 3 | none | none | no campaign exists yet; stray `.tmp` unlinked on next save — nothing to recover, nothing lost |
 | Step 4 (copy torn) | old, valid | possibly torn | clean load from live; torn `.bak` re-validated before any use |
 | Step 5 (rename) | old *or* new, both complete | new, valid | clean load; rename is atomic within one volume |
 | Step 6 (dir fsync) | new, valid | valid | clean load |
@@ -141,12 +145,17 @@ containment check, exactly like the live file.
 load_campaign(dir):
   1  acquire lock (campaign.lock: pid + timestamp; §6)
   2  read dir/campaign.json -> parse -> JSON Schema validate
+     -> containment-check every referenced path (imagePath, assetPaths);
+        reject .. traversal and symlink escapes as InvalidPath
+     (a live-file containment failure is a live failure: it triggers
+     the .bak fallback below, exactly like a parse/validate failure)
      -> referential-integrity check (orphans quarantined, S3)
      -> hydrate store
-  3  on any live failure -> read dir/campaign.json.bak
-     -> fully validate (.bak that fails validation is treated as no .bak)
-  4  containment-check every referenced path (imagePath, assetPaths);
-     reject .. traversal and symlink escapes as InvalidPath
+  3  on any live failure (parse, validate, containment, integrity)
+     -> read dir/campaign.json.bak
+     -> fully validate: parse -> JSON Schema validate -> containment
+        check -> integrity check (.bak that fails any step is
+        treated as no .bak)
 ```
 
 Outcomes: **clean load**, **recovery load** (from `.bak` with diff
@@ -177,7 +186,8 @@ with fewer valid bytes than it found.**
   with a readable prompt; it never opens the folder writable.
 - **Stale detection:** timestamp older than 72 h (Architecture Doc
   DD-4, adopted pending PM confirmation) *or* PID demonstrably dead
-  → takeover prompt. Takeover is never silent: the user confirms, and
+  (POSIX `kill(pid, 0)` / Windows `OpenProcess` liveness probe) →
+  takeover prompt. Takeover is never silent: the user confirms, and
   the prompt states the previous holder. DD-4 (72 h sanity for a
   sleeping desktop) is flagged for PM in §9.
 - Lock is released on clean exit; a crash leaves a stale lock, which
@@ -192,7 +202,7 @@ test approach sketched (implementation pp-00012+, M1).
 | ID | Testable condition | Test approach |
 |---|---|---|
 | **INV-1** | For every instruction pointer in §2.2, a crash there leaves old *or* new complete valid `campaign.json` (never partial), and at least one of live/`.bak` valid. | Native crash-injection harness: kill the Rust core mid-pipeline at injected syscall boundaries × ≥100 permutations (Architecture Doc §6); property test asserts the §2.4 matrix on every run. Fixture: F-crash. |
-| **INV-2** | No store state failing JSON Schema validation can reach a write call, from either TS or IPC. | Negative tests: feed schema-invalid / containment-violating payloads to `save_campaign` and to the TS serializer; assert rejection + typed error + dirty flag retained. Round-trip suite: valid fixture (F0/F2) survives load→save→load byte-equivalent semantically. |
+| **INV-2** | No store state failing JSON Schema validation can reach a write call, from either TS or IPC. | Negative tests: feed schema-invalid / containment-violating payloads to `save_campaign` and to the TS serializer; assert rejection + typed error + dirty flag retained. Round-trip suite: valid fixture (F0/F2) survives load→save→load semantically equivalent (byte-stable for generated fixtures). |
 | **INV-3** | Every recovery and integrity event produces a `campaign.recovery-report.md` entry *before* any byte changes; nothing is dropped without a named disposition. | Golden tests on F-crash + F1: truncated/zero-byte/schema-invalid live, both-invalid, orphaned references. Assert report contents, `.corrupt-<ts>` preservation, and that Safe Mode writes nothing. |
 | **INV-4** | Pin/panel deletion is soft in session (undoable); it becomes hard only after user confirmation *and* a successful save of the post-delete state. | Command-level tests: delete → undo restores identity (apply ∘ inverse = identity property test, Architecture Doc fork D2); delete → save-failure keeps the entity recoverable; delete → confirm → successful save removes it from disk. Coalesced text edits (500 ms) share the same inverse path. Undo cap 100. |
 

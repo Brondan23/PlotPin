@@ -49,4 +49,4 @@ the prototype graduates to Stage 1 except the numbers.
 
 - UI copy: **Pin / Map / Campaign / Event** (code type `marker` never user-facing; links shown as **Event Links**).
 - Player Mode renders only from `projectPlayerView()`; `playerVisible` defaults to `false`.
-- Rust core owns writes (tmp → fsync → `.bak` → rename → fsync dir). Zero network (lint-enforced).
+- Rust core owns writes (tmp → fsync → `.bak` → rename → fsync dir). Single-slot `.bak` (newest proven-valid file; no history stack in v1 — OS/user backups own deeper history). Zero network (lint-enforced).
