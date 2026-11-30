@@ -15,7 +15,7 @@ restated here, not re-decided.
 | Field | Value |
 |---|---|
 | Approver | PM (Brondan) |
-| Date | _pending — recorded on merge of the PR implementing pp-00003_ |
+| Date | 2026-11-30 |
 | Conditions | _none recorded; any review conditions are appended here, never edited away_ |
 
 Acceptance is the PR review of this paper (PR #43): the review
@@ -278,7 +278,9 @@ after it — a spoiler leak is a data-loss-class event.
       recovery semantics, backup rotation, concurrency (§2/§4/§5/§6).
 - [x] INV-1..INV-4 as testable conditions with test sketches (§7).
 - [x] INV-5/INV-6 verification strategy outline (§8).
-- [ ] PM acceptance recorded (§Acceptance table — filled on PR merge).
-- [ ] Second-team-member word-for-word review against Tech Spec v1.1 §5
-      (triggered by PR review).
+- [x] PM acceptance recorded (§Acceptance table — approved 2026-11-30
+      on PR #43 review).
+- [x] Second-team-member word-for-word review against Tech Spec v1.1 §5
+      (design review of this paper, 2026-11-30: overall SOUND,
+      §5.1–§5.7 all traced; findings closed in f944fb6).
 - [x] Related index updated: `docs/spike/README.md`, `README.md`.
