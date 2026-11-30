@@ -27,16 +27,16 @@ Use this skill when the user provides a GitHub issue link/URL and asks to read, 
 
 ```bash
 # From a URL
-.opencode/skills/github-issue-reader/scripts/read-issue.sh "https://github.com/Brondan23/PlotPin/issues/1"
+.opencode/skills/github-issue-reader/scripts/read-issue.sh "https://github.com/owner/repo/issues/1"
 
 # From owner/repo#number
-.opencode/skills/github-issue-reader/scripts/read-issue.sh "Brondan23/PlotPin#1"
+.opencode/skills/github-issue-reader/scripts/read-issue.sh "owner/repo#1"
 
 # Bare number (uses git remote origin)
 .opencode/skills/github-issue-reader/scripts/read-issue.sh 1
 
 # Include comments
-.opencode/skills/github-issue-reader/scripts/read-issue.sh "https://github.com/Brondan23/PlotPin/issues/1" --comments
+.opencode/skills/github-issue-reader/scripts/read-issue.sh "https://github.com/owner/repo/issues/1" --comments
 ```
 
 ## Authentication notes
@@ -51,11 +51,11 @@ Use this skill when the user provides a GitHub issue link/URL and asks to read, 
 # Build G4 measurement setup with F2 fixture and timing harness
 
 **Issue:** #1  |  **State:** open
-**Repo:** Brondan23/PlotPin
+**Repo:** owner/repo
 **Author:** Brondan23  |  **Assignees:** —
 **Labels:** stage-0, p0, epic-performance
 **Milestone:** —  |  **Comments:** 0
-**URL:** https://github.com/Brondan23/PlotPin/issues/1
+**URL:** https://github.com/owner/repo/issues/1
 **Created:** 2026-11-30T08:45:45Z  |  **Updated:** 2026-11-30T08:48:59Z
 
 ---

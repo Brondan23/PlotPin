@@ -6,8 +6,8 @@
 #   read-issue.sh --comments <ref>     # also include issue comments
 #
 # Examples:
-#   read-issue.sh https://github.com/Brondan23/PlotPin/issues/1
-#   read-issue.sh Brondan23/PlotPin#1
+#   read-issue.sh https://github.com/owner/repo/issues/1
+#   read-issue.sh owner/repo#1
 #   read-issue.sh 1 --comments          # 1 = same repo as `git remote origin`
 #
 # Auth resolution (first match wins):
