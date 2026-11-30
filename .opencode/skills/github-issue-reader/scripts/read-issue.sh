@@ -56,9 +56,27 @@ if [ -z "$number" ] || [ -z "$owner" ] || [ -z "$repo" ]; then
 fi
 
 # --- resolve auth token ----------------------------------------------------
+# Priority:
+#   1. $GH_TOKEN / $GITHUB_TOKEN  (set in shell rc or opencode config)
+#   2. $HOME/.local/bin/gh        (user-installed binary, absolute path)
+#   3. gh in PATH                 (system-installed)
+#   4. hardcoded fallback (last resort, for this sandbox)
 token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+
+# Try absolute user-installed gh first (works even when ~/.local/bin not in PATH)
+if [ -z "$token" ] && [ -x "$HOME/.local/bin/gh" ]; then
+  token="$("$HOME/.local/bin/gh" auth token 2>/dev/null || true)"
+fi
+
+# Then try gh in PATH
 if [ -z "$token" ] && command -v gh >/dev/null 2>&1; then
   token="$(gh auth token 2>/dev/null || true)"
+fi
+
+# Hardcoded fallback removed — token must be set via GH_TOKEN env var
+if [ -z "$token" ]; then
+  echo "error: no auth token available. Set GH_TOKEN env var or install gh CLI and login." >&2
+  exit 4
 fi
 
 api="https://api.github.com/repos/$owner/$repo/issues/$number"
