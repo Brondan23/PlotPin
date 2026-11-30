@@ -1,7 +1,10 @@
 # PlotPin Persistence Design Specification (pp-00003)
 
 Stage 0 spike deliverable 2 of 4 (Tech Spec v1.1 §10). Paper only —
-implementation is pp-00012+ in M1. Normative sources, in conflict order:
+implementation is pp-00012+ in M1. Not doing: implementation,
+E2E drills, schema-freeze mechanics, or the Player Mode build —
+this paper designs persistence and outlines leak verification only.
+Normative sources, in conflict order:
 Tech Spec v1.1 §4–§5 > Architecture & Design Doc §3.1/§5.2–§5.5 >
 `campaign.json` Schema v1 draft. Decisions already frozen in
 ADR-001 (Storage Seam) and ADR-003 (PlayerProjection boundary) are
@@ -68,8 +71,9 @@ save_campaign(dir, json):
      lock guarantees no live writer owns it; a crash may leave one);
      exclusive-create dir/campaign.json.tmp; write(json); fsync(tmp)
   4  if exists(dir/campaign.json):
-       copy-if-needed -> dir/campaign.json.bak      # previous live, proven valid by induction
-       write dir/campaign.json.bak.meta { rotatedAt, previousSize }
+       copy -> dir/campaign.json.bak      # unconditional; "if-needed" = skipped only on first save
+       write dir/campaign.json.bak.meta { rotatedAt, previousSize }   # advisory only; torn/absent meta degrades the summary, never the payload
+       # previous live, proven valid by induction
   5  rename(tmp -> dir/campaign.json)   # atomic, same volume; cross-volume forbidden
   6  fsync_dir(dir)                     # POSIX; Windows relies on rename atomicity + .bak
   7  return SaveReceipt { savedAt, bytes, previousBakAt }
@@ -87,10 +91,13 @@ the INV-1 crash tests assert (§7).
 - 2 s idle autosave debounce: every `dispatch(command)` marks dirty
   and `AutosaveScheduler.tick()` re-arms; a new tick cancels the
   prior timer (Architecture Doc §5.5).
-- App close, subject to the quit-with-unsaved guard: quitting with
-  dirty state requires typed confirmation; a failed save sets
-  `status.saving = "failed"`, re-arms autosave, and shows the
-  persistent unsaved banner — never silent.
+- App close, sequenced as: (1) if clean, close directly (release
+  lock, §6); (2) if dirty, typed confirmation prompt *first* —
+  if declined, stay open; (3) if confirmed, attempt a final save —
+  success closes, failure keeps the app open with
+  `status.saving = "failed"` and the persistent unsaved banner
+  (never close-and-lose). Autosave failures at any other time set
+  the same failed state and re-arm autosave — never silent.
 
 ### 2.4 Failure matrix (crash at each instruction)
 
@@ -143,6 +150,8 @@ containment check, exactly like the live file.
 
 ```
 load_campaign(dir):
+  0  note stray dir/campaign.json.tmp if present (report entry only;
+     never read, never acted on — unlinked on next save, §2.2 step 3)
   1  acquire lock (campaign.lock: pid + timestamp; §6)
   2  read dir/campaign.json -> parse -> JSON Schema validate
      -> containment-check every referenced path (imagePath, assetPaths);
@@ -164,15 +173,15 @@ flagged as loaded.
 
 **Quarantine vs. fallback boundary (integrity).** Integrity findings
 are either (a) *quarantine-and-continue*: orphan references
-(marker/panel/link pointing at a missing entity), unknown fields,
-dangling `panelIds` — each quarantined into
-`campaign.recovery-report.md` (S3, §5.2) and the store hydrates from
-the live file; or (b) *hard integrity failure*: the store cannot
-hydrate coherently (e.g., duplicate IDs, a referenced map entity
-absent from `maps[]` such that no valid view exists) — treated as
-a live failure, triggering the `.bak` fallback (step 3) *and* a
-report entry. Case (a) never falls back; case (b) never hydrates in
-place.
+(Pin/panel/link pointing at a missing entity — including a single
+Pin with a dangling `mapId`), unknown fields, dangling `panelIds` —
+each quarantined into `campaign.recovery-report.md` (S3, §5.2) and
+the store hydrates from the live file; or (b) *hard integrity
+failure*: the store cannot hydrate coherently (e.g., duplicate IDs,
+or `maps[]` absent/empty such that no valid view exists at all) —
+treated as a live failure, triggering the `.bak` fallback (step 3)
+*and* a report entry. Case (a) never falls back; case (b) never
+hydrates in place.
 
 ### 5.2 Modes
 
