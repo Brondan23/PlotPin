@@ -58,10 +58,23 @@ fi
 # --- resolve auth token ----------------------------------------------------
 # Priority:
 #   1. $GH_TOKEN / $GITHUB_TOKEN  (set in shell rc or opencode config)
-#   2. $HOME/.local/bin/gh        (user-installed binary, absolute path)
-#   3. gh in PATH                 (system-installed)
-#   4. hardcoded fallback (last resort, for this sandbox)
+#   2. gh hosts.yml (standard + Flatpak)  (works without gh in PATH)
+#   3. $HOME/.local/bin/gh        (user-installed binary, absolute path)
+#   4. gh in PATH                 (system-installed)
 token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+
+# Try reading oauth_token directly from gh's hosts.yml (standard + Flatpak locations)
+if [ -z "$token" ]; then
+  for hosts_file in \
+    "$HOME/.config/gh/hosts.yml" \
+    "$HOME/.var/app/ai.opencode.opencode/config/gh/hosts.yml" \
+    "${XDG_CONFIG_HOME:-$HOME/.config}/gh/hosts.yml"; do
+    if [ -f "$hosts_file" ]; then
+      t="$(grep -oE 'oauth_token:[[:space:]]*[A-Za-z0-9_]+' "$hosts_file" 2>/dev/null | head -1 | sed 's/.*oauth_token:[[:space:]]*//' || true)"
+      if [ -n "$t" ]; then token="$t"; break; fi
+    fi
+  done
+fi
 
 # Try absolute user-installed gh first (works even when ~/.local/bin not in PATH)
 if [ -z "$token" ] && [ -x "$HOME/.local/bin/gh" ]; then
@@ -73,9 +86,8 @@ if [ -z "$token" ] && command -v gh >/dev/null 2>&1; then
   token="$(gh auth token 2>/dev/null || true)"
 fi
 
-# Hardcoded fallback removed — token must be set via GH_TOKEN env var
 if [ -z "$token" ]; then
-  echo "error: no auth token available. Set GH_TOKEN env var or install gh CLI and login." >&2
+  echo "error: no auth token available. Set GH_TOKEN env var or run 'gh auth login'." >&2
   exit 4
 fi
 
