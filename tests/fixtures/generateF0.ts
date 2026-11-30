@@ -9,11 +9,9 @@
  *   npm run fixture:f0 [-- <output-path> <seed>]
  * Default output: tests/fixtures/F0.campaign.json
  */
-import { writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import type { CampaignDoc, JournalLink, Marker, MarkerCategory, Panel, Route } from '../../src/domain/campaign.js';
 import { mulberry32, must, nextUuid, pick, STAGE0_BASE_TIME_MS, serializeDoc, timestampAt } from './seeded.js';
+import { runFixtureGenerator } from './shared.js';
 
 export const F0_DEFAULT_SEED = 7;
 
@@ -126,17 +124,4 @@ export function serializeF0(doc: CampaignDoc): string {
   return serializeDoc(doc);
 }
 
-function main(): void {
-  const [outputArg, seedArg] = process.argv.slice(2);
-  const seed = seedArg === undefined ? F0_DEFAULT_SEED : Number.parseInt(seedArg, 10);
-  if (!Number.isInteger(seed)) throw new Error(`seed must be an integer, got: ${seedArg ?? ''}`);
-  const here = dirname(fileURLToPath(import.meta.url));
-  const outputPath = resolve(outputArg ?? `${here}/F0.campaign.json`);
-  writeFileSync(outputPath, serializeF0(generateF0(seed)), 'utf8');
-  console.log(`F0 seed=${String(seed)} -> ${outputPath}`);
-}
-
-const invokedAsScript =
-  process.argv[1] !== undefined &&
-  resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
-if (invokedAsScript) main();
+runFixtureGenerator(generateF0, F0_DEFAULT_SEED, 'F0', serializeF0);

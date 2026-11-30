@@ -20,8 +20,8 @@ export function hardwareNote(): string {
   return `${platform()}/${arch()} ${cpu} cores=${String(cpus().length)} node=${process.version}`;
 }
 
-function main(): void {
-  const [reportArg, seedArg] = process.argv.slice(2);
+/** Shared runner for the G4 benchmark CLI (avoids duplicating CLI boilerplate). */
+export function runBenchmark(reportArg?: string, seedArg?: string): string {
   const seed = seedArg === undefined ? F2_DEFAULT_SEED : Number.parseInt(seedArg, 10);
   if (!Number.isInteger(seed)) throw new Error(`seed must be an integer, got: ${seedArg ?? ''}`);
   const here = dirname(fileURLToPath(import.meta.url));
@@ -54,6 +54,11 @@ function main(): void {
       `wall=${wallMs}ms hardware="${report.hardwareNote}" -> ${reportPath}`,
   );
   if (!report.pass) process.exitCode = 1;
+  return reportPath;
+}
+
+function main(): void {
+  runBenchmark(...process.argv.slice(2) as [string?, string?]);
 }
 
 const invokedAsScript =
