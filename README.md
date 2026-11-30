@@ -32,6 +32,14 @@ npm run bench:g4     # warm-up + interleaved passes, p95 per interaction class -
 Protocol (warm-up, interleaving, cold-run rejection) and report format:
 [`tests/perf/README.md`](tests/perf/README.md).
 
+### G4 spike prototype (pp-00002, disposable)
+
+Leaflet `CRS.Simple` measurement prototype quarantined in
+[`spike/leaflet-prototype/`](spike/leaflet-prototype/README.md);
+archived verdict (**green**, p95 < 100 ms on all classes) in
+[`docs/spike/G4-REPORT.md`](docs/spike/G4-REPORT.md). Nothing from
+the prototype graduates to Stage 1 except the numbers.
+
 ## Layout
 
 `src/domain/` · `src/storage/` · `src/viewport/` · `src/ui/` · `src/store/` · `src-tauri/` · `schemas/` · `tests/fixtures/` (F0–F4, F-crash, F-leak).

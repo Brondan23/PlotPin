@@ -1,0 +1,6 @@
+# Disposable spike: generated artifacts + spike-local deps. Never commit.
+node_modules/
+vendor/
+f2-data.js
+raster-8000x6000.png
+reports/
