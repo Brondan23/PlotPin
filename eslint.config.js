@@ -3,7 +3,22 @@ import tseslint from 'typescript-eslint';
 
 export default defineConfig([
   { ignores: ['dist/**', 'build/**', 'src-tauri/target/**', 'playwright-report/**'] },
-  ...tseslint.configs.strictTypeChecked,
+  // Typed rules need parserOptions.projectService; scope them to TS files
+  // only so JS/CJS config files (.dependency-cruiser.cjs, eslint.config.js)
+  // are not type-checked (pre-existing config had no project wiring).
+  ...tseslint.configs.strictTypeChecked.map((config) => ({
+    ...config,
+    files: ['**/*.ts', '**/*.tsx'],
+  })),
+  {
+    files: ['**/*.ts', '**/*.tsx'],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+  },
   {
     files: ['src/domain/**/*.ts', 'src/storage/**/*.ts', 'src/viewport/**/*.ts'],
     rules: {

@@ -1,1 +1,31 @@
-{"name": "plotpin", "private": true, "version": "0.1.0", "description": "PlotPin — local-first campaign mapper. Your campaign, pinned.", "type": "module", "engines": {"node": "22.x"}, "scripts": {"dev": "tauri dev", "build": "tauri build", "typecheck": "tsc --noEmit", "lint": "eslint . && depcruise src", "test": "vitest run", "test:e2e": "playwright test", "schema:check": "vitest run tests/schema.roundtrip.test.ts"}, "devDependencies": {}}
+{
+  "name": "plotpin",
+  "private": true,
+  "version": "0.1.0",
+  "description": "PlotPin — local-first campaign mapper. Your campaign, pinned.",
+  "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint . && depcruise src",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "schema:check": "vitest run tests/fixtures/f2.test.ts",
+    "fixture:f2": "tsx tests/fixtures/generateF2.ts",
+    "bench:g4": "tsx tests/perf/run.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.7",
+    "ajv": "^8.20.0",
+    "dependency-cruiser": "^17.4.3",
+    "eslint": "^9.39.5",
+    "tsx": "^4.23.15",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^3.2.7"
+  }
+}

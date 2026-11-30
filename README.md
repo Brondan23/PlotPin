@@ -22,6 +22,16 @@ npm run dev    # Tauri dev shell (Stage 1 target; browser prototype Stage 0 only
 - `docs/ADRs/` — seam + PlayerProjection decisions (DoD)
 - `AGENTS.md` — canonical AI-agent instructions
 
+## G4 perf measurement (Stage 0 spike, pp-00001)
+
+```bash
+npm run fixture:f2   # deterministic F2 fixture (8000x6000, 550 Pins, 320 panels, 3 routes)
+npm run bench:g4     # warm-up + interleaved passes, p95 per interaction class -> tests/perf/reports/g4-report.json
+```
+
+Protocol (warm-up, interleaving, cold-run rejection) and report format:
+[`tests/perf/README.md`](tests/perf/README.md).
+
 ## Layout
 
 `src/domain/` · `src/storage/` · `src/viewport/` · `src/ui/` · `src/store/` · `src-tauri/` · `schemas/` · `tests/fixtures/` (F0–F4, F-crash, F-leak).
