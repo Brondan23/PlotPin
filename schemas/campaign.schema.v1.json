@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://plotpin.local/schemas/campaign.schema.v1.json",
+  "title": "PlotPin campaign.json v1",
+  "description": "Normative grammar for campaign.json (Tech Spec v1.1 §4.2, S1-S8). Unknown fields are preserved on rewrite, so additionalProperties is allowed; known fields are strictly typed.",
+  "type": "object",
+  "required": ["schemaVersion", "meta", "maps", "markers", "panels", "journalLinks", "routes", "partyPosition"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "meta": {
+      "type": "object",
+      "required": ["id", "name", "createdAt", "updatedAt", "appVersion"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" },
+        "appVersion": { "type": "string" }
+      }
+    },
+    "maps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "imagePath", "imageWidth", "imageHeight", "initialView"],
+        "properties": {
+          "id": { "type": "string" },
+          "name": { "type": "string" },
+          "imagePath": { "type": "string" },
+          "imageWidth": { "type": "integer", "minimum": 1 },
+          "imageHeight": { "type": "integer", "minimum": 1 },
+          "initialView": {
+            "type": "object",
+            "required": ["x", "y", "zoom"],
+            "properties": {
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "zoom": { "type": "number", "exclusiveMinimum": 0 }
+            }
+          }
+        }
+      }
+    },
+    "markers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "mapId", "name", "category", "geometry", "visitedAt", "panelIds", "journalEntryIds", "createdAt", "updatedAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "mapId": { "type": "string" },
+          "name": { "type": "string" },
+          "category": { "enum": ["location", "npc", "quest", "note"] },
+          "geometry": {
+            "type": "object",
+            "required": ["type", "x", "y"],
+            "properties": {
+              "type": { "const": "point" },
+              "x": { "type": "number" },
+              "y": { "type": "number" }
+            }
+          },
+          "playerVisible": { "type": "boolean" },
+          "visitedAt": { "type": ["string", "null"] },
+          "panelIds": { "type": "array", "items": { "type": "string" } },
+          "journalEntryIds": { "type": "array", "items": { "type": "string" } },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        }
+      }
+    },
+    "panels": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "title", "bodyMarkdown", "assetPaths", "createdAt", "updatedAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "bodyMarkdown": { "type": "string" },
+          "assetPaths": { "type": "array", "items": { "type": "string" } },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        }
+      }
+    },
+    "journalLinks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "fromId", "toId", "label"],
+        "properties": {
+          "id": { "type": "string" },
+          "fromId": { "type": "string" },
+          "toId": { "type": "string" },
+          "label": { "type": "string" }
+        }
+      }
+    },
+    "routes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "mapId", "name", "points", "createdAt", "updatedAt"],
+        "properties": {
+          "id": { "type": "string" },
+          "mapId": { "type": "string" },
+          "name": { "type": "string" },
+          "points": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "required": ["x", "y"],
+              "properties": {
+                "x": { "type": "number" },
+                "y": { "type": "number" }
+              }
+            }
+          },
+          "playerVisible": { "type": "boolean" },
+          "createdAt": { "type": "string" },
+          "updatedAt": { "type": "string" }
+        }
+      }
+    },
+    "partyPosition": {
+      "type": "object",
+      "required": ["mapId", "x", "y", "history"],
+      "properties": {
+        "mapId": { "type": "string" },
+        "x": { "type": "number" },
+        "y": { "type": "number" },
+        "history": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["mapId", "x", "y", "at"],
+            "properties": {
+              "mapId": { "type": "string" },
+              "x": { "type": "number" },
+              "y": { "type": "number" },
+              "at": { "type": "string" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
