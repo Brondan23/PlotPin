@@ -13,18 +13,8 @@
  *   npm run fixture:f2 [-- <output-path> <seed>]
  * Default output: tests/fixtures/F2.campaign.json
  */
+import type { CampaignDoc, JournalLink, Marker, MarkerCategory, Panel, Route } from '../../src/domain/campaign.js';
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import type {
-  CampaignDoc,
-  JournalLink,
-  Marker,
-  MarkerCategory,
-  Panel,
-  Route,
-} from '../../src/domain/campaign.js';
 import {
   mulberry32,
   must,
@@ -34,6 +24,7 @@ import {
   STAGE0_BASE_TIME_MS,
   timestampAt,
 } from './seeded.js';
+import { runFixtureGenerator } from './shared.js';
 
 export const F2_FIXTURE_ID = 'F2';
 export const F2_DEFAULT_SEED = 42;
@@ -103,9 +94,13 @@ export function generateF2(seed: number = F2_DEFAULT_SEED): CampaignDoc {
   // Endpoints always exist and never self-link; duplicates are skipped.
   // (A fixed stride pair would cycle after `markerCount` pairs and could
   // never reach the dense target — hence drawn endpoints.)
+  // Guard: 10× the theoretical maximum unique ordered pairs prevents
+  // infinite loops from a broken PRNG stream without hiding the bug.
   const journalLinks: JournalLink[] = [];
   const seenPairs = new Set<string>();
-  for (let i = 0; journalLinks.length < spec.journalLinkCount; i++) {
+  const maxPairs = spec.markerCount * (spec.markerCount - 1);
+  const safetyNetIterations = maxPairs * 10;
+  for (let i = 0; journalLinks.length < spec.journalLinkCount && i < safetyNetIterations; i++) {
     const from = must(markers[Math.floor(rand() * markers.length)], 'marker');
     const to = must(markers[Math.floor(rand() * markers.length)], 'marker');
     if (from.id === to.id) continue;
@@ -118,6 +113,11 @@ export function generateF2(seed: number = F2_DEFAULT_SEED): CampaignDoc {
       toId: to.id,
       label: pick(rand, LINK_LABELS),
     });
+  }
+  if (journalLinks.length !== spec.journalLinkCount) {
+    throw new Error(
+      `F2 PRNG exhausted: generated ${String(journalLinks.length)} / ${String(spec.journalLinkCount)} links after ${String(safetyNetIterations)} iterations`,
+    );
   }
 
   const routes: Route[] = Array.from({ length: spec.routeCount }, (_, r) => ({
@@ -174,6 +174,7 @@ export function serializeF2(doc: CampaignDoc): string {
   return serializeDoc(doc);
 }
 
+/** SHA-256 hex digest of a serialized F2 document (deterministic content hash). */
 export function hashF2(serialized: string): string {
   return createHash('sha256').update(serialized).digest('hex');
 }
@@ -183,23 +184,4 @@ export function fixtureIdFor(seed: number, serialized: string): string {
   return `${F2_FIXTURE_ID}-seed${String(seed)}-${hashF2(serialized).slice(0, 12)}`;
 }
 
-function main(): void {
-  const [outputArg, seedArg] = process.argv.slice(2);
-  const seed = seedArg === undefined ? F2_DEFAULT_SEED : Number.parseInt(seedArg, 10);
-  if (!Number.isInteger(seed)) throw new Error(`seed must be an integer, got: ${seedArg ?? ''}`);
-  const here = dirname(fileURLToPath(import.meta.url));
-  const outputPath = resolve(outputArg ?? `${here}/F2.campaign.json`);
-  const serialized = serializeF2(generateF2(seed));
-  writeFileSync(outputPath, serialized, 'utf8');
-  const doc = generateF2(seed);
-  console.log(
-    `${fixtureIdFor(seed, serialized)} markers=${String(doc.markers.length)} panels=${String(doc.panels.length)} ` +
-      `links=${String(doc.journalLinks.length)} routes=${String(doc.routes.length)} ` +
-      `map=${String(F2_SPEC.mapWidth)}x${String(F2_SPEC.mapHeight)} sha256=${hashF2(serialized)} -> ${outputPath}`,
-  );
-}
-
-const invokedAsScript =
-  process.argv[1] !== undefined &&
-  resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url));
-if (invokedAsScript) main();
+runFixtureGenerator(generateF2, F2_DEFAULT_SEED, 'F2', serializeF2);

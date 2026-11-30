@@ -119,12 +119,13 @@ export function validateAgainstSchema(json: unknown): readonly ValidationIssue[]
 export function checkReferentialIntegrity(doc: CampaignDoc): readonly IntegrityIssue[] {
   const issues: IntegrityIssue[] = [];
 
+  /** Collected identifiers used as cross-references below. */
   const mapIds = new Set<string>();
   const panelIds = new Set<string>();
-  /** journalLink endpoints may reference any authored entity (Pins or panels). */
+  /** All authored entity IDs (maps + panels + pins + links + routes). */
   const entityIds = new Set<string>();
 
-  // S2: ids are immutable and unique. Duplicates are integrity defects.
+  // Step 1 — claim every top-level ID (S2: duplicate detection).
   const seen = new Map<string, string>();
   const claimId = (id: string, path: string): void => {
     const firstPath = seen.get(id);
@@ -135,20 +136,60 @@ export function checkReferentialIntegrity(doc: CampaignDoc): readonly IntegrityI
     seen.set(id, path);
   };
 
-  doc.maps.forEach((map, i) => {
+  registerMaps(doc.maps, mapIds, issues, claimId);
+  registerPanels(doc.panels, panelIds, entityIds, issues, claimId);
+  registerMarkers(doc.markers, mapIds, panelIds, issues, entityIds, claimId);
+  registerJournalLinks(doc.journalLinks, entityIds, issues, claimId);
+  registerRoutes(doc.routes, mapIds, issues, claimId);
+  registerPartyPosition(doc.partyPosition, mapIds, issues);
+
+  return issues;
+}
+
+/* ------------------------------------------------------------------ */
+/* Referential scanners (each encapsulates one entity type's checks).  */
+/* ------------------------------------------------------------------ */
+
+/** Register maps, collecting IDs and checking uniqueness (S2). */
+function registerMaps(
+  maps: CampaignDoc['maps'],
+  mapIds: Set<string>,
+  issues: IntegrityIssue[],
+  claimId: (id: string, path: string) => void,
+): void {
+  maps.forEach((map, i) => {
     const path = `/maps/${String(i)}`;
     mapIds.add(map.id);
     claimId(map.id, path);
   });
+}
 
-  doc.panels.forEach((panel, i) => {
+/** Register panels, collecting IDs for panel and entity lookups. */
+function registerPanels(
+  panels: CampaignDoc['panels'],
+  panelIds: Set<string>,
+  entityIds: Set<string>,
+  issues: IntegrityIssue[],
+  claimId: (id: string, path: string) => void,
+): void {
+  panels.forEach((panel, i) => {
     const path = `/panels/${String(i)}`;
     panelIds.add(panel.id);
     entityIds.add(panel.id);
     claimId(panel.id, path);
   });
+}
 
-  doc.markers.forEach((marker, i) => {
+/** Register markers — claims IDs, checks map+panel references. */
+function registerMarkers(
+  markers: CampaignDoc['markers'],
+  mapIds: Set<string>,
+  panelIds: Set<string>,
+  issues: IntegrityIssue[],
+  entityIds: Set<string>,
+  claimId: (id: string, path: string) => void,
+): void {
+  markers.forEach((marker, i) => {
     const path = `/markers/${String(i)}`;
     entityIds.add(marker.id);
     claimId(marker.id, path);
@@ -169,8 +210,16 @@ export function checkReferentialIntegrity(doc: CampaignDoc): readonly IntegrityI
       }
     });
   });
+}
 
-  doc.journalLinks.forEach((link, i) => {
+/** Register journal links — claims IDs, checks source/target references. */
+function registerJournalLinks(
+  links: CampaignDoc['journalLinks'],
+  entityIds: Set<string>,
+  issues: IntegrityIssue[],
+  claimId: (id: string, path: string) => void,
+): void {
+  links.forEach((link, i) => {
     const path = `/journalLinks/${String(i)}`;
     claimId(link.id, path);
     if (!entityIds.has(link.fromId)) {
@@ -180,20 +229,35 @@ export function checkReferentialIntegrity(doc: CampaignDoc): readonly IntegrityI
       issues.push(integrityIssue(`${path}/toId`, 'orphan-link-endpoint', `Event Link references a missing target`));
     }
   });
+}
 
-  doc.routes.forEach((route, i) => {
+/** Register routes — claims IDs, checks map reference. */
+function registerRoutes(
+  routes: CampaignDoc['routes'],
+  mapIds: Set<string>,
+  issues: IntegrityIssue[],
+  claimId: (id: string, path: string) => void,
+): void {
+  routes.forEach((route, i) => {
     const path = `/routes/${String(i)}`;
     claimId(route.id, path);
     if (!mapIds.has(route.mapId)) {
       issues.push(integrityIssue(`${path}/mapId`, 'orphan-route-map', `Route "${route.name}" references a missing Map`));
     }
   });
+}
 
+/** Register party position — checks map reference (current + history). */
+function registerPartyPosition(
+  partyPos: CampaignDoc['partyPosition'],
+  mapIds: Set<string>,
+  issues: IntegrityIssue[],
+): void {
   const partyPath = '/partyPosition';
-  if (!mapIds.has(doc.partyPosition.mapId)) {
+  if (!mapIds.has(partyPos.mapId)) {
     issues.push(integrityIssue(`${partyPath}/mapId`, 'orphan-party-map', 'party position references a missing Map'));
   }
-  doc.partyPosition.history.forEach((entry, i) => {
+  partyPos.history.forEach((entry, i) => {
     if (!mapIds.has(entry.mapId)) {
       issues.push(
         integrityIssue(
@@ -204,8 +268,6 @@ export function checkReferentialIntegrity(doc: CampaignDoc): readonly IntegrityI
       );
     }
   });
-
-  return issues;
 }
 
 /**
