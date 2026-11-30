@@ -61,7 +61,13 @@ Until the map prototype (pp-00002) exists, the harness measures the
 **reference workload** per interaction over the F2 marker set
 (coordinate transform + bounds-window culling; spatial-index rebuild
 for Pin-add; nearest-Pin hit-test for Pin-drag) via `Sampler` in
-`harness.ts`. When the prototype lands, drop in a Playwright sampler
-(`PlaywrightSampler` interface already defined) that measures real
-browser input-to-frame behind the same `Sampler` contract — protocol,
-statistics, and report stay unchanged, only the sampler swaps.
+`harness.ts`.
+
+**Update (pp-00002 landed):** the disposable prototype lives in
+`spike/leaflet-prototype/` and its Playwright sampler
+(`measure-g4.mjs`) measures real browser input-to-frame behind the
+same protocol/statistics/report — it imports `harness.ts`, it does
+not reimplement it. Archived verdict: [`docs/spike/G4-REPORT.md`](../../docs/spike/G4-REPORT.md)
+(**green**). The local sampler below remains as the cheap,
+browser-less signal (`npm run bench:g4`); the two are different
+measurements and must not be quoted interchangeably.

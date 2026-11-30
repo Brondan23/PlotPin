@@ -1,0 +1,20 @@
+{
+  "name": "plotpin-g4-spike-prototype",
+  "private": true,
+  "version": "0.1.0",
+  "description": "DISPOSABLE Stage 0 G4 measurement prototype (pp-00002). Not production code; nothing here graduates to Stage 1 except the numbers in docs/spike/.",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "serve": "node serve.mjs",
+    "measure": "node build.mjs && node measure-g4.mjs",
+    "postinstall": "node -e \"console.log('spike deps installed (disposable, quarantined in spike/)')\""
+  },
+  "devDependencies": {
+    "leaflet": "1.9.4",
+    "playwright": "^1.49.0"
+  }
+}

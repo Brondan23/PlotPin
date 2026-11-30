@@ -1,0 +1,45 @@
+{
+  "fixtureId": "F2-seed42-d57a7b916bd0",
+  "seed": 42,
+  "hardwareNote": "linux/x64 12th Gen Intel(R) Core(TM) i7-12800H cores=20 node=v26.13.0 browser=chromium/159.0.8154.6 leaflet=1.9.4 sampler=playwright-prototype",
+  "protocol": {
+    "warmupRuns": 25,
+    "interleavedPasses": 3,
+    "samplesPerPass": 30
+  },
+  "results": {
+    "pan": {
+      "interactionClass": "pan",
+      "count": 90,
+      "p50": 30.299999997019768,
+      "p95": 30.800000000745058,
+      "max": 30.899999998509884,
+      "mean": 30.04999999962747
+    },
+    "zoom": {
+      "interactionClass": "zoom",
+      "count": 90,
+      "p50": 30.5,
+      "p95": 30.800000000745058,
+      "max": 31,
+      "mean": 30.34888888899651
+    },
+    "marker-add": {
+      "interactionClass": "marker-add",
+      "count": 90,
+      "p50": 30.100000001490116,
+      "p95": 30.65500000026077,
+      "max": 30.800000000745058,
+      "mean": 29.87888888902962
+    },
+    "marker-drag": {
+      "interactionClass": "marker-drag",
+      "count": 90,
+      "p50": 29.450000001117587,
+      "p95": 30.5,
+      "max": 30.700000002980232,
+      "mean": 29.291111111144225
+    }
+  },
+  "pass": true
+}

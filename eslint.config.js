@@ -2,7 +2,10 @@ import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 export default defineConfig([
-  { ignores: ['dist/**', 'build/**', 'src-tauri/target/**', 'playwright-report/**'] },
+  // spike/** is the quarantined disposable prototype (pp-00002) — outside
+  // production lint/typecheck by design; its contract is tested in
+  // tests/perf/prototype.test.ts instead.
+  { ignores: ['dist/**', 'build/**', 'src-tauri/target/**', 'playwright-report/**', 'spike/**'] },
   // Typed rules need parserOptions.projectService; scope them to TS files
   // only so JS/CJS config files (.dependency-cruiser.cjs, eslint.config.js)
   // are not type-checked (pre-existing config had no project wiring).
