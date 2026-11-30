@@ -14,13 +14,17 @@
     "lint": "eslint . && depcruise src",
     "test": "vitest run",
     "test:e2e": "playwright test",
-    "schema:check": "vitest run tests/fixtures/f2.test.ts",
+    "schema:check": "vitest run tests/schema tests/fixtures",
+    "fixture:f0": "tsx tests/fixtures/generateF0.ts",
+    "fixture:f1": "tsx tests/fixtures/generateF1.ts",
     "fixture:f2": "tsx tests/fixtures/generateF2.ts",
     "bench:g4": "tsx tests/perf/run.ts"
   },
+  "dependencies": {
+    "ajv": "^8.20.0"
+  },
   "devDependencies": {
     "@types/node": "^22.20.7",
-    "ajv": "^8.20.0",
     "dependency-cruiser": "^17.4.3",
     "eslint": "^9.39.5",
     "tsx": "^4.23.15",

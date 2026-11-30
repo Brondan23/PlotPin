@@ -17,7 +17,8 @@ npm run dev    # Tauri dev shell (Stage 1 target; browser prototype Stage 0 only
 
 - `docs/PlotPin Technical Specification.md` — build rules, INV-1..6, FR-1..8
 - `docs/PlotPin Architecture & Design Doc.md` — seam interfaces, pipelines, store shape
-- `docs/PlotPin campaign.json Schema v1.md` — on-disk format draft
+- `schemas/campaign.schema.v1.json` — **FROZEN 2026-11-30** (pp-00004): normative `campaign.json` grammar v1; validation runs on load AND write (S6) via the binding in `src/domain/schema.ts`
+- `docs/PlotPin campaign.json Schema v1.md` — dev draft (superseded by the frozen grammar where they conflict; word-for-word freeze review: `docs/design/schema-freeze-review.md`)
 - `docs/PlotPin Visual UX Wireframes.html` — Iteration 4 frozen layout + tokens
 - `docs/design/persistence-design.md` — persistence design spec (Stage 0, pp-00003)
 - `docs/ADRs/` — seam + PlayerProjection decisions (DoD)
@@ -29,7 +30,6 @@ npm run dev    # Tauri dev shell (Stage 1 target; browser prototype Stage 0 only
 npm run fixture:f2   # deterministic F2 fixture (8000x6000, 550 Pins, 320 panels, 3 routes)
 npm run bench:g4     # warm-up + interleaved passes, p95 per interaction class -> tests/perf/reports/g4-report.json
 ```
-
 Protocol (warm-up, interleaving, cold-run rejection) and report format:
 [`tests/perf/README.md`](tests/perf/README.md).
 
@@ -40,6 +40,18 @@ Leaflet `CRS.Simple` measurement prototype quarantined in
 archived verdict (**green**, p95 < 100 ms on all classes) in
 [`docs/spike/G4-REPORT.md`](docs/spike/G4-REPORT.md). Nothing from
 the prototype graduates to Stage 1 except the numbers.
+
+## Schema v1 (frozen, pp-00004)
+
+```bash
+npm run fixture:f0           # smoke fixture: tiny map, 5 Pins, 3 panels, 2 Event Links
+npm run fixture:f1           # referential stress: planted orphans, unknown fields, absent playerVisible
+npm run schema:check         # validates F0/F1/F2 against the frozen grammar + binding tests
+```
+
+Grammar: `schemas/campaign.schema.v1.json` (S1–S8). Binding: `src/domain/schema.ts` —
+structural validation (JSON Schema) + referential integrity (S3) for the load and
+write paths. Freeze review: `docs/design/schema-freeze-review.md`.
 
 ## Layout
 

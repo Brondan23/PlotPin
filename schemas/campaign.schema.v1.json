@@ -2,37 +2,46 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://plotpin.local/schemas/campaign.schema.v1.json",
   "title": "PlotPin campaign.json v1",
-  "description": "Normative grammar for campaign.json (Tech Spec v1.1 §4.2, S1-S8). Unknown fields are preserved on rewrite, so additionalProperties is allowed; known fields are strictly typed.",
+  "$comment": "FROZEN 2026-11-30 (Stage 0 exit artifact, pp-00004). Word-for-word freeze review against the dev schema draft is recorded in docs/design/schema-freeze-review.md. Technical Specification v1.1 §4.2 (S1-S8) is normative on any conflict with the draft.",
+  "description": "Normative grammar for campaign.json (Tech Spec v1.1 §4.2, rules S1-S8). Unknown fields are accepted and preserved on rewrite (S1 forward compatibility); known fields are strictly typed. NOTE (S7): playerVisible is deliberately NOT required and carries NO default — an unset or deleted field reads as false (hidden from Player Mode), never as true.",
   "type": "object",
   "required": ["schemaVersion", "meta", "maps", "markers", "panels", "journalLinks", "routes", "partyPosition"],
+  "additionalProperties": true,
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": {
+      "const": 1,
+      "description": "S1: unknown future major versions are rejected with a clear message; additive (minor) changes stay readable at the same major."
+    },
     "meta": {
       "type": "object",
       "required": ["id", "name", "createdAt", "updatedAt", "appVersion"],
+      "additionalProperties": true,
       "properties": {
-        "id": { "type": "string" },
-        "name": { "type": "string" },
-        "createdAt": { "type": "string" },
-        "updatedAt": { "type": "string" },
-        "appVersion": { "type": "string" }
+        "id": { "$ref": "#/$defs/uuidV4" },
+        "name": { "type": "string", "minLength": 1 },
+        "createdAt": { "$ref": "#/$defs/isoTimestamp" },
+        "updatedAt": { "$ref": "#/$defs/isoTimestamp" },
+        "appVersion": { "type": "string", "minLength": 1 }
       }
     },
     "maps": {
       "type": "array",
       "minItems": 1,
+      "description": "S5/D13: maps is an array from day one (multi-map without migration).",
       "items": {
         "type": "object",
         "required": ["id", "name", "imagePath", "imageWidth", "imageHeight", "initialView"],
+        "additionalProperties": true,
         "properties": {
-          "id": { "type": "string" },
-          "name": { "type": "string" },
-          "imagePath": { "type": "string" },
+          "id": { "$ref": "#/$defs/uuidV4" },
+          "name": { "type": "string", "minLength": 1 },
+          "imagePath": { "type": "string", "minLength": 1 },
           "imageWidth": { "type": "integer", "minimum": 1 },
           "imageHeight": { "type": "integer", "minimum": 1 },
           "initialView": {
             "type": "object",
             "required": ["x", "y", "zoom"],
+            "additionalProperties": true,
             "properties": {
               "x": { "type": "number" },
               "y": { "type": "number" },
@@ -47,26 +56,40 @@
       "items": {
         "type": "object",
         "required": ["id", "mapId", "name", "category", "geometry", "visitedAt", "panelIds", "journalEntryIds", "createdAt", "updatedAt"],
+        "additionalProperties": true,
         "properties": {
-          "id": { "type": "string" },
-          "mapId": { "type": "string" },
-          "name": { "type": "string" },
-          "category": { "enum": ["location", "npc", "quest", "note"] },
-          "geometry": {
-            "type": "object",
-            "required": ["type", "x", "y"],
-            "properties": {
-              "type": { "const": "point" },
-              "x": { "type": "number" },
-              "y": { "type": "number" }
-            }
+          "id": { "$ref": "#/$defs/uuidV4" },
+          "mapId": { "$ref": "#/$defs/uuidV4" },
+          "name": { "type": "string", "minLength": 1 },
+          "category": {
+            "enum": ["location", "npc", "quest", "note"],
+            "description": "Fixed 4-value palette (FR-2)."
           },
-          "playerVisible": { "type": "boolean" },
-          "visitedAt": { "type": ["string", "null"] },
-          "panelIds": { "type": "array", "items": { "type": "string" } },
-          "journalEntryIds": { "type": "array", "items": { "type": "string" } },
-          "createdAt": { "type": "string" },
-          "updatedAt": { "type": "string" }
+          "geometry": {
+            "description": "S4: flat discriminated union — `point` in v1; `area`/`path` are reserved shapes, added later without migration.",
+            "oneOf": [{ "$ref": "#/$defs/pointGeometry" }]
+          },
+          "playerVisible": {
+            "type": "boolean",
+            "description": "S7 fail-safe: absent/deleted reads as false (hidden from Player Mode). No default is declared here — any code path materializing a default of true is a defect."
+          },
+          "visitedAt": {
+            "description": "ISO timestamp when the party reached this Pin (Player Mode badge); null = not visited.",
+            "anyOf": [{ "$ref": "#/$defs/isoTimestamp" }, { "type": "null" }]
+          },
+          "panelIds": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/uuidV4" }
+          },
+          "journalEntryIds": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/uuidV4" },
+            "description": "Referential semantics await DD-1 resolution; integrity binding defers this check (see docs/design/schema-freeze-review.md)."
+          },
+          "createdAt": { "$ref": "#/$defs/isoTimestamp" },
+          "updatedAt": { "$ref": "#/$defs/isoTimestamp" }
         }
       }
     },
@@ -75,61 +98,76 @@
       "items": {
         "type": "object",
         "required": ["id", "title", "bodyMarkdown", "assetPaths", "createdAt", "updatedAt"],
+        "additionalProperties": true,
         "properties": {
-          "id": { "type": "string" },
-          "title": { "type": "string" },
+          "id": { "$ref": "#/$defs/uuidV4" },
+          "title": { "type": "string", "minLength": 1 },
           "bodyMarkdown": { "type": "string" },
-          "assetPaths": { "type": "array", "items": { "type": "string" } },
-          "createdAt": { "type": "string" },
-          "updatedAt": { "type": "string" }
+          "assetPaths": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "description": "Paths into the campaign folder (assets/); containment is enforced by the storage seam, not the grammar."
+          },
+          "createdAt": { "$ref": "#/$defs/isoTimestamp" },
+          "updatedAt": { "$ref": "#/$defs/isoTimestamp" }
         }
       }
     },
     "journalLinks": {
       "type": "array",
+      "description": "UI label: Event Links (terminology contract). Serialized projection of the markdown-sourced links pending DD-1.",
       "items": {
         "type": "object",
         "required": ["id", "fromId", "toId", "label"],
+        "additionalProperties": true,
         "properties": {
-          "id": { "type": "string" },
-          "fromId": { "type": "string" },
-          "toId": { "type": "string" },
-          "label": { "type": "string" }
+          "id": { "$ref": "#/$defs/uuidV4" },
+          "fromId": { "$ref": "#/$defs/uuidV4" },
+          "toId": { "$ref": "#/$defs/uuidV4" },
+          "label": { "type": "string", "minLength": 1 }
         }
       }
     },
     "routes": {
       "type": "array",
+      "description": "D17: planned journeys, rendered in Player Mode when playerVisible.",
       "items": {
         "type": "object",
         "required": ["id", "mapId", "name", "points", "createdAt", "updatedAt"],
+        "additionalProperties": true,
         "properties": {
-          "id": { "type": "string" },
-          "mapId": { "type": "string" },
-          "name": { "type": "string" },
+          "id": { "$ref": "#/$defs/uuidV4" },
+          "mapId": { "$ref": "#/$defs/uuidV4" },
+          "name": { "type": "string", "minLength": 1 },
           "points": {
             "type": "array",
             "minItems": 2,
             "items": {
               "type": "object",
               "required": ["x", "y"],
+              "additionalProperties": true,
               "properties": {
                 "x": { "type": "number" },
                 "y": { "type": "number" }
               }
             }
           },
-          "playerVisible": { "type": "boolean" },
-          "createdAt": { "type": "string" },
-          "updatedAt": { "type": "string" }
+          "playerVisible": {
+            "type": "boolean",
+            "description": "S7 fail-safe: absent/deleted reads as false. Same rule as on markers."
+          },
+          "createdAt": { "$ref": "#/$defs/isoTimestamp" },
+          "updatedAt": { "$ref": "#/$defs/isoTimestamp" }
         }
       }
     },
     "partyPosition": {
       "type": "object",
+      "description": "D17: where the party currently stands plus trail.",
       "required": ["mapId", "x", "y", "history"],
+      "additionalProperties": true,
       "properties": {
-        "mapId": { "type": "string" },
+        "mapId": { "$ref": "#/$defs/uuidV4" },
         "x": { "type": "number" },
         "y": { "type": "number" },
         "history": {
@@ -137,14 +175,37 @@
           "items": {
             "type": "object",
             "required": ["mapId", "x", "y", "at"],
+            "additionalProperties": true,
             "properties": {
-              "mapId": { "type": "string" },
+              "mapId": { "$ref": "#/$defs/uuidV4" },
               "x": { "type": "number" },
               "y": { "type": "number" },
-              "at": { "type": "string" }
+              "at": { "$ref": "#/$defs/isoTimestamp" }
             }
           }
         }
+      }
+    }
+  },
+  "$defs": {
+    "uuidV4": {
+      "type": "string",
+      "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-4[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$",
+      "description": "S2: UUID v4, client-generated, immutable. Upper and lower case hex are both accepted (no normalization in v1)."
+    },
+    "isoTimestamp": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$",
+      "description": "UTC ISO-8601 instant (date-time with timezone)."
+    },
+    "pointGeometry": {
+      "type": "object",
+      "required": ["type", "x", "y"],
+      "additionalProperties": true,
+      "properties": {
+        "type": { "const": "point" },
+        "x": { "type": "number" },
+        "y": { "type": "number" }
       }
     }
   }

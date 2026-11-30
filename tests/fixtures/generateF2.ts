@@ -25,6 +25,15 @@ import type {
   Panel,
   Route,
 } from '../../src/domain/campaign.js';
+import {
+  mulberry32,
+  must,
+  nextUuid,
+  pick,
+  serializeDoc,
+  STAGE0_BASE_TIME_MS,
+  timestampAt,
+} from './seeded.js';
 
 export const F2_FIXTURE_ID = 'F2';
 export const F2_DEFAULT_SEED = 42;
@@ -41,45 +50,15 @@ export const F2_SPEC = {
 } as const;
 
 /** Fixed base instant; every timestamp is base + index seconds. */
-const BASE_TIME_MS = Date.parse('2026-12-01T00:00:00.000Z');
+const BASE_TIME_MS = STAGE0_BASE_TIME_MS;
 
-/** mulberry32 — small, seedable PRNG; identical across runs/platforms. */
-export function mulberry32(seed: number): () => number {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-/** Index access that fails loudly instead of a non-null assertion. */
-function must<T>(value: T | undefined, what: string): T {
-  if (value === undefined) throw new Error(`generateF2: missing ${what}`);
-  return value;
-}
-
-/** Deterministic UUIDv4-shaped id from the PRNG stream. */
-function nextUuid(rand: () => number): string {
-  const bytes = Array.from({ length: 16 }, () => Math.floor(rand() * 256));
-  bytes[6] = (must(bytes[6], 'uuid byte 6') & 0x0f) | 0x40; // version 4
-  bytes[8] = (must(bytes[8], 'uuid byte 8') & 0x3f) | 0x80; // variant RFC 4122
-  const hex = bytes.map((b) => b.toString(16).padStart(2, '0')).join('');
-  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+/** Deterministic ISO timestamp on the shared Stage 0 base. */
+function timestamp(index: number): string {
+  return timestampAt(BASE_TIME_MS, index);
 }
 
 const CATEGORIES: readonly MarkerCategory[] = ['location', 'npc', 'quest', 'note'];
 const LINK_LABELS = ['foreshadows', 'leads to', 'mentions', 'allied with', 'rival of'] as const;
-
-function timestamp(index: number): string {
-  return new Date(BASE_TIME_MS + index * 1000).toISOString();
-}
-
-function pick<T>(rand: () => number, values: readonly T[]): T {
-  return must(values[Math.floor(rand() * values.length)], 'pick value');
-}
 
 export function generateF2(seed: number = F2_DEFAULT_SEED): CampaignDoc {
   const rand = mulberry32(seed);
@@ -192,7 +171,7 @@ export function generateF2(seed: number = F2_DEFAULT_SEED): CampaignDoc {
 
 /** Stable serialization: fixed key order comes from construction order. */
 export function serializeF2(doc: CampaignDoc): string {
-  return `${JSON.stringify(doc, null, 2)}\n`;
+  return serializeDoc(doc);
 }
 
 export function hashF2(serialized: string): string {
