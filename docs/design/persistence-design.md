@@ -162,6 +162,18 @@ Outcomes: **clean load**, **recovery load** (from `.bak` with diff
 summary), or **hard stop** with readable error. Never partial state
 flagged as loaded.
 
+**Quarantine vs. fallback boundary (integrity).** Integrity findings
+are either (a) *quarantine-and-continue*: orphan references
+(marker/panel/link pointing at a missing entity), unknown fields,
+dangling `panelIds` — each quarantined into
+`campaign.recovery-report.md` (S3, §5.2) and the store hydrates from
+the live file; or (b) *hard integrity failure*: the store cannot
+hydrate coherently (e.g., duplicate IDs, a referenced map entity
+absent from `maps[]` such that no valid view exists) — treated as
+a live failure, triggering the `.bak` fallback (step 3) *and* a
+report entry. Case (a) never falls back; case (b) never hydrates in
+place.
+
 ### 5.2 Modes
 
 - **Recovery Mode** (`.bak` valid): banner states the live error and
@@ -173,9 +185,10 @@ flagged as loaded.
   JSON. External repair, then *Retry load*. Nothing is auto-written.
 - **Quarantine + report (INV-3):** orphans, unknown fields, and
   integrity failures (S3, F1-style) are quarantined into
-  `campaign.recovery-report.md` with per-item reason and disposition.
-  Recovery never drops data silently — the report is the record, and
-  it survives session restart.
+  `campaign.recovery-report.md` with per-item reason and disposition,
+  per the boundary in §5.1 (quarantine-and-continue vs. fallback) —
+  either way, nothing is dropped silently. The report is the record,
+  and it survives session restart.
 
 Acceptance sentence for the whole tree: **no branch leaves the folder
 with fewer valid bytes than it found.**
