@@ -1,0 +1,34 @@
+[pp-00014] Implement .bak rotation, recovery mode, and orphan quarantine
+
+## Description
+
+Milestone M1. Completes the Storage Seam's safety net per Technical Specification v1.1 §5.2 and §5.4:
+
+- **Backup rotation (D15):** single-slot `campaign.json.bak` holding the newest file *proven valid at load or write*; rotation happens only after the new write passed validation; rotation metadata (`campaign.json.bak.meta`) records the rotated file's timestamp for Recovery Mode display.
+- **Recovery semantics:** on load failure of `campaign.json`, attempt `.bak` (fully validated); if it loads, enter **Recovery Mode** — the user sees what was lost (timestamp delta) and can restore backup or load the raw live file if human-repairable; if both fail, open **Safe Mode** (read-only repair view showing raw JSON). The app never boots an empty campaign over existing files.
+- **Corrupt-evidence preservation:** a corrupted live file is moved aside as `campaign.json.corrupt-<ts>` — evidence is never deleted.
+- **Orphan quarantine (rule S3):** referential integrity check at load; orphaned entities are quarantined into `campaign.recovery-report.md`, never silently dropped.
+
+Critical test surface:
+- **INV-3**: recovery never drops data silently (quarantine + report).
+- **INV-4**: pin/panel deletion is soft in session (undoable) and hard only after confirmation + successful save (the session-half of the undo contract lands here; UI wiring in [pp-00021]).
+
+Epic: persistence. Depends on [pp-00012]; integrates with [pp-00013]'s stale-lock path.
+
+*Source: Technical Specification v1.1 §5.2, §5.3 (INV-3, INV-4), §5.4; Breakdown PP-014.*
+
+## Acceptance Criteria
+
+- [ ] `.bak` rotation stores only validated files; the `.bak.meta` timestamp is written and displayed in Recovery Mode (tested with F-crash fixtures).
+- [ ] Recovery Mode flow works end-to-end: corrupted live file → `.bak` offered with loss summary → restore or proceed; corrupt file preserved as `campaign.json.corrupt-<ts>` (INV-3, tested).
+- [ ] Safe Mode opens with a read-only repair view when both live and `.bak` fail; the empty-boot prohibition is enforced (test: no code path replaces existing campaign files with a blank document).
+- [ ] Orphan quarantine writes `campaign.recovery-report.md` listing quarantined entities; orphans never disappear silently (INV-3, tested with F1/F-crash fixtures).
+- [ ] INV-4 soft-delete semantics implemented at the domain/command layer; deletion is undoable within the session and destructive only after confirm + successful save.
+
+## Definition of Done
+
+- [ ] All acceptance criteria met.
+- [ ] INV-3 and INV-4 tests are part of the default CI suite.
+- [ ] Build green; related documentation/index updated (if the repo keeps one).
+
+*Source: Technical Specification v1.1 §5.2–§5.4; Breakdown PP-014.*
