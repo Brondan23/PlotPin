@@ -85,9 +85,12 @@
     zoomAnimation: false,
     fadeAnimation: false,
     markerZoomAnimation: false,
-    // Zoom is wheel-only in this PoC: no double-click zoom, no shift-drag box zoom.
+    // Zoom is wheel or +/- in this PoC: no double-click zoom, no shift-drag box zoom.
     doubleClickZoom: false,
     boxZoom: false,
+    // Leaflet's built-in keyboard handler focuses the canvas on mousedown and
+    // binds arrows to panning, which steals the Pin cursor. We own the keys.
+    keyboard: false,
   });
 
   map.fitBounds([
@@ -470,6 +473,73 @@
       pinCardClose.focus();
     } else {
       openCard();
+    }
+  });
+
+  // Global keys, so arrows move between Pins wherever focus sits (body, proxy,
+  // or card). Shift+Arrow is the explicit keyboard pan; +/- is zoom.
+  document.addEventListener('keydown', function (event) {
+    var target = event.target;
+    if (
+      target instanceof HTMLElement &&
+      (target.isContentEditable ||
+        target.tagName === 'INPUT' ||
+        target.tagName === 'TEXTAREA' ||
+        target.tagName === 'SELECT')
+    ) {
+      return;
+    }
+    if (target === pinBrowser || pinCard.contains(target)) return;
+    if (event.altKey || event.ctrlKey || event.metaKey) return;
+
+    var key = event.key;
+
+    if (key === '+' || key === '=') {
+      event.preventDefault();
+      map.zoomIn();
+      return;
+    }
+    if (key === '-' || key === '_') {
+      event.preventDefault();
+      map.zoomOut();
+      return;
+    }
+
+    if (event.shiftKey && key.indexOf('Arrow') === 0) {
+      event.preventDefault();
+      var step = 80;
+      var dx = key === 'ArrowLeft' ? -step : key === 'ArrowRight' ? step : 0;
+      var dy = key === 'ArrowUp' ? -step : key === 'ArrowDown' ? step : 0;
+      map.panBy([dx, dy], { animate: false });
+      return;
+    }
+
+    var navigational =
+      key === 'ArrowLeft' ||
+      key === 'ArrowRight' ||
+      key === 'ArrowUp' ||
+      key === 'ArrowDown' ||
+      key === 'Home' ||
+      key === 'End';
+
+    if (navigational) {
+      event.preventDefault();
+      state.browsing = true;
+      if (key === 'ArrowRight') move(1, 0);
+      else if (key === 'ArrowLeft') move(-1, 0);
+      else if (key === 'ArrowDown') move(0, 1);
+      else if (key === 'ArrowUp') move(0, -1);
+      else if (key === 'Home') setActive(0);
+      else setActive(pins.length - 1);
+      return;
+    }
+
+    if (key === 'Enter' && !state.cardOpen && state.activeIndex !== null) {
+      event.preventDefault();
+      openCard();
+    } else if (key === 'Escape' && state.cardOpen) {
+      event.preventDefault();
+      closeCard();
     }
   });
 

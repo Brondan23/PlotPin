@@ -235,6 +235,57 @@ try {
     'Escape closes the card opened by mouse',
   );
 
+  const emptyPoint = await page.evaluate(() => {
+    const poc = window.__PIN_FOCUS_POC__;
+    const rect = document.getElementById('map').getBoundingClientRect();
+    for (let x = 260; x < rect.width - 460; x += 24) {
+      for (let y = 280; y < rect.height - 40; y += 24) {
+        const free = poc.pins.every((pin) => {
+          const p = poc.map.latLngToContainerPoint([pin.y, pin.x]);
+          return Math.hypot(p.x - x, p.y - y) > 28;
+        });
+        if (free) return { x: rect.left + x, y: rect.top + y };
+      }
+    }
+    return null;
+  });
+  assert.ok(emptyPoint, 'found empty canvas away from every Pin');
+
+  const beforeEmpty = await page.evaluate(() => {
+    const poc = window.__PIN_FOCUS_POC__;
+    const c = poc.map.getCenter();
+    return { active: poc.state.activeIndex, center: [c.lat, c.lng] };
+  });
+
+  await page.mouse.click(emptyPoint.x, emptyPoint.y);
+  assert.equal(
+    await page.evaluate(() => document.activeElement?.id || document.activeElement?.tagName),
+    'BODY',
+    'clicking empty canvas does not focus the canvas',
+  );
+
+  await page.keyboard.press('ArrowRight');
+  const afterEmpty = await page.evaluate(() => {
+    const poc = window.__PIN_FOCUS_POC__;
+    const c = poc.map.getCenter();
+    return { active: poc.state.activeIndex, center: [c.lat, c.lng], browsing: poc.state.browsing };
+  });
+  assert.notEqual(
+    afterEmpty.active,
+    beforeEmpty.active,
+    'arrows still move between Pins after clicking empty canvas',
+  );
+  assert.deepEqual(afterEmpty.center, beforeEmpty.center, 'arrows do not pan the canvas');
+  assert.equal(afterEmpty.browsing, true, 'arrow navigation re-arms the focus ring');
+
+  await page.keyboard.press('Shift+ArrowRight');
+  await page.waitForTimeout(120);
+  const afterPan = await page.evaluate(() => {
+    const c = window.__PIN_FOCUS_POC__.map.getCenter();
+    return [c.lat, c.lng];
+  });
+  assert.notDeepEqual(afterPan, beforeEmpty.center, 'Shift+Arrow pans the map');
+
   const zoomBeforeWheel = await page.evaluate(() => window.__PIN_FOCUS_POC__.map.getZoom());
   await page.mouse.move(720, 450);
   await page.mouse.wheel(0, -300);
@@ -245,7 +296,6 @@ try {
   );
 
   const zoomBeforeKeys = await page.evaluate(() => window.__PIN_FOCUS_POC__.map.getZoom());
-  await page.evaluate(() => document.getElementById('map').focus());
   await page.keyboard.press('+');
   await page.waitForTimeout(400);
   assert.ok(

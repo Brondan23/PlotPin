@@ -13,8 +13,9 @@ The recommended model:
 - **arrows** move the active Pin, **Home/End** jump to first/last;
 - **Enter** opens the Pin card, **Escape** closes it and returns focus;
 - a left click on a Pin opens the same card;
-- zoom is mouse-wheel or the focused map's `+` / `-` keys: no double-click
-  zoom, no shift-drag box zoom;
+- zoom is mouse-wheel or `+` / `-`: no double-click zoom, no shift-drag box zoom;
+- plain arrows always move between Pins; **Shift+Arrow** pans the map, so no
+  key means two things depending on where focus happens to be;
 - the card stays in sync: arrows keep moving between Pins while it is open,
   and clicking another Pin updates the open card in place;
 - the canvas paints a high-contrast focus ring around the active Pin;
@@ -59,7 +60,7 @@ Only the single-proxy technique was built. The other rows are desk evaluations a
 ## Recommendations for M2
 
 1. **Keyboard surface:** add one visible “Browse Pins” control adjacent to or over the map. It is the single focus proxy. Do not create a Tab stop per Pin.
-2. **Key model:** arrows move spatially; Home/End jump; Enter opens the read-only Pin card; Escape closes it; Tab leaves the Pin browser without a trap. Keep map pan on the map’s own keyboard focus so arrow keys never mean two things at once.
+2. **Key model:** arrows move spatially; Home/End jump; Enter opens the read-only Pin card; Escape closes it; Tab leaves the Pin browser without a trap. Plain arrows must **always** mean "move between Pins". Do not rely on Leaflet's built-in keyboard handler: it makes the canvas focusable, focuses it on mousedown, and binds arrows to panning, which silently steals the Pin cursor. Disable it (`keyboard: false`) and own the keys, as the PoC does: Shift+Arrow pans, `+`/`-` zooms.
 3. **Focus ring:** draw the active ring in the canvas using a two-tone stroke (dark casing + high-contrast gold) so it survives parchment, mid-tone, and dark terrain. Reuse the frozen pin double-ring language rather than inventing a new visual.
 4. **Visibility:** pan the active Pin into view with a padded margin (WCAG 2.4.11). Do not rely on a ring that can sit under a panel.
 5. **Announcements:** `aria-live="polite"`, `aria-atomic="true"`, debounced around 120 ms. Announce name, category, player visibility, and visited state. Do not announce every repaint.
