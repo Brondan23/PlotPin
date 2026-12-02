@@ -12,6 +12,8 @@ The recommended model:
 - **one** DOM focus stop for the Pin layer (a visible “Pins” control next to/over the map);
 - **arrows** move the active Pin, **Home/End** jump to first/last;
 - **Enter** opens the Pin card, **Escape** closes it and returns focus;
+- the card stays in sync: arrows keep moving between Pins while it is open,
+  and clicking another Pin updates the open card in place;
 - the canvas paints a high-contrast focus ring around the active Pin;
 - a polite live region announces the active Pin;
 - the canvas is `aria-hidden="true"` because the proxy carries the semantics;

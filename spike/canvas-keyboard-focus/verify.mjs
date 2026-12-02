@@ -97,6 +97,70 @@ try {
     'Pin card is open',
   );
 
+  const cardPin = await page.evaluate(() => window.__PIN_FOCUS_POC__.state.activeIndex);
+  await page.keyboard.press('ArrowLeft');
+  const afterCardMove = await page.evaluate(() => {
+    const poc = window.__PIN_FOCUS_POC__;
+    return {
+      activeIndex: poc.state.activeIndex,
+      cardOpen: poc.state.cardOpen,
+      title: document.getElementById('pin-card-title').textContent,
+      expected: poc.pins[poc.state.activeIndex].name,
+      activeElement: document.activeElement?.id,
+    };
+  });
+  assert.notEqual(
+    afterCardMove.activeIndex,
+    cardPin,
+    'ArrowLeft moves the active Pin while the card is open',
+  );
+  assert.equal(afterCardMove.cardOpen, true, 'card stays open while moving');
+  assert.equal(afterCardMove.title, afterCardMove.expected, 'card content follows the active Pin');
+  assert.equal(afterCardMove.activeElement, 'pin-card-close', 'focus stays on the card while moving');
+
+  const clickTarget = await page.evaluate(() => {
+    const poc = window.__PIN_FOCUS_POC__;
+    const rect = document.getElementById('map').getBoundingClientRect();
+    const candidate = poc.pins.find((pin) => {
+      const point = poc.map.latLngToContainerPoint([pin.y, pin.x]);
+      return (
+        pin.index !== poc.state.activeIndex &&
+        point.x > 220 &&
+        point.y > 220 &&
+        point.x < rect.width - 440 &&
+        point.y < rect.height - 120
+      );
+    });
+    if (!candidate) return null;
+    const point = poc.map.latLngToContainerPoint([candidate.y, candidate.x]);
+    return { x: rect.left + point.x, y: rect.top + point.y, name: candidate.name };
+  });
+  assert.ok(clickTarget, 'found an on-screen Pin away from the panels to click');
+
+  await page.mouse.click(clickTarget.x, clickTarget.y);
+  const afterClick = await page.evaluate(() => ({
+    cardOpen: window.__PIN_FOCUS_POC__.state.cardOpen,
+    title: document.getElementById('pin-card-title').textContent,
+    activeElement: document.activeElement?.id,
+  }));
+  assert.equal(afterClick.cardOpen, true, 'clicking another Pin keeps the card open');
+  assert.equal(afterClick.title, clickTarget.name, 'clicking another Pin updates the card content');
+  assert.equal(afterClick.activeElement, 'pin-card-close', 'clicking a Pin returns focus to the card');
+
+  await page.keyboard.press('ArrowRight');
+  const afterClickMove = await page.evaluate(() => ({
+    activeIndex: window.__PIN_FOCUS_POC__.state.activeIndex,
+    cardOpen: window.__PIN_FOCUS_POC__.state.cardOpen,
+  }));
+  assert.equal(afterClickMove.cardOpen, true, 'arrows still work after a mouse click');
+  assert.equal(
+    await page.evaluate(() => document.getElementById('pin-card-title').textContent),
+    await page.evaluate(
+      () => window.__PIN_FOCUS_POC__.pins[window.__PIN_FOCUS_POC__.state.activeIndex].name,
+    ),
+    'card stays in sync after keyboard movement from the card',
+  );
+
   await page.keyboard.press('Escape');
   assert.equal(
     await page.evaluate(() => window.__PIN_FOCUS_POC__.state.cardOpen),

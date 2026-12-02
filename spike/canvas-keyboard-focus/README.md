@@ -19,6 +19,9 @@ The demonstrated technique is:
 - a high-contrast focus ring painted by the canvas;
 - a polite live region announcing the active Pin;
 - Enter opening a mock read-only Pin card; Escape returning focus;
+- arrows keep working **while the card is open**, and the card content
+  follows the active Pin;
+- a mouse click on another Pin updates the open card in place;
 - `aria-hidden="true"` on the canvas, since the proxy carries the
   semantics.
 

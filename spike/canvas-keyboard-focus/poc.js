@@ -293,6 +293,7 @@
     state.activeIndex = next;
     if (opts.pan !== false) ensureVisible(next);
     draw();
+    if (state.cardOpen) fillCard(pins[next]);
     if (opts.announce !== false) announce(describePin(pins[next]));
   }
 
@@ -432,6 +433,29 @@
     if (event.key === 'Escape') {
       event.preventDefault();
       closeCard();
+      return;
+    }
+
+    var handled = true;
+    if (event.key === 'ArrowRight') {
+      move(1, 0);
+    } else if (event.key === 'ArrowLeft') {
+      move(-1, 0);
+    } else if (event.key === 'ArrowDown') {
+      move(0, 1);
+    } else if (event.key === 'ArrowUp') {
+      move(0, -1);
+    } else if (event.key === 'Home') {
+      setActive(0);
+    } else if (event.key === 'End') {
+      setActive(pins.length - 1);
+    } else {
+      handled = false;
+    }
+
+    if (handled) {
+      event.preventDefault();
+      event.stopPropagation();
     }
   });
 
@@ -439,7 +463,11 @@
     var index = nearestPinToContainerPoint(event.containerPoint);
     if (index === null) return;
     setActive(index, { pan: false });
-    pinBrowser.focus();
+    if (state.cardOpen) {
+      pinCardClose.focus();
+    } else {
+      pinBrowser.focus();
+    }
   });
 
   map.on('move zoom viewreset', draw);
@@ -479,6 +507,7 @@
   window.__PIN_FOCUS_POC__ = {
     state: state,
     pins: pins,
+    map: map,
     focusIndex: function (index) {
       pinBrowser.focus();
       state.browsing = true;
