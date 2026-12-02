@@ -34,46 +34,6 @@ try {
   assert.equal(initial.focusProxyCount, 1, 'exactly one DOM focus proxy');
   assert.equal(initial.canvasAriaHidden, 'true', 'canvas is hidden from assistive technology');
 
-  const raster = await page.evaluate(() => {
-    const img = document.querySelector('.leaflet-image-layer');
-    if (!(img instanceof HTMLImageElement)) return null;
-    const rect = img.getBoundingClientRect();
-    const poc = window.__PIN_FOCUS_POC__;
-    const mapRect = document.getElementById('map').getBoundingClientRect();
-    const expectedTopLeft = poc.map.latLngToContainerPoint([poc.summary().mapHeight, 0]);
-    return {
-      src: img.getAttribute('src'),
-      naturalWidth: img.naturalWidth,
-      naturalHeight: img.naturalHeight,
-      complete: img.complete,
-      rect: { width: Math.round(rect.width), height: Math.round(rect.height) },
-      topLeft: { left: rect.left, top: rect.top },
-      expectedTopLeft: {
-        left: mapRect.left + expectedTopLeft.x,
-        top: mapRect.top + expectedTopLeft.y,
-      },
-      mapWidth: poc.summary().mapWidth,
-      mapHeight: poc.summary().mapHeight,
-      pinsInsideRaster: poc.pins.every(
-        (pin) => pin.x >= 0 && pin.x <= poc.summary().mapWidth && pin.y >= 0 && pin.y <= poc.summary().mapHeight,
-      ),
-    };
-  });
-  assert.ok(raster, 'the wilderness raster is mounted as a Leaflet image overlay');
-  assert.equal(raster.src, 'wilderness.jpg', 'raster uses the supplied example image');
-  assert.equal(raster.complete, true, 'raster image finished loading');
-  assert.equal(raster.naturalWidth, 1200, 'raster natural width is 1200 px');
-  assert.equal(raster.naturalHeight, 717, 'raster natural height is 717 px');
-  assert.equal(raster.mapWidth, 1200, 'coordinate space matches raster width');
-  assert.equal(raster.mapHeight, 717, 'coordinate space matches raster height');
-  assert.ok(raster.rect.width > 1000, `raster is visible at fit zoom (${raster.rect.width} px wide)`);
-  assert.equal(raster.pinsInsideRaster, true, 'every Pin sits inside the raster bounds');
-  assert.ok(
-    Math.abs(raster.topLeft.left - raster.expectedTopLeft.left) < 2 &&
-      Math.abs(raster.topLeft.top - raster.expectedTopLeft.top) < 2,
-    'raster is not flipped: its top-left lands at [mapHeight, 0]',
-  );
-
   const hint = await page.evaluate(() => {
     const panel = document.querySelector('.poc-help');
     if (!panel) return null;
@@ -332,12 +292,7 @@ try {
     'mouse wheel still zooms in',
   );
 
-  const zoomBeforeKeys = await page.evaluate(() => {
-    const poc = window.__PIN_FOCUS_POC__;
-    poc.map.setZoom(0);
-    return poc.map.getZoom();
-  });
-  await page.waitForTimeout(250);
+  const zoomBeforeKeys = await page.evaluate(() => window.__PIN_FOCUS_POC__.map.getZoom());
   await page.keyboard.press('+');
   await page.waitForTimeout(400);
   assert.ok(

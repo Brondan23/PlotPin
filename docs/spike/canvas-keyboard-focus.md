@@ -26,8 +26,6 @@ The recommended model:
 
 There must **not** be one Tab stop per Pin. The correct reading of “Tab traversal” is: Tab enters the Pin browser once; arrows move within it. At F2 density (500+ Pins), per-Pin Tab stops would be an accessibility anti-pattern, not a feature.
 
-The PoC renders its 550 Pins over a real 1200×717 example raster (`spike/canvas-keyboard-focus/wilderness.jpg`) via `L.imageOverlay`, with a transparent canvas above it. That matters for the model: the bitmap is just a bitmap, and the focus ring, hit-testing, and screen-reader semantics are unchanged by what the raster depicts.
-
 **Estimated production cost:** 3–5 developer days for the focus controller, proxy UI, canvas ring, pan-into-view, focus restore, automated keyboard E2E, and one manual screen-reader pass. No renderer change. The Pin list/lookup work is already planned separately.
 
 ## Why this question exists
