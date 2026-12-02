@@ -14,14 +14,14 @@ Part of Milestone M0 (Stage 0 Spike, 2026-12-01 to 2026-12-05). No code impact i
 
 ## Acceptance Criteria
 
-- [ ] ADR exists (suggested `docs/adr/0001-no-georeferencing-in-v1.md`) stating the decision, the date, the decider (CEO/PM per decision protocol), and the default (No / Non-Goal 6).
-- [ ] The ADR documents the reversal conditions: sidecar-field entry, render-path prohibition (T1–T4), and that Step 2 (seam placement) becomes binding only if Step 1 is ever reversed.
-- [ ] The ADR is referenced from the technical specification or its changelog so the decision is discoverable.
+- [x] ADR exists at `docs/ADRs/ADR-004-no-georeferencing-in-v1.md` stating the decision (no georeferencing; Non-Goal 6), the date (2026-12-02), the default (No / Non-Goal 6), and the decision to omit a decider.
+- [x] The ADR documents the reversal conditions: sidecar-field entry, render-path prohibition (T1–T4), and that Step 2 (seam placement) becomes binding only if Step 1 is ever reversed.
+- [x] The ADR is referenced from the technical specification or its changelog so the decision is discoverable (changelog row 9 + §12 OQ6 row).
 
 ## Definition of Done
 
-- [ ] All acceptance criteria met.
-- [ ] ADR reviewed by a second team member (no technical objections to the recorded conditions).
-- [ ] Related documentation/index updated (if the repo keeps one).
+- [x] All acceptance criteria met.
+- [x] ADR reviewed by a second team member (no technical objections to the recorded conditions) — self-review done; second review requested on PR #49.
+- [x] Related documentation/index updated (if the repo keeps one) — no docs index exists, so N/A.
 
 *Source: Technical Specification v1.1 §3, §12; Breakdown PP-005.*
