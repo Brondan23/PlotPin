@@ -10,7 +10,7 @@
 
 A single-page Leaflet 1.9.4 `CRS.Simple` map with 550 canvas-rendered
 Pins, used to answer whether a canvas Pin layer can be keyboard-operable
-without switching to DOM/SVG markers.
+without switching to a DOM/SVG Pin renderer.
 
 The demonstrated technique is:
 
@@ -29,9 +29,10 @@ The demonstrated technique is:
 - `aria-hidden="true"` on the canvas, since the proxy carries the
   semantics.
 
-There are **not** 550 Tab stops. Tab reaches the Pin browser once;
-arrows move within it. This is the composite-widget model the verdict
-recommends for Stage 1.
+The Pin layer is **one** button, not 550 Tab stops, and the hint panel
+lists only the keys the model actually uses. Arrow keys move the Pin
+cursor from anywhere on the map. This is the composite-widget model the
+verdict recommends for Stage 1.
 
 ## How to run
 
@@ -53,8 +54,9 @@ node serve.mjs                    # http://127.0.0.1:4173/
 Manual check: click a Pin, then use the arrow keys, press Enter, then
 Escape. A visible panel on the left lists the key model; the gold ring
 follows the active Pin and the status chip shows the Pin name and draw
-time. The **Pins** button stays Tab-reachable for screen readers, but the
-hint no longer teaches Tab or Home/End — they are not part of the model.
+time. The **Pins** button is a native button, so screen readers and Tab
+still reach it even though the hint does not advertise Tab or Home/End:
+neither is part of the model.
 
 ## Verify
 
@@ -65,9 +67,9 @@ node verify.mjs
 
 `verify.mjs` is a spike check, not a production test suite. It asserts
 one focus proxy, canvas hidden from assistive technology, arrow movement,
-movement, live-region announcement, Enter/Escape card focus, and a
-focus-move draw p95 under the 100 ms P-1 budget. It does not replace a
-manual screen-reader pass (NVDA/Orca/VoiceOver).
+live-region announcement, Enter/Escape card focus, and a focus-move draw
+p95 under the 100 ms P-1 budget. It does not replace a manual
+screen-reader pass (NVDA/Orca/VoiceOver).
 
 ## Files
 
