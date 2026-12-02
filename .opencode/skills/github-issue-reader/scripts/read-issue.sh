@@ -11,9 +11,10 @@
 #   read-issue.sh 1 --comments          # 1 = same repo as `git remote origin`
 #
 # Auth resolution (first match wins):
-#   1. $GH_TOKEN or $GITHUB_TOKEN                 (recommended for private repos)
-#   2. `gh auth token` if the gh CLI is installed  (Note: gh may not be present)
-#   3. anonymous                                  (public repos only)
+#   1. `gh auth token` via gh CLI (keyring) — preferred, reliable
+#   2. $GH_TOKEN / $GITHUB_TOKEN            — explicit env override
+#   3. KWallet entry 'GitHub/gh_token'      — fallback when gh is unavailable
+#   4. anonymous                            (public repos only)
 #
 # Requires: curl, python3 (both standard in this environment).
 set -euo pipefail
@@ -56,34 +57,33 @@ if [ -z "$number" ] || [ -z "$owner" ] || [ -z "$repo" ]; then
 fi
 
 # --- resolve auth token ----------------------------------------------------
-# Priority:
-#   1. $GH_TOKEN / $GITHUB_TOKEN  (set in shell rc or opencode config)
-#   2. gh hosts.yml (standard + Flatpak)  (works without gh in PATH)
-#   3. $HOME/.local/bin/gh        (user-installed binary, absolute path)
-#   4. gh in PATH                 (system-installed)
-token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
-
-# Try reading oauth_token directly from gh's hosts.yml (standard + Flatpak locations)
-if [ -z "$token" ]; then
-  for hosts_file in \
-    "$HOME/.config/gh/hosts.yml" \
-    "$HOME/.var/app/ai.opencode.opencode/config/gh/hosts.yml" \
-    "${XDG_CONFIG_HOME:-$HOME/.config}/gh/hosts.yml"; do
-    if [ -f "$hosts_file" ]; then
-      t="$(grep -oE 'oauth_token:[[:space:]]*[A-Za-z0-9_]+' "$hosts_file" 2>/dev/null | head -1 | sed 's/.*oauth_token:[[:space:]]*//' || true)"
-      if [ -n "$t" ]; then token="$t"; break; fi
-    fi
-  done
-fi
-
-# Try absolute user-installed gh first (works even when ~/.local/bin not in PATH)
-if [ -z "$token" ] && [ -x "$HOME/.local/bin/gh" ]; then
+# Priority (first match wins):
+#   1. `gh auth token`  (reads the OS keyring via gh CLI — reliable source)
+#   2. $GH_TOKEN / $GITHUB_TOKEN  (explicit env override, only used if set)
+# Rationale: env vars tend to hold stale/revoked tokens and would mask the
+# valid keyring token; gh is therefore checked first.
+token=""
+if [ -x "$HOME/.local/bin/gh" ]; then
   token="$("$HOME/.local/bin/gh" auth token 2>/dev/null || true)"
 fi
-
-# Then try gh in PATH
 if [ -z "$token" ] && command -v gh >/dev/null 2>&1; then
   token="$(gh auth token 2>/dev/null || true)"
+fi
+if [ -z "$token" ]; then
+  token="${GH_TOKEN:-${GITHUB_TOKEN:-}}"
+fi
+
+# Last resort before giving up: read the gh token from KWallet (kwallet-query).
+# The token is stored there as entry 'gh_token' in folder 'GitHub' of wallet
+# 'kdewallet' — kept in sync manually (e.g. after 'gh auth login').
+if [ -z "$token" ] && command -v kwallet-query >/dev/null 2>&1; then
+  for wallet in kdewallet kwallet; do
+    t="$(kwallet-query -f GitHub -r gh_token "$wallet" 2>/dev/null || true)"
+    if [ -n "$t" ] && ! [[ "$t" =~ "existiert nicht" ]] && [ "${#t}" -ge 20 ]; then
+      token="$t"
+      break
+    fi
+  done
 fi
 
 if [ -z "$token" ]; then
