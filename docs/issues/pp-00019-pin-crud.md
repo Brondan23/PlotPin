@@ -13,6 +13,8 @@ Milestone M2, critical path. Implements pin (marker) management per Technical Sp
 
 Commands flow through the domain command layer (Store → commands), keeping the undo stack coherent (per-mode undo stacks: GM commands only — Player Mode performs no commands per FR-7).
 
+Keyboard access to Pins follows the pp-00006 verdict: one DOM focus proxy + arrow-key virtual cursor, Enter opens the Pin card, Escape closes it; never one Tab stop per Pin. See [`docs/spike/canvas-keyboard-focus.md`](../spike/canvas-keyboard-focus.md).
+
 Epic: pins. Depends on [pp-00012] (save pipeline) and [pp-00018].
 
 *Source: Technical Specification v1.1 §6 (FR-2), §5.3 (INV-4); Breakdown PP-021.*

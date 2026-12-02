@@ -17,15 +17,19 @@ Part of Milestone M0 (Stage 0 Spike, 2026-12-01 to 2026-12-05). Runs parallel to
 
 ## Acceptance Criteria
 
-- [ ] A proof-of-concept sketch demonstrates at least one technique for keyboard-focusing a canvas-rendered marker (Tab, focus ring visible, Enter opens pin card).
-- [ ] Two alternatives are evaluated and compared (complexity, latency impact, a11y conformance risk) in a short written comparison.
-- [ ] A verdict is recorded: feasible (with which technique and estimated cost), or not feasible without switching renderer strategy (with the consequence spelled out).
-- [ ] The verdict and PoC sketch are handed over to the design track (Design Handoff Rev. 2 / Iteration 5 input) and referenced from the M2 pin issues.
+- [x] A proof-of-concept sketch demonstrates at least one technique for keyboard-focusing a canvas-rendered marker (Tab, focus ring visible, Enter opens pin card).
+- [x] Two alternatives are evaluated and compared (complexity, latency impact, a11y conformance risk) in a short written comparison.
+- [x] A verdict is recorded: feasible (with which technique and estimated cost), or not feasible without switching renderer strategy (with the consequence spelled out).
+- [x] The verdict and PoC sketch are handed over to the design track (Design Handoff Rev. 2 / Iteration 5 input) and referenced from the M2 pin issues.
 
 ## Definition of Done
 
-- [ ] All acceptance criteria met.
-- [ ] Verdict document archived in the repo (suggested `docs/spike/canvas-keyboard-focus.md`).
-- [ ] Related documentation/index updated (if the repo keeps one).
+- [x] All acceptance criteria met.
+- [x] Verdict document archived in the repo (suggested `docs/spike/canvas-keyboard-focus.md`).
+- [x] Related documentation/index updated (if the repo keeps one).
+
+## Outcome
+
+**Feasible.** Single DOM focus proxy + virtual cursor; canvas-drawn focus ring; live-region announcement; Pin list/lookup retained as the direct-access path. Full verdict: [`docs/spike/canvas-keyboard-focus.md`](../spike/canvas-keyboard-focus.md). PoC: [`spike/canvas-keyboard-focus/`](../../spike/canvas-keyboard-focus/README.md). Handover references added to pp-00018, pp-00019, and pp-00020.
 
 *Source: Breakdown PP-006; design review directive.*
