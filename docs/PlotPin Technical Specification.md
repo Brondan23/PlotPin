@@ -17,6 +17,7 @@
 | 6 | Stage 0 scope-guard codified; canvas keyboard-focus added to spike agenda | PM directive |
 | 7 | Stage 1 scope extended by Player Mode components C15–C18 | D17 |
 | 8 | Open questions refreshed (DD-1 still open; roadmap date discrepancy flagged) | this revision |
+| 9 | OQ6 Step 1 decided: no georeferencing in v1 (Non-Goal 6) — recorded in `docs/ADRs/ADR-004-no-georeferencing-in-v1.md` | PM |
 
 ---
 
@@ -368,7 +369,7 @@ Everything from v1.0 (Tauri shell, Storage Seam with INV-1..4 automated, Viewpor
 |---|---|---|
 | OQ1 | Brand/public-release clearance | Open; blocks release only |
 | OQ4 | Packaging/distribution details | Open; blocks release only |
-| OQ6 | Georeferencing need | Step 1 decided at Stage 0 kickoff (default: no) |
+| OQ6 | Georeferencing need | Step 1 decided at Stage 0 kickoff (default: no) — recorded in `docs/ADRs/ADR-004-no-georeferencing-in-v1.md` |
 | **DD-1** | `journalLinks` derived projection vs author-editable | Open; recommended: derived; affects freeze wording |
 | **DD-2** | Default locale for internal milestone (DE/EN) | Open; early Stage 1 |
 | **DD-5** | *(new)* GM/Player keyboard shortcuts (G/P proposed, from design open question 18) | Open; assign before alpha |
