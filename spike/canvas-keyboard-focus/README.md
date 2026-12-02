@@ -9,8 +9,9 @@
 ## What it is
 
 A single-page Leaflet 1.9.4 `CRS.Simple` map with 550 canvas-rendered
-Pins, used to answer whether a canvas Pin layer can be keyboard-operable
-without switching to DOM/SVG markers.
+Pins over a real example raster (`wilderness.jpg`, 1200×717), used to
+answer whether a canvas Pin layer can be keyboard-operable without
+switching to DOM/SVG markers.
 
 The demonstrated technique is:
 
@@ -55,6 +56,11 @@ Escape. A visible panel on the left lists the key model; the gold ring
 follows the active Pin and the status chip shows the Pin name and draw
 time. The **Pins** button stays Tab-reachable for screen readers, but the
 hint no longer teaches Tab or Home/End — they are not part of the model.
+
+The map is the supplied `wilderness.jpg` (1200×717) drawn by an
+`L.imageOverlay`; the Pin canvas is transparent above it, so the raster
+looks exactly as it does in Photoshop while the Pins stay screen-space
+widgets.
 
 ## Verify
 

@@ -13,8 +13,10 @@
 (function () {
   'use strict';
 
-  var MAP_WIDTH = 8000;
-  var MAP_HEIGHT = 6000;
+  // Source-image pixel space, matching wilderness.jpg exactly (1200×717).
+  var MAP_WIDTH = 1200;
+  var MAP_HEIGHT = 717;
+  var PIN_MARGIN = Math.round(MAP_WIDTH * 0.04);
   var PIN_COUNT = 550;
   var SEED = 0xc0ffee;
   var TAU = Math.PI * 2;
@@ -50,8 +52,8 @@
         category: category.id,
         categoryLabel: category.label,
         color: category.color,
-        x: Math.round(200 + rand() * (MAP_WIDTH - 400)),
-        y: Math.round(200 + rand() * (MAP_HEIGHT - 400)),
+        x: Math.round(PIN_MARGIN + rand() * (MAP_WIDTH - PIN_MARGIN * 2)),
+        y: Math.round(PIN_MARGIN + rand() * (MAP_HEIGHT - PIN_MARGIN * 2)),
         playerVisible: index % 7 !== 0,
         visitedAt: index % 5 === 0 ? '2026-11-' + day + 'T20:00:00Z' : null,
       };
@@ -79,7 +81,7 @@
     center: [MAP_HEIGHT / 2, MAP_WIDTH / 2],
     zoom: 0,
     minZoom: -3,
-    maxZoom: 2,
+    maxZoom: 3,
     zoomControl: false,
     attributionControl: false,
     zoomAnimation: false,
@@ -97,6 +99,17 @@
     [0, 0],
     [MAP_HEIGHT, MAP_WIDTH],
   ]);
+
+  // The real campaign raster sits underneath the Pin canvas. It is
+  // non-interactive so clicks fall through to the map handler.
+  L.imageOverlay(
+    'wilderness.jpg',
+    [
+      [0, 0],
+      [MAP_HEIGHT, MAP_WIDTH],
+    ],
+    { interactive: false, className: 'poc-raster' },
+  ).addTo(map);
 
   var canvas = document.createElement('canvas');
   canvas.id = 'pin-canvas';
@@ -166,36 +179,6 @@
     draw();
   }
 
-  function drawBackground(size) {
-    var gradient = ctx.createLinearGradient(0, 0, size.x, size.y);
-    gradient.addColorStop(0, '#e1d1ac');
-    gradient.addColorStop(0.55, '#cdbb94');
-    gradient.addColorStop(1, '#b8a47e');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, size.x, size.y);
-
-    ctx.save();
-    ctx.strokeStyle = 'rgba(67, 51, 25, 0.14)';
-    ctx.lineWidth = 1;
-    for (var x = 0; x <= MAP_WIDTH; x += 500) {
-      var top = map.latLngToContainerPoint([0, x]);
-      var bottom = map.latLngToContainerPoint([MAP_HEIGHT, x]);
-      ctx.beginPath();
-      ctx.moveTo(top.x, top.y);
-      ctx.lineTo(bottom.x, bottom.y);
-      ctx.stroke();
-    }
-    for (var y = 0; y <= MAP_HEIGHT; y += 500) {
-      var left = map.latLngToContainerPoint([y, 0]);
-      var right = map.latLngToContainerPoint([y, MAP_WIDTH]);
-      ctx.beginPath();
-      ctx.moveTo(left.x, left.y);
-      ctx.lineTo(right.x, right.y);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
   function drawPin(pin, active) {
     var point = map.latLngToContainerPoint([pin.y, pin.x]);
     if (
@@ -255,7 +238,6 @@
     var size = map.getSize();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, size.x, size.y);
-    drawBackground(size);
 
     for (var i = 0; i < pins.length; i += 1) {
       drawPin(pins[i], i === state.activeIndex);
@@ -575,6 +557,8 @@
       return {
         pinCount: pins.length,
         playerVisibleCount: visibleCount,
+        mapWidth: MAP_WIDTH,
+        mapHeight: MAP_HEIGHT,
         focusProxyCount: document.querySelectorAll('[data-pin-focus-proxy]').length,
         canvasAriaHidden: canvas.getAttribute('aria-hidden'),
         activeIndex: state.activeIndex,
