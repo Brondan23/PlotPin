@@ -13,7 +13,8 @@ The recommended model:
 - **arrows** move the active Pin, **Home/End** jump to first/last;
 - **Enter** opens the Pin card, **Escape** closes it and returns focus;
 - a left click on a Pin opens the same card;
-- zoom is mouse-wheel only: no double-click zoom, no shift-drag box zoom;
+- zoom is mouse-wheel or the focused map's `+` / `-` keys: no double-click
+  zoom, no shift-drag box zoom;
 - the card stays in sync: arrows keep moving between Pins while it is open,
   and clicking another Pin updates the open card in place;
 - the canvas paints a high-contrast focus ring around the active Pin;

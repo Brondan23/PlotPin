@@ -244,6 +244,22 @@ try {
     'mouse wheel still zooms in',
   );
 
+  const zoomBeforeKeys = await page.evaluate(() => window.__PIN_FOCUS_POC__.map.getZoom());
+  await page.evaluate(() => document.getElementById('map').focus());
+  await page.keyboard.press('+');
+  await page.waitForTimeout(400);
+  assert.ok(
+    (await page.evaluate(() => window.__PIN_FOCUS_POC__.map.getZoom())) > zoomBeforeKeys,
+    'keyboard + still zooms in',
+  );
+  await page.keyboard.press('-');
+  await page.waitForTimeout(400);
+  assert.equal(
+    await page.evaluate(() => window.__PIN_FOCUS_POC__.map.getZoom()),
+    zoomBeforeKeys,
+    'keyboard - still zooms out',
+  );
+
   const measurement = await page.evaluate(() => window.__PIN_FOCUS_POC__.measureFocusMoves(30));
   assert.ok(measurement.p95 < 100, `focus-move draw p95 ${measurement.p95} ms < 100 ms`);
 

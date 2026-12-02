@@ -20,8 +20,8 @@ The demonstrated technique is:
 - a polite live region announcing the active Pin;
 - Enter opening a mock read-only Pin card; Escape returning focus;
 - a left click on a Pin opening the same card (no zoom on click);
-- zoom only via the mouse wheel — double-click zoom and shift-drag box
-  zoom are disabled;
+- zoom via the mouse wheel or the focused map's `+` / `-` keys;
+  double-click zoom and shift-drag box zoom are disabled;
 - arrows keep working **while the card is open**, and the card content
   follows the active Pin;
 - a mouse click on another Pin updates the open card in place;
