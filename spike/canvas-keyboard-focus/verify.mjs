@@ -34,6 +34,25 @@ try {
   assert.equal(initial.focusProxyCount, 1, 'exactly one DOM focus proxy');
   assert.equal(initial.canvasAriaHidden, 'true', 'canvas is hidden from assistive technology');
 
+  const hint = await page.evaluate(() => {
+    const panel = document.querySelector('.poc-help');
+    if (!panel) return null;
+    const style = getComputedStyle(panel);
+    const rect = panel.getBoundingClientRect();
+    return {
+      text: panel.textContent.replace(/\s+/g, ' ').trim(),
+      keys: panel.querySelectorAll('kbd').length,
+      visible: style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0,
+      left: rect.left,
+    };
+  });
+  assert.ok(hint, 'visible keyboard hint panel exists');
+  assert.equal(hint.visible, true, 'keyboard hint panel is visible');
+  assert.ok(hint.left < 40, 'keyboard hint panel sits on the left side');
+  assert.ok(hint.keys >= 6, 'keyboard hint panel lists the key model');
+  assert.match(hint.text, /enter Pin browser/i, 'hint explains the Tab entry point');
+  assert.match(hint.text, /open Pin card/i, 'hint explains the Enter action');
+
   await page.keyboard.press('Tab');
   await page.waitForFunction(() => window.__PIN_FOCUS_POC__.state.activeIndex !== null);
   assert.equal(

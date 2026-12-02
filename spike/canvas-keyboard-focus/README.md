@@ -43,9 +43,10 @@ node build.mjs                    # copies Leaflet into gitignored vendor/
 node serve.mjs                    # http://127.0.0.1:4173/
 ```
 
-Manual check: Tab to **Pins**, use arrows/Home/End, press Enter, then
-Escape. The gold ring should follow the active Pin and the status chip
-should show the Pin name and draw time.
+Manual check: click the map, then Tab to **Pins**, use arrows/Home/End,
+press Enter, then Escape. A visible panel on the left lists the key model,
+the gold ring should follow the active Pin, and the status chip shows the
+Pin name and draw time.
 
 ## Verify
 

@@ -81,6 +81,59 @@
         outline-offset: 3px;
       }
 
+      .poc-help {
+        position: fixed;
+        top: 64px;
+        left: 12px;
+        z-index: 1000;
+        width: 236px;
+        border: 1px solid #3a3a42;
+        border-radius: 8px;
+        background: rgb(18 18 21 / 88%);
+        padding: 10px 12px;
+        color: var(--text);
+        font-size: 12px;
+        pointer-events: none;
+      }
+
+      .poc-help h2 {
+        margin: 0 0 6px;
+        color: var(--muted);
+        font-size: 11px;
+        letter-spacing: 0.08em;
+        text-transform: uppercase;
+      }
+
+      .poc-help-note {
+        margin: 0 0 8px;
+      }
+
+      .poc-help dl {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 5px 10px;
+        margin: 0;
+      }
+
+      .poc-help dt {
+        white-space: nowrap;
+      }
+
+      .poc-help dd {
+        margin: 0;
+        color: var(--muted);
+      }
+
+      .poc-help kbd {
+        border: 1px solid #4a4a54;
+        border-bottom-width: 2px;
+        border-radius: 4px;
+        background: #24242b;
+        padding: 0 4px;
+        font: inherit;
+        font-size: 11px;
+      }
+
       #poc-status {
         max-width: min(70vw, 560px);
         overflow: hidden;
@@ -181,6 +234,25 @@
         </button>
         <span id="poc-status">Loading…</span>
       </div>
+
+      <aside class="poc-help" aria-labelledby="poc-help-title">
+        <h2 id="poc-help-title">Keyboard</h2>
+        <p class="poc-help-note">Click the map, then press <kbd>Tab</kbd>.</p>
+        <dl>
+          <dt><kbd>Tab</kbd></dt>
+          <dd>enter Pin browser</dd>
+          <dt><kbd>←</kbd> <kbd>↑</kbd> <kbd>↓</kbd> <kbd>→</kbd></dt>
+          <dd>move between Pins</dd>
+          <dt><kbd>Home</kbd> <kbd>End</kbd></dt>
+          <dd>first / last Pin</dd>
+          <dt><kbd>Enter</kbd></dt>
+          <dd>open Pin card</dd>
+          <dt><kbd>Esc</kbd></dt>
+          <dd>close Pin card</dd>
+          <dt><kbd>Drag</kbd> <kbd>Wheel</kbd></dt>
+          <dd>pan / zoom map</dd>
+        </dl>
+      </aside>
 
       <div id="map" aria-label="Campaign map"></div>
 
