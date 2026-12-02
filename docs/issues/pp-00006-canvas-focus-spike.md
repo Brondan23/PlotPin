@@ -32,4 +32,6 @@ Part of Milestone M0 (Stage 0 Spike, 2026-12-01 to 2026-12-05). Runs parallel to
 
 **Feasible.** Single DOM focus proxy + virtual cursor; canvas-drawn focus ring; live-region announcement; Pin list/lookup retained as the direct-access path. Full verdict: [`docs/spike/canvas-keyboard-focus.md`](../spike/canvas-keyboard-focus.md). PoC: [`spike/canvas-keyboard-focus/`](../../spike/canvas-keyboard-focus/README.md). Handover references added to pp-00018, pp-00019, and pp-00020.
 
+**Sign-off (2026-12-02):** Accepted by the project owner after walking the PoC at `http://127.0.0.1:4173` and an independent verification run (Playwright `verify.mjs`: exactly one focus proxy, arrow-key spatial movement, live-region announcement text, Enter/Escape card cycle, canvas `aria-hidden`). Green light to carry the ten M2 recommendations into implementation. Still owned by the design track: DD-5 (GM/Player shortcuts), DD-7 (pin-overlap rule), Pins-control wording/placement, non-modal card vs. wireframe expectation, zoom-gesture handling on map background, and the manual screen-reader (AT) pass before alpha.
+
 *Source: Breakdown PP-006; design review directive.*

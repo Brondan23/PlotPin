@@ -2,6 +2,7 @@
 
 **Status:** Complete · **Date:** 2026-12-02 · **Issue:** pp-00006
 **Scope:** Stage 0 research spike. Throwaway PoC: [`spike/canvas-keyboard-focus/`](../../spike/canvas-keyboard-focus/README.md). Nothing in that folder is production code.
+**Sign-off:** Accepted by the project owner on 2026-12-02 after walking the PoC and an independent verification run (Playwright `verify.mjs`: exactly one focus proxy, arrow-key spatial movement, live-region announcement text, Enter/Escape card cycle, canvas `aria-hidden`). Green light for the ten M2 recommendations.
 
 ## Verdict
 
