@@ -17,9 +17,10 @@ Use this skill when the user provides a GitHub issue link/URL and asks to read, 
 
 1. Parses the reference into `owner`, `repo`, `number`.
 2. Resolves an auth token in priority order:
-   1. `$GH_TOKEN` or `$GITHUB_TOKEN` (recommended for private repos)
-   2. `gh auth token` if the `gh` CLI is installed and authenticated
-   3. Anonymous (public repos only)
+   1. `gh auth token` via the gh CLI (reads the OS keyring — preferred)
+   2. `$GH_TOKEN` or `$GITHUB_TOKEN` (explicit env override)
+   3. KWallet entry `GitHub/gh_token` (fallback when gh is unavailable)
+   4. Anonymous (public repos only)
 3. Calls GitHub REST API `GET /repos/{owner}/{repo}/issues/{number}` and (optionally) `/comments`.
 4. Renders a clean, structured summary: title, state, labels, assignees, milestone, author, timestamps, body, and (optionally) comments.
 
@@ -41,7 +42,17 @@ Use this skill when the user provides a GitHub issue link/URL and asks to read, 
 
 ## Authentication notes
 
-- **Private repos:** require a token. Set `GH_TOKEN` (or `GITHUB_TOKEN`) to a classic PAT or fine-grained token with `repo` scope, or run `gh auth login` once.
+- **Private repos:** require a token. Run `gh auth login` once (token is stored
+  securely in the OS keyring) — this is the recommended way. Alternatively set
+  `GH_TOKEN`/`GITHUB_TOKEN` as a deliberate override. Note: `gh auth token` is
+  checked *first*, so a stale env-var token cannot silently shadow the keyring.
+- **KWallet fallback maintenance:** the KWallet entry `GitHub/gh_token` in wallet
+  `kdewallet` holds a *copy* of the gh token. After re-running `gh auth login`
+  (new token), refresh it with:
+
+  ```bash
+  printf '%s' "$(env -u GH_TOKEN gh auth token)" | kwallet-query -w gh_token -f GitHub kdewallet
+  ```
 - **Public repos:** work anonymously, but are rate-limited (60 req/hr). A token raises the limit significantly.
 - If no token and repo is private, the script exits with a clear error.
 
