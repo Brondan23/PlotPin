@@ -72,7 +72,7 @@ Only the single-proxy technique was built. The other rows are desk evaluations a
 ## Handover
 
 - This verdict is referenced from the M2 Pin issues pp-00019 and pp-00020.
-- Design track input (Handoff Rev. 2 / Iteration 5): the “Pins” control wording/placement, focus-ring treatment on the three frozen contrast cases, and whether the Pin browser is always visible or appears with the map toolbar.
+- Design track input (Handoff Rev. 2 / Iteration 5): the “Pins” control wording/placement, focus-ring treatment on the three frozen contrast cases, and whether the Pin browser is always visible or appears with the map toolbar. One informal data point from this spike: rendering the 550-Pin layer over a real 1200×717 campaign raster (trial only, since reverted) came close to the intended look, so the canvas-drawn Pin language is worth carrying into the wireframe review.
 - The spike does **not** decide DD-5 (GM/Player shortcuts) or DD-7 (pin-overlap rule).
 
 ## Caveats
