@@ -11,6 +11,7 @@ Scope:
 - **Frame-path discipline**: pan/zoom must not recompute anything beyond Leaflet's transform — no JSON reads, no store churn per frame (this is what G4 measured; the budget is now CI-enforced).
 - Marker rendering hook: a canvas renderer (preferred over SVG DOM for >500 pins, decision recorded) driven from the store, positioned via seam transforms.
 - Mode-switch behavior: Player/GM toggles re-project, never re-load the map (feeds [pp-00031]).
+- Canvas keyboard access follows the pp-00006 verdict: one DOM focus proxy + virtual cursor, canvas-drawn focus ring, no per-Pin Tab stops. See [`docs/spike/canvas-keyboard-focus.md`](../spike/canvas-keyboard-focus.md).
 
 Numbers from the M0 G4 report are the calibration baseline; P-1 (< 100 ms p95) transfers from measurement to CI gate in [pp-00035].
 

@@ -1,0 +1,220 @@
+<!doctype html>
+<!--
+  pp-00006 disposable canvas keyboard-focus PoC. NOT production code.
+  The only thing that survives this folder is the verdict in
+  docs/spike/canvas-keyboard-focus.md.
+-->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PlotPin canvas keyboard-focus spike (disposable)</title>
+    <link rel="stylesheet" href="./vendor/leaflet.css" />
+    <style>
+      :root {
+        --ink: #121215;
+        --paper: #d8c7a1;
+        --focus: #ffd166;
+        --panel: #1b1b20;
+        --text: #f0f0f4;
+        --muted: #a9a9b4;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body,
+      #app,
+      #map {
+        height: 100%;
+        margin: 0;
+      }
+
+      body {
+        overflow: hidden;
+        background: var(--paper);
+        color: var(--text);
+        font: 14px/1.4 system-ui, sans-serif;
+      }
+
+      #map {
+        background: var(--paper);
+      }
+
+      #pin-canvas {
+        position: absolute;
+        inset: 0;
+        z-index: 400;
+        pointer-events: none;
+      }
+
+      .poc-toolbar {
+        position: fixed;
+        top: 12px;
+        left: 12px;
+        z-index: 1000;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .poc-toolbar button {
+        border: 1px solid #f0f0f4;
+        border-radius: 6px;
+        background: var(--ink);
+        color: var(--text);
+        padding: 8px 12px;
+        font: inherit;
+        font-weight: 650;
+        cursor: pointer;
+        box-shadow: 0 2px 8px rgb(0 0 0 / 35%);
+      }
+
+      .poc-toolbar button:hover {
+        background: #292930;
+      }
+
+      .poc-toolbar button:focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 3px;
+      }
+
+      #poc-status {
+        max-width: min(70vw, 560px);
+        overflow: hidden;
+        border-radius: 6px;
+        background: rgb(18 18 21 / 88%);
+        padding: 6px 10px;
+        color: var(--text);
+        font-size: 12px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .pin-card {
+        position: fixed;
+        top: 64px;
+        right: 12px;
+        z-index: 1000;
+        width: min(360px, calc(100vw - 24px));
+        border: 1px solid #3a3a42;
+        border-radius: 10px;
+        background: var(--panel);
+        box-shadow: 0 8px 28px rgb(0 0 0 / 45%);
+        color: var(--text);
+      }
+
+      .pin-card header {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        justify-content: space-between;
+        border-bottom: 1px solid #3a3a42;
+        padding: 12px 14px;
+      }
+
+      .pin-card h2 {
+        margin: 0;
+        font-size: 16px;
+      }
+
+      #pin-card-close {
+        border: 1px solid #5a5a66;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text);
+        cursor: pointer;
+        font: inherit;
+        font-size: 18px;
+        line-height: 1;
+        padding: 3px 8px;
+      }
+
+      #pin-card-close:focus-visible {
+        outline: 3px solid var(--focus);
+        outline-offset: 2px;
+      }
+
+      .pin-card dl {
+        display: grid;
+        grid-template-columns: 90px 1fr;
+        gap: 8px 12px;
+        margin: 0;
+        padding: 14px;
+      }
+
+      .pin-card dt {
+        color: var(--muted);
+      }
+
+      .pin-card dd {
+        margin: 0;
+      }
+
+      .visually-hidden {
+        position: absolute !important;
+        width: 1px !important;
+        height: 1px !important;
+        margin: -1px !important;
+        padding: 0 !important;
+        overflow: hidden !important;
+        border: 0 !important;
+        clip: rect(0 0 0 0) !important;
+        clip-path: inset(50%) !important;
+        white-space: nowrap !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main id="app">
+      <div class="poc-toolbar">
+        <button
+          id="pin-browser"
+          type="button"
+          data-pin-focus-proxy
+          aria-label="Browse pins"
+          aria-describedby="pin-help"
+        >
+          Pins
+        </button>
+        <span id="poc-status">Loading…</span>
+      </div>
+
+      <div id="map" aria-label="Campaign map"></div>
+
+      <p id="pin-help" class="visually-hidden">
+        Pin browser. Use the arrow keys to move between pins, Home and End for the first and last
+        pin, Enter to open the pin card, and Escape to close it. Tab leaves the pin browser.
+      </p>
+
+      <div id="pin-announcer" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+      <section
+        id="pin-card"
+        class="pin-card"
+        role="dialog"
+        aria-modal="false"
+        aria-labelledby="pin-card-title"
+        hidden
+      >
+        <header>
+          <h2 id="pin-card-title">Pin</h2>
+          <button id="pin-card-close" type="button" aria-label="Close pin card">×</button>
+        </header>
+        <dl>
+          <dt>Category</dt>
+          <dd id="pin-card-category">—</dd>
+          <dt>Players</dt>
+          <dd id="pin-card-visibility">—</dd>
+          <dt>Visited</dt>
+          <dd id="pin-card-visited">—</dd>
+        </dl>
+      </section>
+    </main>
+
+    <script src="./vendor/leaflet.js"></script>
+    <script src="./poc.js"></script>
+  </body>
+</html>

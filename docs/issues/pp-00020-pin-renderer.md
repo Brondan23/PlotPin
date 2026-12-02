@@ -10,6 +10,8 @@ Milestone M2. Implements the visual pin layer exactly as frozen in the Design Ha
 
 Note: the reserved-hollow rule means no category, state, or decoration variant may collide with the hollow construction — enforced by test, not convention.
 
+Keyboard focus ring follows the pp-00006 verdict: one DOM focus proxy + virtual cursor, with the ring painted into the canvas using a two-tone treatment that survives the three frozen contrast cases. See [`docs/spike/canvas-keyboard-focus.md`](../spike/canvas-keyboard-focus.md).
+
 Epic: pins. Depends on [pp-00019].
 
 *Source: Technical Specification v1.1 §6 (FR-2 additions), terminology contract; Design Handoff Rev. 0.4 (token freeze, Option B ratification); Breakdown PP-022.*
