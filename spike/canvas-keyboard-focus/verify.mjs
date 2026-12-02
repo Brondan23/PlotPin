@@ -173,6 +173,77 @@ try {
     'focus returns to the Pin browser',
   );
 
+  const zoomBefore = await page.evaluate(() => window.__PIN_FOCUS_POC__.map.getZoom());
+  const dblPoint = await page.evaluate(() => {
+    const poc = window.__PIN_FOCUS_POC__;
+    const rect = document.getElementById('map').getBoundingClientRect();
+    const pin = poc.pins.find((candidate) => {
+      const point = poc.map.latLngToContainerPoint([candidate.y, candidate.x]);
+      return (
+        point.x > 240 && point.y > 260 && point.x < rect.width - 440 && point.y < rect.height - 140
+      );
+    });
+    if (!pin) return null;
+    const point = poc.map.latLngToContainerPoint([pin.y, pin.x]);
+    return { x: rect.left + point.x, y: rect.top + point.y };
+  });
+  assert.ok(dblPoint, 'found a Pin to double-click');
+
+  await page.mouse.dblclick(dblPoint.x, dblPoint.y);
+  assert.equal(
+    await page.evaluate(() => window.__PIN_FOCUS_POC__.map.getZoom()),
+    zoomBefore,
+    'double-clicking a Pin does not zoom',
+  );
+  if (await page.evaluate(() => window.__PIN_FOCUS_POC__.state.cardOpen)) {
+    await page.keyboard.press('Escape');
+  }
+
+  const clickPoint = await page.evaluate(() => {
+    const poc = window.__PIN_FOCUS_POC__;
+    const rect = document.getElementById('map').getBoundingClientRect();
+    const pin = poc.pins.find((candidate) => {
+      const point = poc.map.latLngToContainerPoint([candidate.y, candidate.x]);
+      return (
+        point.x > 240 && point.y > 260 && point.x < rect.width - 440 && point.y < rect.height - 140
+      );
+    });
+    if (!pin) return null;
+    const point = poc.map.latLngToContainerPoint([pin.y, pin.x]);
+    return { x: rect.left + point.x, y: rect.top + point.y, name: pin.name };
+  });
+  assert.ok(clickPoint, 'found a Pin to click');
+
+  await page.mouse.click(clickPoint.x, clickPoint.y);
+  const afterOpenClick = await page.evaluate(() => ({
+    cardOpen: window.__PIN_FOCUS_POC__.state.cardOpen,
+    title: document.getElementById('pin-card-title').textContent,
+    activeElement: document.activeElement?.id,
+  }));
+  assert.equal(afterOpenClick.cardOpen, true, 'left-clicking a Pin opens the Pin card');
+  assert.equal(afterOpenClick.title, clickPoint.name, 'the opened card shows the clicked Pin');
+  assert.equal(
+    afterOpenClick.activeElement,
+    'pin-card-close',
+    'clicking a Pin focuses the card close button',
+  );
+
+  await page.keyboard.press('Escape');
+  assert.equal(
+    await page.evaluate(() => window.__PIN_FOCUS_POC__.state.cardOpen),
+    false,
+    'Escape closes the card opened by mouse',
+  );
+
+  const zoomBeforeWheel = await page.evaluate(() => window.__PIN_FOCUS_POC__.map.getZoom());
+  await page.mouse.move(720, 450);
+  await page.mouse.wheel(0, -300);
+  await page.waitForTimeout(400);
+  assert.ok(
+    (await page.evaluate(() => window.__PIN_FOCUS_POC__.map.getZoom())) > zoomBeforeWheel,
+    'mouse wheel still zooms in',
+  );
+
   const measurement = await page.evaluate(() => window.__PIN_FOCUS_POC__.measureFocusMoves(30));
   assert.ok(measurement.p95 < 100, `focus-move draw p95 ${measurement.p95} ms < 100 ms`);
 

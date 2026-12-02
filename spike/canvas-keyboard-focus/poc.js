@@ -85,6 +85,9 @@
     zoomAnimation: false,
     fadeAnimation: false,
     markerZoomAnimation: false,
+    // Zoom is wheel-only in this PoC: no double-click zoom, no shift-drag box zoom.
+    doubleClickZoom: false,
+    boxZoom: false,
   });
 
   map.fitBounds([
@@ -466,7 +469,7 @@
     if (state.cardOpen) {
       pinCardClose.focus();
     } else {
-      pinBrowser.focus();
+      openCard();
     }
   });
 
