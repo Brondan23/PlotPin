@@ -136,7 +136,7 @@
   function updateStatus() {
     if (state.activeIndex === null) {
       statusEl.textContent =
-        pins.length + ' pins · ' + visibleCount + ' player-visible · Tab to browse';
+        pins.length + ' pins · ' + visibleCount + ' player-visible · click a Pin to open';
       return;
     }
     var active = pins[state.activeIndex];
@@ -412,14 +412,6 @@
       event.preventDefault();
       event.stopPropagation();
       move(0, -1);
-    } else if (event.key === 'Home') {
-      event.preventDefault();
-      event.stopPropagation();
-      setActive(0);
-    } else if (event.key === 'End') {
-      event.preventDefault();
-      event.stopPropagation();
-      setActive(pins.length - 1);
     } else if (event.key === 'Enter' || event.key === ' ') {
       event.preventDefault();
       event.stopPropagation();
@@ -451,10 +443,6 @@
       move(0, 1);
     } else if (event.key === 'ArrowUp') {
       move(0, -1);
-    } else if (event.key === 'Home') {
-      setActive(0);
-    } else if (event.key === 'End') {
-      setActive(pins.length - 1);
     } else {
       handled = false;
     }
@@ -515,12 +503,7 @@
     }
 
     var navigational =
-      key === 'ArrowLeft' ||
-      key === 'ArrowRight' ||
-      key === 'ArrowUp' ||
-      key === 'ArrowDown' ||
-      key === 'Home' ||
-      key === 'End';
+      key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown';
 
     if (navigational) {
       event.preventDefault();
@@ -528,9 +511,7 @@
       if (key === 'ArrowRight') move(1, 0);
       else if (key === 'ArrowLeft') move(-1, 0);
       else if (key === 'ArrowDown') move(0, 1);
-      else if (key === 'ArrowUp') move(0, -1);
-      else if (key === 'Home') setActive(0);
-      else setActive(pins.length - 1);
+      else move(0, -1);
       return;
     }
 

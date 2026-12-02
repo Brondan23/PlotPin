@@ -50,7 +50,8 @@ try {
   assert.equal(hint.visible, true, 'keyboard hint panel is visible');
   assert.ok(hint.left < 40, 'keyboard hint panel sits on the left side');
   assert.ok(hint.keys >= 6, 'keyboard hint panel lists the key model');
-  assert.match(hint.text, /enter Pin browser/i, 'hint explains the Tab entry point');
+  assert.doesNotMatch(hint.text, /tab/i, 'hint no longer teaches a Tab entry');
+  assert.doesNotMatch(hint.text, /home|end/i, 'hint no longer lists Home/End');
   assert.match(hint.text, /open Pin card/i, 'hint explains the Enter action');
 
   await page.keyboard.press('Tab');
@@ -72,17 +73,13 @@ try {
   );
   assert.ok(announced.length > 0, 'active Pin is announced through the live region');
 
+  const beforeHomeEnd = await page.evaluate(() => window.__PIN_FOCUS_POC__.state.activeIndex);
   await page.keyboard.press('Home');
-  assert.equal(
-    await page.evaluate(() => window.__PIN_FOCUS_POC__.state.activeIndex),
-    0,
-    'Home returns to the first Pin',
-  );
   await page.keyboard.press('End');
   assert.equal(
     await page.evaluate(() => window.__PIN_FOCUS_POC__.state.activeIndex),
-    549,
-    'End jumps to the last Pin',
+    beforeHomeEnd,
+    'Home/End are not bound (removed from the model)',
   );
 
   await page.keyboard.press('Enter');

@@ -15,7 +15,7 @@ without switching to DOM/SVG markers.
 The demonstrated technique is:
 
 - one DOM focus proxy (the visible **Pins** button);
-- a virtual cursor moved with the arrow keys, Home, and End;
+- a virtual cursor moved with the arrow keys;
 - a high-contrast focus ring painted by the canvas;
 - a polite live region announcing the active Pin;
 - Enter opening a mock read-only Pin card; Escape returning focus;
@@ -50,10 +50,11 @@ node build.mjs                    # copies Leaflet into gitignored vendor/
 node serve.mjs                    # http://127.0.0.1:4173/
 ```
 
-Manual check: click the map, then Tab to **Pins**, use arrows/Home/End,
-press Enter, then Escape. A visible panel on the left lists the key model,
-the gold ring should follow the active Pin, and the status chip shows the
-Pin name and draw time.
+Manual check: click a Pin, then use the arrow keys, press Enter, then
+Escape. A visible panel on the left lists the key model; the gold ring
+follows the active Pin and the status chip shows the Pin name and draw
+time. The **Pins** button stays Tab-reachable for screen readers, but the
+hint no longer teaches Tab or Home/End — they are not part of the model.
 
 ## Verify
 
@@ -63,7 +64,7 @@ node verify.mjs
 ```
 
 `verify.mjs` is a spike check, not a production test suite. It asserts
-one focus proxy, canvas hidden from assistive technology, arrow/Home/End
+one focus proxy, canvas hidden from assistive technology, arrow movement,
 movement, live-region announcement, Enter/Escape card focus, and a
 focus-move draw p95 under the 100 ms P-1 budget. It does not replace a
 manual screen-reader pass (NVDA/Orca/VoiceOver).

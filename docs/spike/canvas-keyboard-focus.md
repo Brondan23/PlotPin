@@ -10,7 +10,8 @@
 The recommended model:
 
 - **one** DOM focus stop for the Pin layer (a visible “Pins” control next to/over the map);
-- **arrows** move the active Pin, **Home/End** jump to first/last;
+- **arrows** move the active Pin (no Home/End bindings — dropped as
+  non-essential for this tool);
 - **Enter** opens the Pin card, **Escape** closes it and returns focus;
 - a left click on a Pin opens the same card;
 - zoom is mouse-wheel or `+` / `-`: no double-click zoom, no shift-drag box zoom;
@@ -60,13 +61,13 @@ Only the single-proxy technique was built. The other rows are desk evaluations a
 ## Recommendations for M2
 
 1. **Keyboard surface:** add one visible “Browse Pins” control adjacent to or over the map. It is the single focus proxy. Do not create a Tab stop per Pin.
-2. **Key model:** arrows move spatially; Home/End jump; Enter opens the read-only Pin card; Escape closes it; Tab leaves the Pin browser without a trap. Plain arrows must **always** mean "move between Pins". Do not rely on Leaflet's built-in keyboard handler: it makes the canvas focusable, focuses it on mousedown, and binds arrows to panning, which silently steals the Pin cursor. Disable it (`keyboard: false`) and own the keys, as the PoC does: Shift+Arrow pans, `+`/`-` zooms.
+2. **Key model:** arrows move spatially; Enter opens the read-only Pin card; Escape closes it; Tab leaves the Pin browser without a trap. Home/End were prototyped and dropped: they are not common end-user inputs for this tool, and the arrow cursor plus Pin list cover the need. Plain arrows must **always** mean "move between Pins". Do not rely on Leaflet's built-in keyboard handler: it makes the canvas focusable, focuses it on mousedown, and binds arrows to panning, which silently steals the Pin cursor. Disable it (`keyboard: false`) and own the keys, as the PoC does: Shift+Arrow pans, `+`/`-` zooms.
 3. **Focus ring:** draw the active ring in the canvas using a two-tone stroke (dark casing + high-contrast gold) so it survives parchment, mid-tone, and dark terrain. Reuse the frozen pin double-ring language rather than inventing a new visual.
 4. **Visibility:** pan the active Pin into view with a padded margin (WCAG 2.4.11). Do not rely on a ring that can sit under a panel.
 5. **Announcements:** `aria-live="polite"`, `aria-atomic="true"`, debounced around 120 ms. Announce name, category, player visibility, and visited state. Do not announce every repaint.
 6. **Canvas semantics:** keep the canvas `aria-hidden="true"`; the proxy and live region carry meaning. The Pin card should be a non-modal `role="dialog"` or a focused panel with a clear close action and focus restoration.
 7. **Complete path:** keep the Pin list and `Ctrl/Cmd+K` lookup as direct-access alternatives. They are not a reason to skip the map cursor; they are how a screen-reader user can reach any Pin without spatial navigation.
-8. **Tests:** add a keyboard E2E that asserts one proxy, arrow/Home/End movement, announcement text, Enter/Escape focus behavior, and no per-Pin Tab stops. Add a manual AT pass (NVDA/Orca/VoiceOver) before alpha.
+8. **Tests:** add a keyboard E2E that asserts one proxy, arrow movement, announcement text, Enter/Escape focus behavior, and no per-Pin Tab stops. Add a manual AT pass (NVDA/Orca/VoiceOver) before alpha.
 
 ## Handover
 
