@@ -27,6 +27,23 @@ This file is the single source of truth for AI-agent behavior in this repo (Open
 - **Zero network:** any `fetch`/socket import fails lint. No telemetry, no analytics, Tauri updater disabled.
 - **TypeScript strict, zero `any`** in `domain/`, `storage/`, `viewport/`.
 
+## Documentation contract
+
+Keep `docs/` in step with the implementation. When a change touches a documented contract (schema, seam, build rule, invariant, terminology), update the matching doc file in the same change. When a change introduces a new contract, seam, or boundary with no existing doc, create a new doc file under `docs/` describing it. Update docs only for contracts that actually changed — there is no implementation-step log to maintain.
+
+Trigger branches (one per branch):
+
+- Schema change → `docs/PlotPin campaign.json Schema v1.md` and `schemas/campaign.schema.v1.json`
+- Seam interface change → `docs/PlotPin Architecture & Design Doc.md`
+- Build rule / invariant / terminology change → `docs/PlotPin Technical Specification.md` and this file (`AGENTS.md`)
+- New seam / boundary / contract → new doc file under `docs/`
+
+Completion criteria:
+
+- Every modified documented contract has its doc updated in the same change
+- No doc states something the implementation no longer does
+- Every new contract, seam, or boundary introduced has a doc file
+
 ```
 # Module dependency rules (enforced by dependency-cruiser in CI)
 ui → store → domain → (nothing)
