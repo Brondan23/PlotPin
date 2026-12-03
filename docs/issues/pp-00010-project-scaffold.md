@@ -18,16 +18,37 @@ Epic: foundation. Unblocks [pp-00011] and all subsequent implementation issues. 
 ## Acceptance Criteria
 
 - [ ] App boots in a Tauri 2 window on the reference machine; `npm run build` and `npm run test` pass.
-- [ ] TypeScript strict mode is active; a deliberate `any` in `src/domain|storage|viewport` fails lint.
-- [ ] A deliberate `fetch` import fails lint/CI (zero-network rule enforced).
-- [ ] Directory skeleton matches spec §3.2; toolchain versions pinned and CI installs reproducibly.
+- [x] TypeScript strict mode is active; a deliberate `any` in `src/domain|storage|viewport` fails lint.
+- [x] A deliberate `fetch` import fails lint/CI (zero-network rule enforced).
+- [x] Directory skeleton matches spec §3.2; toolchain versions pinned and CI installs reproducibly.
 - [ ] CI pipeline (lint + unit) runs on push and is green on the bootstrap commit.
 
 ## Definition of Done
 
 - [ ] All acceptance criteria met.
 - [ ] Build green, tests added where meaningful (smoke test that the app mounts).
-- [ ] README quickstart drafted (how to run, how to test).
-- [ ] Related documentation/index updated (if the repo keeps one).
+- [x] README quickstart drafted (how to run, how to test).
+- [x] Related documentation/index updated (if the repo keeps one).
+
+## Progress (in review)
+
+Scaffold landed on `pp-00010-project-scaffold`:
+
+- React 18.3.1 + Zustand 5.1.0 + Vite 7.3.8; Tauri 2.13.0 CLI/API and a
+  minimal `src-tauri/` shell (no commands, no plugins, no updater).
+- `src/main.tsx`, `src/ui/App.tsx`, typed store shape, and a jsdom mount smoke
+  test. `npm run typecheck`, `npm run lint`, `npm run test`, and
+  `npm run frontend:build` are green locally.
+- Negative lint probes confirmed: `any` in `domain/` and `fetch` in `ui/` both
+  fail ESLint, then were removed.
+- CI gained `npm run frontend:build`; native Tauri build stays local because it
+  needs Rust + WebKit system dependencies.
+
+**Open blocker:** this workspace is a Freedesktop SDK container with no Rust
+toolchain and no `webkit2gtk-4.1`/`rsvg2` (see `npx tauri info`), so the native
+window boot and `npm run build` (`tauri build`) cannot be verified here. Both
+remain unchecked until the reference machine or a machine with the Tauri
+prerequisites runs them and commits the generated `src-tauri/Cargo.lock`. CI
+status is likewise pending a push.
 
 *Source: Technical Specification v1.1 §2, §3.2, §13; Breakdown PP-010.*
