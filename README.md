@@ -24,6 +24,10 @@ Frontend-only checks (no Rust/WebKit needed):
 npm run frontend:build   # production bundle into dist/
 ```
 
+`npm run frontend:dev` is the internal Vite dev-server hook that
+`tauri.conf.json` starts during `npm run dev`; it is not a standalone browser
+target. Use `npm run dev` for the app.
+
 `npm run build` is the native Tauri release build and therefore needs the Rust
 and system prerequisites above. The app makes no network calls and ships no
 updater.
