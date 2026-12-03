@@ -70,7 +70,9 @@ npm run schema:check         # validates F0/F1/F2 against the frozen grammar + b
 
 Grammar: `schemas/campaign.schema.v1.json` (S1–S8). Binding: `src/domain/schema.ts` —
 structural validation (JSON Schema) + referential integrity (S3) for the load and
-write paths. Freeze review: `docs/design/schema-freeze-review.md`.
+write paths. Domain I/O: `src/domain/load.ts` (load stage 1) and
+`src/domain/serialize.ts` (writer guard, INV-2). Freeze review:
+`docs/design/schema-freeze-review.md`.
 
 ## Layout
 

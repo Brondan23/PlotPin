@@ -2,9 +2,9 @@
  * Validator binding for `schemas/campaign.schema.v1.json` (FROZEN 2026-11-30, pp-00004).
  *
  * Tech Spec v1.1 §4.2/§4.3, rule S6: JSON Schema validation on load AND on
- * write. This module is the single binding both sides import — the TS loader
- * (storage seam, pp-00011) here, and the writer path (Rust re-validates in
- * addition, never instead; INV-2 defense in depth).
+ * write. This module is the single binding both sides import — the domain
+ * loader (`load.ts`, pp-00011) here, and the writer path (Rust re-validates
+ * in addition, never instead; INV-2 defense in depth).
  *
  * Two levels, mirroring the load pipeline (§4.3):
  *   1. structural — JSON Schema grammar (`validateAgainstSchema`)
@@ -30,7 +30,10 @@ import type { CampaignDoc } from './campaign.js';
 export interface ValidationIssue {
   /** JSON-pointer-style path to the offending value, e.g. `/markers/3/geometry`. Empty = document root. */
   readonly path: string;
-  /** Rule id: `schema:<keyword>` for structural, `integrity:<rule>` for referential. */
+  /**
+   * Rule id: `parse:json` for JSON parse failures, `schema:<keyword>` for
+   * structural, `integrity:<rule>` for referential.
+   */
   readonly rule: string;
   /** Readable message. Centralization into the DE/EN string catalog is deferred with DD-2. */
   readonly message: string;
@@ -78,6 +81,13 @@ function stringParam(error: SchemaError, key: string): string | undefined {
   return typeof value === 'string' ? value : undefined;
 }
 
+/** Render a JSON value for a readable validation message. */
+function formatValue(value: unknown): string {
+  // `JSON.stringify(undefined)` returns `undefined` at runtime despite its
+  // `string` type, so guard it explicitly instead of trusting the lib type.
+  return value === undefined ? 'undefined' : JSON.stringify(value);
+}
+
 /** Human-readable message for an Ajv error; falls back to Ajv's own wording. */
 function readableMessage(error: SchemaError): string {
   const fallback = error.message ?? 'fails schema validation';
@@ -93,6 +103,26 @@ function readableMessage(error: SchemaError): string {
         if (names.length > 0) return `must be one of: ${names.join(' | ')}`;
       }
       return fallback;
+    }
+    case 'const': {
+      if (error.instancePath === '/schemaVersion') {
+        return `unsupported schemaVersion ${formatValue(error.data)}; this build reads campaign.json v1`;
+      }
+      return `must equal ${formatValue(error.params['allowedValue'])}`;
+    }
+    case 'type': {
+      const expected = error.params['type'];
+      return typeof expected === 'string' ? `must be a ${expected}` : fallback;
+    }
+    case 'oneOf':
+      return error.instancePath.endsWith('/geometry')
+        ? 'must be a point geometry: { "type": "point", "x": number, "y": number }'
+        : 'does not match any allowed shape';
+    case 'minItems': {
+      const limit = error.params['limit'];
+      return typeof limit === 'number'
+        ? `must contain at least ${String(limit)} items`
+        : fallback;
     }
     default:
       return fallback;

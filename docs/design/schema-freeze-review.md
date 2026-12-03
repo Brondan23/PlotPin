@@ -59,6 +59,10 @@ Every §4.2 field was transcribed into the grammar and re-read against the spec 
 ## 4. Verification evidence
 
 - `tests/schema/schema.test.ts` — adversarial suite: wrong `schemaVersion` (S1), non-UUID/duplicate ids (S2), reserved geometry shape (S4), missing required fields, bad enums, non-boolean `playerVisible`, short routes, non-object top level (truncation), every orphan class (S3), S7 fail-safe (unset **and deleted** read as false; binding injects no default), load→write→load round-trip (S6).
+- `tests/schema/type-drift.test.ts` — handwritten drift guard: compile-time property-key and literal value-shape equality for every campaign object, plus runtime `required`-list and matching schema-node comparison against the frozen grammar (pp-00011).
+- `tests/domain/load.test.ts` — parse stage 1 accepts F0/F1 cleanly at schema level, surfaces F1's planted integrity issues, preserves unknown fields and absent `playerVisible`, and rejects malformed JSON, non-objects, wrong major versions, missing required fields, and malformed geometry with readable issues (pp-00011).
+- `tests/domain/serialize.test.ts` — writer guard serializes valid documents and refuses missing fields, wrong major versions, malformed geometry, orphans, and non-objects; unknown fields survive and no `playerVisible` default is materialized (pp-00011, INV-2).
+- `tests/fixtures/crashCases.ts` — deterministic JSON-level F-crash cases (truncated, zero-byte, non-object, wrong-major, missing-required); filesystem crash variants remain pp-00016.
 - `tests/fixtures/f0.test.ts` — F0 smoke (§8) is schema-valid and integrity-clean.
 - `tests/fixtures/f1.test.ts` — F1 referential stress (§8): schema-**valid** with unknown fields and absent `playerVisible` (S1+S7), integrity-**invalid** with exactly the three planted orphans (S3), unknown fields preserved byte-for-byte.
 - `tests/fixtures/f2.test.ts` — unchanged pp-00001 suite still validates against the frozen grammar; refactor of the generator onto shared seeded helpers is byte-identical (sha256 `d57a7b91…` unchanged).

@@ -186,7 +186,9 @@ export interface StorageClient {
     | { kind: "recoverable"; liveError: string; bakJson: CampaignDoc }
     | { kind: "safe-mode"; raw: string; error: string }
   >;
-  save(dir: string, json: CampaignDoc): Promise<SaveReceipt>;
+  // json is the serialized output of serializeCampaignDoc() (domain writer
+  // guard, INV-2); pp-00012 implements this client.
+  save(dir: string, json: string): Promise<SaveReceipt>;
   restoreBackup(dir: string): Promise<CampaignDoc>;        // bak → live, then reload
   releaseLock(dir: string): Promise<void>;
 }
@@ -235,8 +237,9 @@ gesture (React event)
   → undo.past.push(inverse)              // (skipped for transient gestures)
   → status.dirty = true
   → AutosaveScheduler.tick()             // 2s idle debounce; cancels on new tick
-       → StorageClient.save(dir, serialize(store.campaign))
-            → RPC → Rust pipeline → SaveReceipt
+       → serializeCampaignDoc(store.campaign)   // writer guard (INV-2)
+            → StorageClient.save(dir, json)
+                → RPC → Rust pipeline → SaveReceipt
        → status.lastSavedAt = receipt.savedAt; dirty = false
 ```
 
@@ -245,6 +248,8 @@ Three hard rules encoded in one place (`dispatch`):
 1. **No component mutates store state directly** — lint-enforced (`no-restricted-syntax` on `set(` outside `domain/commands`).
 2. **Autosave serializes the validated store**, and Rust re-validates (defense in depth, INV-2).
 3. **A failed save sets `status.saving = "failed"` and re-arms autosave** — UI shows persistent unsaved banner; quitting anyway requires typed confirmation (tech spec §9).
+
+Domain I/O entry points in `src/domain/`: `parseCampaignJson()` is load stage 1 (structural failures reject; integrity issues are surfaced separately for quarantine), and `serializeCampaignDoc()` is the writer guard consumed by the storage seam.
 
 **Viewport flow (frame path — deliberately separate):**
 
