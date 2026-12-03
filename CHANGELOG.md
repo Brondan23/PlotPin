@@ -7,7 +7,7 @@ Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `
 - React 18.3.1 + Zustand 5.1.0 + Vite 7.3.8 frontend with TypeScript strict, a typed store shape, and a jsdom mount smoke test.
 - Tauri 2 shell (`src-tauri/`) with a minimal capability (`core:default`), restrictive CSP, provisional `dev.plotpin.desktop` identifier, and placeholder icons; no plugins, no updater, no commands.
 - `npm run dev` starts the Tauri window; `npm run frontend:build` checks the bundle without Rust/WebKit. CI now runs the frontend bundle check.
-- Native window boot and `tauri build` remain unverified in this container (no Rust/WebKit); tracked in the issue progress note.
+- Native window boot and `tauri build` verified on the CachyOS reference machine; CI green on the scaffold commit.
 
 ## 2026-11-30 — `campaign.json` schema v1 **frozen** (pp-00004, Stage 0 exit artifact 3/4)
 
