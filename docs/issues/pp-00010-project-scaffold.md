@@ -26,7 +26,7 @@ Epic: foundation. Unblocks [pp-00011] and all subsequent implementation issues. 
 ## Definition of Done
 
 - [ ] All acceptance criteria met.
-- [ ] Build green, tests added where meaningful (smoke test that the app mounts).
+- [x] Build green, tests added where meaningful (smoke test that the app mounts).
 - [x] README quickstart drafted (how to run, how to test).
 - [x] Related documentation/index updated (if the repo keeps one).
 
@@ -44,11 +44,15 @@ Scaffold landed on `pp-00010-project-scaffold`:
 - CI gained `npm run frontend:build`; native Tauri build stays local because it
   needs Rust + WebKit system dependencies.
 
-**Open blocker:** this workspace is a Freedesktop SDK container with no Rust
-toolchain and no `webkit2gtk-4.1`/`rsvg2` (see `npx tauri info`), so the native
-window boot and `npm run build` (`tauri build`) cannot be verified here. Both
-remain unchecked until the reference machine or a machine with the Tauri
-prerequisites runs them. `src-tauri/Cargo.lock` is generated and committed so
-the Rust resolution is reproducible. CI status is likewise pending a push.
+**Native build verified** on the CachyOS reference machine (`npx tauri info`
+green for webkit2gtk-4.1, rsvg2, rustc, cargo, rustup). `npm run build`
+compiled `plotpin` in release mode and produced `.deb`, `.rpm`, `.AppImage`,
+and pacman bundles. The identifier was changed from `dev.plotpin.app` to
+`dev.plotpin.desktop` to clear Tauri's macOS bundle-extension warning.
+`src-tauri/Cargo.lock` is committed so the Rust resolution is reproducible.
+
+**Still open:** interactive window confirmation (`npm run dev`) on the
+reference machine, and a green CI run on push. This workspace cannot run the
+native window, so both remain unchecked here.
 
 *Source: Technical Specification v1.1 §2, §3.2, §13; Breakdown PP-010.*
