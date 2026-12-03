@@ -17,17 +17,43 @@ Epic: foundation. Unblocks [pp-00011] and all subsequent implementation issues. 
 
 ## Acceptance Criteria
 
-- [ ] App boots in a Tauri 2 window on the reference machine; `npm run build` and `npm run test` pass.
-- [ ] TypeScript strict mode is active; a deliberate `any` in `src/domain|storage|viewport` fails lint.
-- [ ] A deliberate `fetch` import fails lint/CI (zero-network rule enforced).
-- [ ] Directory skeleton matches spec §3.2; toolchain versions pinned and CI installs reproducibly.
-- [ ] CI pipeline (lint + unit) runs on push and is green on the bootstrap commit.
+- [x] App boots in a Tauri 2 window on the reference machine; `npm run build` and `npm run test` pass.
+- [x] TypeScript strict mode is active; a deliberate `any` in `src/domain|storage|viewport` fails lint.
+- [x] A deliberate `fetch` import fails lint/CI (zero-network rule enforced).
+- [x] Directory skeleton matches spec §3.2; toolchain versions pinned and CI installs reproducibly.
+- [x] CI pipeline (lint + unit) runs on push and is green on the bootstrap commit.
 
 ## Definition of Done
 
-- [ ] All acceptance criteria met.
-- [ ] Build green, tests added where meaningful (smoke test that the app mounts).
-- [ ] README quickstart drafted (how to run, how to test).
-- [ ] Related documentation/index updated (if the repo keeps one).
+- [x] All acceptance criteria met.
+- [x] Build green, tests added where meaningful (smoke test that the app mounts).
+- [x] README quickstart drafted (how to run, how to test).
+- [x] Related documentation/index updated (if the repo keeps one).
+
+## Outcome
+
+Scaffold landed on `pp-00010-project-scaffold`:
+
+- React 18.3.1 + Zustand 5.1.0 + Vite 7.3.8; Tauri 2.13.0 CLI/API and a
+  minimal `src-tauri/` shell (no commands, no plugins, no updater).
+- `src/main.tsx`, `src/ui/App.tsx`, typed store shape, and a jsdom mount smoke
+  test. `npm run typecheck`, `npm run lint`, `npm run test`, and
+  `npm run frontend:build` are green locally.
+- Negative lint probes confirmed: `any` in `domain/` and `fetch` in `ui/` both
+  fail ESLint, then were removed.
+- CI gained `npm run frontend:build`; native Tauri build stays local because it
+  needs Rust + WebKit system dependencies.
+
+**Native build verified** on the CachyOS reference machine (`npx tauri info`
+green for webkit2gtk-4.1, rsvg2, rustc, cargo, rustup). `npm run build`
+compiled `plotpin` in release mode and produced `.deb`, `.rpm`, `.AppImage`,
+and pacman bundles. The identifier was changed from `dev.plotpin.app` to
+`dev.plotpin.desktop` to clear Tauri's macOS bundle-extension warning.
+`src-tauri/Cargo.lock` is committed so the Rust resolution is reproducible.
+
+**Verification:** the project owner confirmed the interactive Tauri window on
+the CachyOS reference machine and a green CI run on push (2026-12-03). The
+earlier Freedesktop-container limitation was environmental only; no code work
+remains open for this issue.
 
 *Source: Technical Specification v1.1 §2, §3.2, §13; Breakdown PP-010.*

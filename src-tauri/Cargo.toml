@@ -1,0 +1,11 @@
+[package]
+name = "plotpin"
+version = "0.1.0"
+description = "PlotPin — local-first campaign mapper"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }

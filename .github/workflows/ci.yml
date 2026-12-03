@@ -18,6 +18,7 @@ jobs:
       - run: npm run lint
       - run: npm run schema:check
       - run: npm run test
+      - run: npm run frontend:build
       # pp-00001: F2 generator determinism (same seed => same sha256) + G4 harness run
       - run: npm run fixture:f2 -- /tmp/F2-a.json 42
       - run: npm run fixture:f2 -- /tmp/F2-b.json 42

@@ -4,14 +4,33 @@ Local-first, single-user campaign mapper (Tauri 2 + React 18 + TypeScript strict
 
 ## Quickstart
 
+Prerequisites: Node 22 (`.nvmrc`), Rust stable via [rustup](https://rustup.rs/),
+and the [Tauri 2 system dependencies](https://v2.tauri.app/start/prerequisites/)
+for your platform (on Debian/Ubuntu: `libwebkit2gtk-4.1-dev`, `build-essential`,
+`libayatana-appindicator3-dev`, `librsvg2-dev`, `libxdo-dev`, `libssl-dev`).
+
 ```bash
 nvm use        # pinned in .nvmrc (Node 22)
 npm ci
 npm run typecheck
 npm run lint
 npm run test
-npm run dev    # Tauri dev shell (Stage 1 target; browser prototype Stage 0 only)
+npm run dev    # Tauri 2 window with the React shell
 ```
+
+Frontend-only checks (no Rust/WebKit needed):
+
+```bash
+npm run frontend:build   # production bundle into dist/
+```
+
+`npm run frontend:dev` is the internal Vite dev-server hook that
+`tauri.conf.json` starts during `npm run dev`; it is not a standalone browser
+target. Use `npm run dev` for the app.
+
+`npm run build` is the native Tauri release build and therefore needs the Rust
+and system prerequisites above. The app makes no network calls and ships no
+updater.
 
 ## Frozen contracts (read before coding)
 
