@@ -2,9 +2,9 @@
  * Validator binding for `schemas/campaign.schema.v1.json` (FROZEN 2026-11-30, pp-00004).
  *
  * Tech Spec v1.1 §4.2/§4.3, rule S6: JSON Schema validation on load AND on
- * write. This module is the single binding both sides import — the TS loader
- * (storage seam, pp-00011) here, and the writer path (Rust re-validates in
- * addition, never instead; INV-2 defense in depth).
+ * write. This module is the single binding both sides import — the domain
+ * loader (`load.ts`, pp-00011) here, and the writer path (Rust re-validates
+ * in addition, never instead; INV-2 defense in depth).
  *
  * Two levels, mirroring the load pipeline (§4.3):
  *   1. structural — JSON Schema grammar (`validateAgainstSchema`)
@@ -83,7 +83,9 @@ function stringParam(error: SchemaError, key: string): string | undefined {
 
 /** Render a JSON value for a readable validation message. */
 function formatValue(value: unknown): string {
-  return JSON.stringify(value);
+  // `JSON.stringify(undefined)` returns `undefined` at runtime despite its
+  // `string` type, so guard it explicitly instead of trusting the lib type.
+  return value === undefined ? 'undefined' : JSON.stringify(value);
 }
 
 /** Human-readable message for an Ajv error; falls back to Ajv's own wording. */

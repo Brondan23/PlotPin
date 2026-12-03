@@ -22,13 +22,13 @@ Epic: schema. Depends on [pp-00010] and the frozen schema from [pp-00004].
 - [x] Loader rejects invalid documents (wrong major `schemaVersion`, missing required fields, malformed geometry) with readable error objects.
 - [x] Minor-version forward compatibility: a document with an unknown extra field loads without error (S1).
 - [x] An unset or deleted `playerVisible` reads as `false` in the domain layer (S7).
-- [x] The writer-side guard refuses serializing an invalid document (validated in unit test together with [pp-00012] infrastructure).
+- [x] The writer-side guard refuses serializing an invalid document in the domain layer (unit-tested here; the joint guard-plus-storage path lands with [pp-00012]).
 - [x] Orphaned references are detected and surfaced to the integrity-check layer (implementation of quarantine itself belongs to [pp-00014]).
 
 ## Definition of Done
 
 - [x] All acceptance criteria met.
-- [x] Unit tests cover every rejection case; fixtures F0/F1 load cleanly, adversarial fixtures from F-crash fail cleanly.
+- [x] Unit tests cover the rejection cases introduced here; fixtures F0/F1 load cleanly, adversarial fixtures from F-crash fail cleanly (filesystem crash variants are tracked in [pp-00016]).
 - [x] Build green; related documentation/index updated (if the repo keeps one).
 
 ## Outcome
@@ -37,7 +37,7 @@ Implemented on `pp-00011-domain-schema-binding`:
 
 - **Parse stage 1:** `src/domain/load.ts` exposes `parseCampaignJson(text)`. Structural failures (malformed JSON, wrong major version, missing required fields, malformed geometry) are returned as `rejected` with readable `ValidationIssue` objects; S3 integrity defects are surfaced on a `parsed` result for later quarantine. It never throws.
 - **Writer guard:** `src/domain/serialize.ts` exposes `serializeCampaignDoc(doc)`. It validates through `validateCampaignDoc()` and refuses to emit JSON for invalid documents, preserving unknown fields and absent `playerVisible` (INV-2, S1, S7).
-- **Drift guard:** `tests/schema/type-drift.test.ts` compares every campaign object's property keys at compile time and its required list at runtime against the frozen grammar.
+- **Drift guard:** `tests/schema/type-drift.test.ts` compares every campaign object's property keys and literal value shapes at compile time, and its required list plus matching schema nodes at runtime, against the frozen grammar.
 - **Readable errors:** `src/domain/schema.ts` now explains unsupported `schemaVersion`, wrong JSON types, malformed geometry, and short arrays in plain language.
 - **F-crash:** `tests/fixtures/crashCases.ts` supplies deterministic JSON-level crash cases (truncated, zero-byte, non-object, wrong-major, missing-required); filesystem crash variants remain with pp-00016.
 - **Tests:** `tests/domain/load.test.ts` and `tests/domain/serialize.test.ts` cover acceptance, rejection, unknown-field preservation, S7, and non-throwing behavior.

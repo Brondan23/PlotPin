@@ -186,7 +186,9 @@ export interface StorageClient {
     | { kind: "recoverable"; liveError: string; bakJson: CampaignDoc }
     | { kind: "safe-mode"; raw: string; error: string }
   >;
-  save(dir: string, json: CampaignDoc): Promise<SaveReceipt>;
+  // json is the serialized output of serializeCampaignDoc() (domain writer
+  // guard, INV-2); pp-00012 implements this client.
+  save(dir: string, json: string): Promise<SaveReceipt>;
   restoreBackup(dir: string): Promise<CampaignDoc>;        // bak → live, then reload
   releaseLock(dir: string): Promise<void>;
 }

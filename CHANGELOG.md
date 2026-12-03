@@ -6,7 +6,7 @@ Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `
 
 - Added `src/domain/load.ts`: parse stage 1 returns typed `parsed` results and surfaces S3 integrity issues for later quarantine, or `rejected` results with readable parse/schema issues. It never throws into UI state.
 - Added `src/domain/serialize.ts`: the writer guard validates before serialization and refuses invalid documents (INV-2), preserving unknown fields and absent `playerVisible`.
-- Added a handwritten type/schema drift guard (`tests/schema/type-drift.test.ts`) covering property keys and required lists for every campaign object.
+- Added a handwritten type/schema drift guard (`tests/schema/type-drift.test.ts`) covering property keys, literal value shapes, and required lists for every campaign object.
 - Added the minimal deterministic F-crash JSON cases (`tests/fixtures/crashCases.ts`); the filesystem variants remain with pp-00016.
 - Verification: `npm run typecheck`, `npm run lint`, `npm run test`, `npm run schema:check`, and `npm run frontend:build` are green.
 

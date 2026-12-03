@@ -6,6 +6,7 @@ import type {
   CampaignMeta,
   JournalLink,
   Marker,
+  MarkerCategory,
   Panel,
   PartyPosition,
   Route,
@@ -196,5 +197,30 @@ describe('campaign domain types vs frozen schema (pp-00011 drift guard)', () => 
     expectTypeOf<Route['playerVisible']>().toEqualTypeOf<boolean | undefined>();
     expect(campaignSchema.properties.markers.items.required).not.toContain('playerVisible');
     expect(campaignSchema.properties.routes.items.required).not.toContain('playerVisible');
+  });
+
+  it('matches value shapes that key/required checks cannot see', () => {
+    // Compile-time: literal types that would silently drift if the grammar
+    // changed a `const`, enum, or nullability without renaming anything.
+    expectTypeOf<CampaignDoc['schemaVersion']>().toEqualTypeOf<1>();
+    expectTypeOf<Marker['geometry']['type']>().toEqualTypeOf<'point'>();
+    expectTypeOf<Marker['visitedAt']>().toEqualTypeOf<string | null>();
+    expectTypeOf<MarkerCategory>().toEqualTypeOf<'location' | 'npc' | 'quest' | 'note'>();
+
+    // Runtime: the corresponding schema nodes.
+    expect(campaignSchema.properties.schemaVersion.const).toBe(1);
+    expect(campaignSchema.$defs.pointGeometry.properties.type.const).toBe('point');
+    expect(campaignSchema.properties.markers.items.properties.geometry.oneOf).toEqual([
+      { $ref: '#/$defs/pointGeometry' },
+    ]);
+    expect(campaignSchema.properties.markers.items.properties.visitedAt.anyOf).toContainEqual({
+      type: 'null',
+    });
+    expect(campaignSchema.properties.markers.items.properties.category.enum).toEqual([
+      'location',
+      'npc',
+      'quest',
+      'note',
+    ]);
   });
 });
