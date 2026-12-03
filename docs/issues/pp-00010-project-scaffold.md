@@ -48,7 +48,7 @@ Scaffold landed on `pp-00010-project-scaffold`:
 toolchain and no `webkit2gtk-4.1`/`rsvg2` (see `npx tauri info`), so the native
 window boot and `npm run build` (`tauri build`) cannot be verified here. Both
 remain unchecked until the reference machine or a machine with the Tauri
-prerequisites runs them and commits the generated `src-tauri/Cargo.lock`. CI
-status is likewise pending a push.
+prerequisites runs them. `src-tauri/Cargo.lock` is generated and committed so
+the Rust resolution is reproducible. CI status is likewise pending a push.
 
 *Source: Technical Specification v1.1 §2, §3.2, §13; Breakdown PP-010.*
