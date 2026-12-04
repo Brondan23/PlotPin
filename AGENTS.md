@@ -6,7 +6,7 @@ This file is the single source of truth for AI-agent behavior in this repo (Open
 
 ## How to work in this repo
 
-0. **Always implement issues in a separate branch** — never commit implementation work directly to `main`. Create a branch named `pp-<NNNNN>-<short-slug>` (e.g. `pp-00002-leaflet-prototype`) from up-to-date `main` before making changes, and keep all work for that issue on that branch (PR merges back to `main`).
+0. **Always do work in a separate branch** — never commit work directly to `main`. This applies to implementation, infra, config, documentation, bugfix, and refactor work alike. Create a branch named `pp-<NNNNN>-<short-slug>` (e.g. `pp-00002-leaflet-prototype`) from up-to-date `main` before making changes, and keep all work on that branch (PR merges back to `main`). For work without an issue number, use the next free `<NNNNN>` slot.
 1. **Read the frozen contracts first** — they outrank any issue text:
    - `docs/PlotPin Technical Specification.md` (v1.1: build rules, INV-1..6, FR-1..8, DoD §13)
    - `docs/PlotPin Architecture & Design Doc.md` (seam interfaces, pipelines, store shape)
