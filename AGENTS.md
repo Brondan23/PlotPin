@@ -50,8 +50,9 @@ Completion criteria:
 ```
 # Module dependency rules (enforced by dependency-cruiser in CI)
 ui → store → domain → (nothing)
+ui → store → storage (save orchestration only; bytes, no domain logic)
 ui → viewport (bridge only)
-storage/ (TS client) → domain (types only)
+storage/ (TS client) → domain (types only)   # and nothing above it
 viewport/ → domain (types only)
 domain/ → nothing              # pure, no imports above it
 Rust core → serde/jsonschema only

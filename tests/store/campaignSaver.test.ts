@@ -213,6 +213,32 @@ describe('campaignSaver', () => {
     expect(outcomes.map((outcome) => outcome.kind)).toEqual(['failed', 'saved', 'skipped']);
   });
 
+  it('SV16 an unexpected throw is reported as error and does not poison later saves', async () => {
+    const doc = generateF0();
+    const storage = createInMemoryStorageClient();
+    let reads = 0;
+    const saver = createCampaignSaver({
+      dir: DIR,
+      getCampaign: () => {
+        reads += 1;
+        if (reads === 1) throw new Error('guard exploded');
+        return doc;
+      },
+      storage,
+    });
+
+    const first = await saver.saveNow();
+    expect(first.kind).toBe('error');
+    if (first.kind !== 'error') throw new Error('expected error');
+    expect(first.error.message).toBe('guard exploded');
+
+    // The failed attempt must not leave a rejected promise behind: the next save
+    // has to reach storage.
+    const second = await saver.saveNow();
+    expect(second.kind).toBe('saved');
+    expect(storage.calls).toHaveLength(1);
+  });
+
   it('SV15 propagates the receipt values in the saved outcome', async () => {
     const { saver } = harness();
     const outcome = await saver.saveNow();

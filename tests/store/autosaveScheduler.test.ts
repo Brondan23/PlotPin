@@ -229,6 +229,36 @@ describe('autosaveScheduler', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
+  it('AS16 flush honours a request that fired and queued behind an in-flight save', async () => {
+    const resolvers: Array<(value?: unknown) => void> = [];
+    const save = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    const scheduler = createAutosaveScheduler({ save });
+
+    scheduler.tick();
+    vi.advanceTimersByTime(DEBOUNCE);
+    expect(save).toHaveBeenCalledTimes(1);
+
+    // The next tick's timer *fires* while the first save is still running, so the
+    // request is queued behind it instead of leaving an armed timer.
+    scheduler.tick();
+    vi.advanceTimersByTime(DEBOUNCE);
+    expect(save).toHaveBeenCalledTimes(1);
+
+    const flush = scheduler.flush();
+    resolvers[0]?.();
+    await settle();
+    expect(save).toHaveBeenCalledTimes(2);
+
+    resolvers[1]?.();
+    await flush;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it('AS14 no timers remain after dispose', async () => {
     const { save, scheduler } = setup();
     scheduler.tick();

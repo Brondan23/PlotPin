@@ -40,10 +40,25 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 - **Windows/macOS runtime evidence.** The code paths are portable and the `cfg(windows)`
   branch is compile-checked, but the suite executes on Linux. Runtime evidence on the
   other platforms belongs to the packaging matrix (pp-00037).
+- **The crash matrix is a fixed boundary set, not a property sweep.** PE11 aborts before
+  each of the eight filesystem operations; mid-operation tears (a half-written tmp, a
+  half-copied `.bak`) are covered by simulation in FM3/FM11 only. Design §7's
+  "≥100 permutations" sweep is therefore not satisfied yet; it belongs to the release
+  gate (pp-00034), and this is recorded rather than implied.
+- **Single writer is in-process only.** `SaveGate` serializes saves inside one app
+  process. Two instances can still interleave tmp/`.bak` handling until the cross-process
+  lock lands (pp-00013), which must precede exposing saving to the UI (pp-00019).
+- **`.bak` rotation copies the live file without validating it.** The paper's induction
+  ("live was valid by induction") assumes a file the app itself last wrote; a
+  hand-edited/corrupted live file would be rotated over the last proven-valid backup.
+  Whether to validate or quarantine before rotating is a pp-00014 decision.
+- **INV-2's referential half rests on one caller.** The core re-validates the schema
+  only; S3 integrity is enforced by `serializeCampaignDoc` before IPC. Any future save
+  path (recovery/repair in pp-00014) must go through that guard.
 
 ## 4. Matrix
 
-### 4.1 Schema (`core/src/schema.rs`)
+### 4.1 Schema (`core/src/schema.rs`; SC17 in `core/src/atomic_write.rs`)
 
 | ID | Case |
 |---|---|
@@ -65,7 +80,7 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | SC16 | rejection detail names the failing path and rule |
 | SC17 | a schema rejection performs zero filesystem operations (INV-2) |
 
-### 4.2 Containment (`core/src/containment.rs`)
+### 4.2 Containment (`core/src/containment.rs`; CN16 in `core/src/atomic_write.rs`)
 
 | ID | Case |
 |---|---|
@@ -128,7 +143,7 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | FM2 | fail before `CreateTmp`, live exists: live unchanged |
 | FM3 | fail during `WriteTmp` (torn), with and without a live file |
 | FM4 | fail before `SyncTmp`, with and without a live file |
-| FM5 | fail during `CopyLiveToBak`: live unchanged |
+| FM5 | fail before `CopyLiveToBak`: live unchanged (a mid-copy failure is not injectable) |
 | FM6 | fail before the rename: live unchanged and the tmp is complete |
 | FM7 | fail during the rename after rotation: live old, `.bak` still valid |
 | FM8 | fail at `SyncDir`: typed error **and** the new file is already complete |
@@ -184,6 +199,7 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | AS13 | the default debounce is 2000 ms |
 | AS14 | no timers remain after `dispose()` |
 | AS15 | `flush()` with an armed timer during an in-flight save runs the pending save |
+| AS16 | `flush()` honours a request that fired and queued behind an in-flight save |
 
 ### 4.9 Campaign saver (`tests/store/campaignSaver.test.ts`)
 
@@ -204,6 +220,7 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | SV13 | `dispose()` prevents later autosaves |
 | SV14 | expected failures resolve as outcomes and never throw |
 | SV15 | the receipt values are propagated in the `saved` outcome |
+| SV16 | an unexpected throw is reported as `error` and does not poison later saves |
 
 ### 4.10 Process E2E (`tests/e2e/persistence`)
 

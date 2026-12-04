@@ -24,6 +24,11 @@ function f0Text(): string {
   return result.json;
 }
 
+/** Boundaries that only execute when a previous live file exists. */
+function needsLiveFile(boundary: string): boolean {
+  return boundary === 'copy-live-to-bak' || boundary === 'write-bak-meta';
+}
+
 /** A campaign the real loader accepts with no integrity issues. */
 function expectLoadable(text: string): void {
   const parsed = parseCampaignJson(text);
@@ -57,7 +62,14 @@ describe('INV-1 crash matrix', () => {
       // From an empty folder: either no live file, or the new one complete.
       const empty = makeCampaignDir();
       const runEmpty = await crashSave(empty, newText, boundary);
-      expect(runEmpty.crashed, `boundary ${boundary} must abort the process`).toBe(true);
+
+      if (needsLiveFile(boundary)) {
+        // These steps never execute without a previous live file, so the probe
+        // reports the miss instead of aborting. Assert that honestly.
+        expect(runEmpty.crashed, `${boundary} cannot run without a live file`).toBe(false);
+      } else {
+        expect(runEmpty.crashed, `boundary ${boundary} must abort the process`).toBe(true);
+      }
 
       const fresh = readCampaignFile(empty);
       if (fresh !== null) {

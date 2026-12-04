@@ -105,23 +105,27 @@ export function createAutosaveScheduler(deps: AutosaveSchedulerDeps): AutosaveSc
     },
 
     async flush() {
-      const timerWasArmed = timer !== null;
+      // Pending work is either an armed timer or a request that already fired and
+      // was queued behind a running save. Both must be honoured here, otherwise the
+      // newest edit is dropped on close (the save in flight serialized older state).
+      let pending = timer !== null || rerunRequested;
       cancelTimer();
       rerunRequested = false;
 
       if (inFlight !== null) {
         await inFlight;
-        // A change that arrived while that save was running still needs a write;
-        // dropping it would lose the newest edits on close.
-        if (timerWasArmed) await run();
-      } else if (timerWasArmed) {
-        await run();
-      } else {
-        return false;
+        // Work that arrived during the wait re-sets one of the two signals.
+        pending = pending || timer !== null || rerunRequested;
       }
 
-      // A failure may have re-armed the timer while we waited; flushing means the
-      // caller has taken over, so leave no timer behind.
+      if (!pending) return false;
+
+      cancelTimer();
+      rerunRequested = false;
+      await run();
+
+      // A failed save re-arms the timer; flushing means the caller has taken over,
+      // so leave no timer behind.
       cancelTimer();
       rerunRequested = false;
       return true;

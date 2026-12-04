@@ -137,5 +137,7 @@ export async function crashSave(dir: string, json: string, boundary: string): Pr
   const jsonFile = join(payloadDir, 'payload.json');
   writeFileSync(jsonFile, json);
   const run = await runProbe(['crash', '--dir', dir, '--json-file', jsonFile, '--crash-at', boundary]);
-  return { ...run, crashed: run.signal !== null || run.status !== 0 };
+  // A real `abort()` raises SIGABRT. Any other non-zero exit means the probe never
+  // reached the boundary, which must fail the case rather than pass as a crash.
+  return { ...run, crashed: run.signal === 'SIGABRT' };
 }

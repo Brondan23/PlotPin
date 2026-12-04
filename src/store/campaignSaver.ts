@@ -28,7 +28,10 @@ import {
 export type SaveOutcome =
   | { readonly kind: 'saved'; readonly savedAt: string; readonly bytes: number }
   | { readonly kind: 'invalid'; readonly issues: readonly ValidationIssue[] }
+  /** The storage seam reported a failure (disk, path, schema, transport). */
   | { readonly kind: 'failed'; readonly error: StorageError }
+  /** The save pipeline itself threw: a bug, not a storage condition. */
+  | { readonly kind: 'error'; readonly error: Error }
   | { readonly kind: 'skipped'; readonly reason: 'no-campaign' };
 
 export interface CampaignSaver {
@@ -61,12 +64,25 @@ export function createCampaignSaver(deps: CampaignSaverDeps): CampaignSaver {
   function startSave(): Promise<SaveOutcome> {
     if (inFlight !== null) return inFlight;
 
-    const attempt = saveOnce().then((outcome) => {
+    const attempt = saveSafely().then((outcome) => {
       inFlight = null;
       return outcome;
     });
     inFlight = attempt;
     return attempt;
+  }
+
+  /**
+   * `saveOnce` reports expected failures as outcomes, but an unexpected throw
+   * (a circular document reaching `JSON.stringify`, a bug in the guard) must not
+   * leave a rejected promise in `inFlight` — that would poison every later save.
+   */
+  async function saveSafely(): Promise<SaveOutcome> {
+    try {
+      return await saveOnce();
+    } catch (error) {
+      return { kind: 'error', error: error instanceof Error ? error : new Error(String(error)) };
+    }
   }
 
   const scheduler: AutosaveScheduler = createAutosaveScheduler({
