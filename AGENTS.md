@@ -17,18 +17,25 @@ This file is the single source of truth for AI-agent behavior in this repo (Open
 3. **Route every mutation through `dispatch(command)`** (`src/domain/`): apply → push inverse → mark dirty → `AutosaveScheduler.tick()` (2 s idle debounce). No component mutates store state directly.
 4. **Verify before finishing**: `npm run typecheck`, `npm run lint` (includes zero-network + seam-boundary rules), schema round-trip tests, and any INV-1..6 tests touching your change. E2E happy paths: onboarding ≤15 min, lookup ≤3 interactions, recovery drill, quit-with-unsaved guard, mode-toggle fuzz, ghost containment.
 5. **Review-Driven Implementation Loop** — all implementation work must pass a `code-review` with zero findings before a PR is opened. If `code-review` returns findings, re-execute the implementation step (with fixes applied) and re-review. Repeat until the review passes cleanly. This loop applies to features, refactors, and non-trivial bug fixes.
-6. **Skill loading — mandatory triggers**
+6. **Skill loading — mandatory triggers (expanded)**
 
 Do not write implementation code until the matching skills are loaded. Call `skill(id: "<id>")` at the start of each phase.
 
-| When | Load skill | Why |
-|------|-----------|-----|
-| Before any design/planning decision: new feature, component, behavior change, modifying store/command/seam shape | `brainstorming` | Planning and design thinking before code changes |
-| Touching `storage/` or `viewport/` seams, or deciding where code belongs / coupling changes | `codebase-design` | Module interfaces, seam boundaries, dependency rules |
-| Writing or refactoring code in `src/domain`, `src/storage`, `src/viewport`, `src/ui`, `src/store` | `clean-code` | TDD/test-first, naming, complexity reduction, separation of concerns, error handling |
-| Implementation complete, before opening a PR | `code-review` | 10-point checklist (correctness, tests, error handling, types, naming, security, performance) |
+| Phase | Skills to load | Why |
+|-------|----------------|-----|
+| Planning & branching | `brainstorming`, `plotpin-guardrails`, `find-skills`, `dev-team`, `branch-discipline` | Plan and design thinking; load build/invariants/seams/terminology guardrails; discover needed skills; multi-person alignment; create correct `pp-<NNNNN>-<slug>` branches |
+| Design / UI | `frontend-design`, `writing-docs`, `review-design` | Distinctive visual design for React/Leaflet UI; docs (README, API, wireframes); evaluate document quality |
+| Code writing / refactoring | `clean-code`, `stop-slop` | TDD/test-first, naming, complexity reduction, separation of concerns, error handling; remove AI prose patterns |
+| Implementing tasks from a plan (PLN-XXX) | `implement` | Turn written plan into code (TDD internally) |
+| Coupling / module interfaces | `codebase-design` | Seam boundaries, dependency rules, where code belongs |
+| Storage / persistence | `storage` (TS client over Rust core) — covered by `clean-code` | Atomic writes, INV-1..4, schema validation |
+| Viewport / canvas / rendering | `viewport` (RasterSource, CoordMapper, CanvasLayer, HitTest, overlays) — covered by `codebase-design` | Raster, coord transforms, overlays |
+| Review before PR | `code-review` | 10-point checklist (correctness, tests, error handling, types, naming, security, performance), exit gate |
+| Pre-PR merge prep | `setup-github-repo`, `github-issue-reader`, `create-github-pr` | Repo scaffold, track ticket, PR creation |
+| Documentation | `writing-for-agents`, `report`, `retro`, `reverse-engineer-anything` | ADRs, schema, wireframes, README, bug reports, retrospective, decompile native/browser targets |
+| Reporting / debugging | `report` | Publish bug/issue reports; recovery drills, F-leak adversarial cases |
 
-Skipping a matching row is a defect. This rule applies to features, refactors, and non-trivial bug fixes alike. `code-review` is the exit gate (rule #5); the other three are entry/working gates.
+Skipping a matching row is a defect. This rule applies to features, refactors, and non-trivial bug fixes alike. `code-review` is the exit gate (rule #5); the other rows are entry/working gates.
 7. **Keep `main` in sync** — never commit directly to `main`. After merging a PR, run `git fetch origin && git checkout -b main && git pull origin main` (or fast-forward) so `main` reflects `origin/main`. This follows the "always do work in a separate branch" rule and keeps `main` ready for the next iteration.
 
 ## Rules that fail the build when broken
