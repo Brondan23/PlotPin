@@ -14,13 +14,51 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+
+      # pp-00012: the persistence core is a GUI-free crate, so its INV-1/INV-2
+      # suite runs without WebKit/GTK and can be a real gate.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: cargo fmt --all --manifest-path src-tauri/Cargo.toml -- --check
+      - run: >
+          cargo clippy -p plotpin-core --all-targets --features test-support
+          --manifest-path src-tauri/Cargo.toml -- -D warnings
+      - run: npm run test:core
+      # Compiles the cfg(windows) branch of the pipeline somewhere (dir-fsync no-op).
+      - run: rustup target add x86_64-pc-windows-gnu
+      - run: cargo check -p plotpin-core --target x86_64-pc-windows-gnu --manifest-path src-tauri/Cargo.toml
+
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run schema:check
       - run: npm run test
+      # pp-00012: process-level persistence E2E (real core binary, real disk).
+      - run: npm run test:persistence
       - run: npm run frontend:build
+
       # pp-00001: F2 generator determinism (same seed => same sha256) + G4 harness run
       - run: npm run fixture:f2 -- /tmp/F2-a.json 42
       - run: npm run fixture:f2 -- /tmp/F2-b.json 42
       - run: cmp /tmp/F2-a.json /tmp/F2-b.json
       - run: npm run bench:g4 -- /tmp/g4-report.json 42
+
+  # pp-00012: the only gate that compiles the Tauri command registration. It needs
+  # the WebKit/GTK headers, so it is a separate job rather than a step in `gates`.
+  tauri-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libxdo-dev libssl-dev
+      - run: cargo check -p plotpin --manifest-path src-tauri/Cargo.toml

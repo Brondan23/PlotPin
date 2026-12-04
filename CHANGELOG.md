@@ -2,6 +2,15 @@
 
 Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `AGENTS.md` outrank anything written here.
 
+## 2026-12-04 — Storage Seam atomic write pipeline (pp-00012, M1)
+
+- Added the GUI-free `plotpin-core` crate (`src-tauri/core`, workspace member) implementing Tech Spec v1.1 §5.1 as one deep function, `save_campaign(dir, json)`: schema validation → asset-path containment → stale-tmp cleanup → exclusive tmp write + fsync → `.bak` rotation (with advisory `.bak.meta`) → atomic rename → directory fsync.
+- Paths are derived from the campaign folder only, so a cross-volume rename cannot be expressed; the JSON text is written byte-for-byte, so unknown fields, key order and formatting survive (S1).
+- Rust re-validates the frozen schema (embedded with `include_str!`) and deliberately does not re-implement referential integrity: the TypeScript writer guard owns S3, and both halves are pinned by tests.
+- Added `src/storage/{errors,StorageClient,TauriStorageClient}.ts` and `src/store/{autosaveScheduler,campaignSaver}.ts`: the seam is bytes-only, orchestration lives in `store/`, and all three triggers (2 s autosave, explicit save, save-before-close) share one serialize→save path.
+- Added `src-tauri/src/commands/save_campaign.rs` and registered it; `SaveGate` serializes in-process saves (cross-process locking is pp-00013).
+- Verification: 137 named cases across `SC`/`CN`/`PA`/`OR`/`FM`/`GA`/`TA`/`AS`/`SV`/`PE`/`MT`, including a real `abort()` crash matrix and an F2-scale save/reload smoke. `npm run test:core`, `npm run test:persistence`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run schema:check` and `npm run frontend:build` are green; CI gates Rust fmt/clippy/tests plus the process E2E.
+
 ## 2026-12-03 — Domain schema binding + I/O guards (pp-00011, M1)
 
 - Added `src/domain/load.ts`: parse stage 1 returns typed `parsed` results and surfaces S3 integrity issues for later quarantine, or `rejected` results with readable parse/schema issues. It never throws into UI state.

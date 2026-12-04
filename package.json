@@ -21,7 +21,11 @@
     "fixture:f0": "tsx tests/fixtures/generateF0.ts",
     "fixture:f1": "tsx tests/fixtures/generateF1.ts",
     "fixture:f2": "tsx tests/fixtures/generateF2.ts",
-    "bench:g4": "tsx tests/perf/run.ts"
+    "bench:g4": "tsx tests/perf/run.ts",
+    "build:probe": "cargo build -p plotpin-core --example probe --features test-support --manifest-path src-tauri/Cargo.toml",
+    "test:core": "cargo test -p plotpin-core --manifest-path src-tauri/Cargo.toml",
+    "pretest:persistence": "npm run build:probe",
+    "test:persistence": "vitest run --config vitest.persistence.config.ts"
   },
   "dependencies": {
     "@tauri-apps/api": "2.13.0",

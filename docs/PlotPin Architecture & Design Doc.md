@@ -312,12 +312,17 @@ No branch in this tree ever leaves the folder with fewer valid bytes than it fou
 
 ```
 ui → store → domain → (nothing)
+ui → store → storage (save orchestration only)
 ui → viewport (bridge only)
-storage(TS client) → domain (types only)
+storage(TS client) → domain (types only)   // and nothing above it
 viewport → domain (types only)
 domain → nothing                    // pure, no imports above it
 Rust core → serde/jsonschema only   // no domain knowledge
 ```
+
+`store → storage` is the save path (`campaignSaver` calls the seam). `storage/` never
+reaching upward is an **error** rule (`no-storage-upward-imports`); the domain-types-only
+edge is a convention checked at **warn** severity (`storage-types-only`).
 
 Dependency-cruiser enforces this in CI; violations fail the build.
 

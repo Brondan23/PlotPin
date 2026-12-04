@@ -24,6 +24,17 @@ Frontend-only checks (no Rust/WebKit needed):
 npm run frontend:build   # production bundle into dist/
 ```
 
+Persistence checks (the atomic save pipeline, INV-1/INV-2):
+
+```bash
+npm run test:core          # Rust core: schema, containment, pipeline, fault matrix
+npm run test:persistence   # process E2E: real core binary, real disk, real loader
+```
+
+Both run in CI. `npm test` stays Rust-free so the local loop stays fast. The case
+matrix and the known gaps (Tauri IPC transport, non-Linux runtime evidence) are in
+[`docs/design/persistence-testing.md`](docs/design/persistence-testing.md).
+
 `npm run frontend:dev` is the internal Vite dev-server hook that
 `tauri.conf.json` starts during `npm run dev`; it is not a standalone browser
 target. Use `npm run dev` for the app.

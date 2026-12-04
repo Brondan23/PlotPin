@@ -22,6 +22,14 @@ module.exports = {
       from: { path: '^src/(storage|viewport)' },
       to: { path: '^src/store' },
     },
+    {
+      name: 'no-storage-upward-imports',
+      comment:
+        'storage/ is the bottom seam: it may not reach up into store, ui or viewport.',
+      severity: 'error',
+      from: { path: '^src/storage' },
+      to: { path: '^src/(store|ui|viewport)' },
+    },
   ],
   options: { doNotFollow: { path: 'node_modules' }, tsPreCompilationDeps: true },
 };
