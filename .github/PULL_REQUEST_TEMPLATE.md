@@ -1,5 +1,3 @@
-# pp-00007: extend branch discipline to infra/config/docs/bugfix/refactor; add PR template
-
 <!--
 PR description template — mirrors the `create-github-pr` skill.
 
