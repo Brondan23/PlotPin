@@ -1,6 +1,6 @@
 import { fileURLToPath, URL } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig } from 'vitest/config';
 
 /**
  * Frontend build for the Tauri WebView.
@@ -24,5 +24,10 @@ export default defineConfig({
   clearScreen: false,
   build: {
     outDir: 'dist',
+  },
+  // Process-level persistence tests spawn the Rust core and live in their own
+  // config (`vitest.persistence.config.ts`); `npm test` stays fast and Rust-free.
+  test: {
+    exclude: ['node_modules/**', 'dist/**', 'tests/e2e/**'],
   },
 });

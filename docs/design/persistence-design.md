@@ -284,3 +284,17 @@ after it — a spoiler leak is a data-loss-class event.
       (design review of this paper, 2026-11-30: overall SOUND,
       §5.1–§5.7 all traced; findings closed in f944fb6).
 - [x] Related index updated: `docs/spike/README.md`, `README.md`.
+
+## 11. Implementation note (pp-00012)
+
+The pipeline in §2.2 is implemented in `src-tauri/core` (crate `plotpin-core`) as a
+single public function, `save_campaign(dir, json)`. Two details worth recording:
+
+- **Paths are derived, never accepted.** `CampaignPaths::for_dir` builds every path
+  from the campaign folder, so a cross-volume rename cannot be expressed (§2.2 step 3).
+- **`.bak.meta` is advisory.** A failure to write it degrades the recovery summary
+  (§4) but never fails the save; a torn `.bak` is tolerated and validated before use
+  in pp-00014.
+
+The test matrix that proves INV-1/INV-2 lives in
+[`persistence-testing.md`](./persistence-testing.md).

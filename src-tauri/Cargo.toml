@@ -1,3 +1,7 @@
+[workspace]
+members = ["core"]
+resolver = "2"
+
 [package]
 name = "plotpin"
 version = "0.1.0"
@@ -8,4 +12,5 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+plotpin-core = { path = "core" }
 tauri = { version = "2", features = [] }

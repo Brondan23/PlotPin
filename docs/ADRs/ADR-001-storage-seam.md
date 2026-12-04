@@ -13,3 +13,19 @@
   Team maintains ~300 lines of deliberately dumb Rust (I/O only).
 - Rejected: TS via `tauri-plugin-fs` (no fsync/dir-fsync guarantee,
   INV-1 unverifiable); hybrid split ownership (two owners, one atomic op).
+
+## Amendment — 2026-12-04 (pp-00012): GUI-free core crate
+
+- **Decision:** the pipeline lives in `src-tauri/core` as the workspace member
+  `plotpin-core`, with one public function
+  `save_campaign(dir: &Path, json: &str) -> Result<SaveReceipt, CoreError>`.
+  The Tauri command is a thin, branch-free adapter in
+  `src-tauri/src/commands/save_campaign.rs`.
+- **Why:** `cargo test -p plotpin-core` and `cargo clippy -p plotpin-core` run
+  without WebKit/GTK, so INV-1/INV-2 can be CI gates instead of manual checks.
+  It also turns "Rust core → serde/jsonschema only" into a Cargo boundary rather
+  than a convention.
+- **Seam unchanged:** the TypeScript `StorageClient` interface, the JSON-only
+  IPC payload and the ownership of writes are exactly as decided above.
+- **Test seam:** a private `FsOps` trait plus an injected clock. Both are
+  `pub(crate)`/test-only, so the production surface keeps no test hooks.
