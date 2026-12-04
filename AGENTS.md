@@ -16,6 +16,7 @@ This file is the single source of truth for AI-agent behavior in this repo (Open
    `domain/` → Rust core + `storage/` client → `viewport/` + canvas layer → React shell + store → panels/lookup/links/recovery → Playwright E2E.
 3. **Route every mutation through `dispatch(command)`** (`src/domain/`): apply → push inverse → mark dirty → `AutosaveScheduler.tick()` (2 s idle debounce). No component mutates store state directly.
 4. **Verify before finishing**: `npm run typecheck`, `npm run lint` (includes zero-network + seam-boundary rules), schema round-trip tests, and any INV-1..6 tests touching your change. E2E happy paths: onboarding ≤15 min, lookup ≤3 interactions, recovery drill, quit-with-unsaved guard, mode-toggle fuzz, ghost containment.
+5. **Review-Driven Implementation Loop** — all implementation work must pass a `code-review` with zero findings before a PR is opened. If `code-review` returns findings, re-execute the implementation step (with fixes applied) and re-review. Repeat until the review passes cleanly. This loop applies to features, refactors, and non-trivial bug fixes.
 
 ## Rules that fail the build when broken
 
