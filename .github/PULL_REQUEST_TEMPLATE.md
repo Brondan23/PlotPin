@@ -1,3 +1,5 @@
+# pp-00007: extend branch discipline to infra/config/docs/bugfix/refactor; add PR template
+
 <!--
 PR description template — mirrors the `create-github-pr` skill.
 
@@ -6,9 +8,6 @@ Rules (binding, per the skill's self-check):
 - Do not rename, reorder, or add sections (e.g. no "Changes", "Details", "Notes").
 - Testing must concretely state how the change was or will be tested, or explicitly "not yet tested".
 - Only reference files, commits, and test results that actually exist — never invent details.
-
-Suggested PR title (keep it short and imperative):
-# <Short, imperative title of the change>
 -->
 
 ## Summary
