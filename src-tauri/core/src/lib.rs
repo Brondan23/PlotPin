@@ -15,6 +15,7 @@ mod containment;
 mod error;
 mod fs_ops;
 mod gate;
+mod lock;
 mod schema;
 
 #[cfg(any(test, feature = "test-support"))]
@@ -23,3 +24,4 @@ pub mod test_support;
 pub use atomic_write::{save_campaign, SaveReceipt};
 pub use error::CoreError;
 pub use gate::SaveGate;
+pub use lock::{create_lock, refresh_heartbeat, release_lock, takeover, LockOwnership};
