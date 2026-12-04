@@ -113,13 +113,28 @@ export function runProbe(args: readonly string[], stdin?: string): Promise<Probe
   });
 }
 
+/** One pipeline boundary in the crash matrix, as reported by the binary. */
+export interface Boundary {
+  /** CLI name passed to `probe crash --crash-at`. */
+  readonly name: string;
+  /** True when the step only executes if a previous live file exists. */
+  readonly needsLive: boolean;
+}
+
 /** The pipeline boundaries the crash matrix covers, straight from the binary. */
-export function probeBoundaries(): readonly string[] {
+export function probeBoundaries(): readonly Boundary[] {
   const stdout = execFileSync(PROBE_PATH, ['boundaries'], { encoding: 'utf8' });
   return stdout
     .split('\n')
     .map((line) => line.trim())
-    .filter((line) => line.length > 0);
+    .filter((line) => line.length > 0)
+    .map((line) => {
+      const parsed = JSON.parse(line) as { name?: unknown; needsLive?: unknown };
+      if (typeof parsed.name !== 'string' || typeof parsed.needsLive !== 'boolean') {
+        throw new Error(`unexpected boundary payload from the probe: ${line}`);
+      }
+      return { name: parsed.name, needsLive: parsed.needsLive };
+    });
 }
 
 export interface CrashRun extends ProbeRun {

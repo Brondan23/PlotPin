@@ -133,21 +133,22 @@ describe('autosaveScheduler', () => {
     vi.advanceTimersByTime(DEBOUNCE);
     expect(save).toHaveBeenCalledTimes(1);
 
-    let flushed = false;
-    const flush = scheduler.flush().then(() => {
-      flushed = true;
+    let flushed: boolean | null = null;
+    const flush = scheduler.flush().then((value) => {
+      flushed = value;
     });
     await settle();
-    expect(flushed).toBe(false);
+    expect(flushed).toBeNull();
 
     resolveSave();
     await flush;
+    // It awaited a real save, so the caller must not start a second write.
     expect(flushed).toBe(true);
   });
 
   it('AS9 flush with nothing pending does not save', async () => {
     const { save, scheduler } = setup();
-    await scheduler.flush();
+    expect(await scheduler.flush()).toBe(false);
     expect(save).not.toHaveBeenCalled();
   });
 
@@ -250,6 +251,33 @@ describe('autosaveScheduler', () => {
     expect(save).toHaveBeenCalledTimes(1);
 
     const flush = scheduler.flush();
+    resolvers[0]?.();
+    await settle();
+    expect(save).toHaveBeenCalledTimes(2);
+
+    resolvers[1]?.();
+    await flush;
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('AS17 an edit that lands during the flush save is still written', async () => {
+    const resolvers: Array<(value?: unknown) => void> = [];
+    const save = vi.fn().mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    const scheduler = createAutosaveScheduler({ save });
+
+    scheduler.tick();
+    const flush = scheduler.flush();
+    expect(save).toHaveBeenCalledTimes(1);
+
+    // The user types while the flush's own save is running.
+    scheduler.tick();
+    vi.advanceTimersByTime(DEBOUNCE);
+
     resolvers[0]?.();
     await settle();
     expect(save).toHaveBeenCalledTimes(2);

@@ -9,7 +9,7 @@ Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `
 - Rust re-validates the frozen schema (embedded with `include_str!`) and deliberately does not re-implement referential integrity: the TypeScript writer guard owns S3, and both halves are pinned by tests.
 - Added `src/storage/{errors,StorageClient,TauriStorageClient}.ts` and `src/store/{autosaveScheduler,campaignSaver}.ts`: the seam is bytes-only, orchestration lives in `store/`, and all three triggers (2 s autosave, explicit save, save-before-close) share one serialize→save path.
 - Added `src-tauri/src/commands/save_campaign.rs` and registered it; `SaveGate` serializes in-process saves (cross-process locking is pp-00013).
-- Verification: 135 named cases across `SC`/`CN`/`PA`/`OR`/`FM`/`GA`/`TA`/`AS`/`SV`/`PE`/`MT`, including a real `abort()` crash matrix and an F2-scale save/reload smoke. `npm run test:core`, `npm run test:persistence`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run schema:check` and `npm run frontend:build` are green; CI gates Rust fmt/clippy/tests plus the process E2E.
+- Verification: 137 named cases across `SC`/`CN`/`PA`/`OR`/`FM`/`GA`/`TA`/`AS`/`SV`/`PE`/`MT`, including a real `abort()` crash matrix and an F2-scale save/reload smoke. `npm run test:core`, `npm run test:persistence`, `npm run typecheck`, `npm run lint`, `npm test`, `npm run schema:check` and `npm run frontend:build` are green; CI gates Rust fmt/clippy/tests plus the process E2E.
 
 ## 2026-12-03 — Domain schema binding + I/O guards (pp-00011, M1)
 

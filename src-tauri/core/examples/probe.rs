@@ -27,8 +27,14 @@ fn main() {
     let result = match args.first().map(String::as_str) {
         Some("serve") => serve(),
         Some("boundaries") => {
+            // One JSON object per line: the crash matrix's names and whether each
+            // step can run without a previous live file. The tests read this instead
+            // of hard-coding pipeline knowledge on the TypeScript side.
             for op in Op::ALL {
-                println!("{}", op.name());
+                println!(
+                    "{}",
+                    json!({ "name": op.name(), "needsLive": op.needs_live() })
+                );
             }
             Ok(())
         }

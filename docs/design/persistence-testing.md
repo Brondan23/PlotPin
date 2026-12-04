@@ -41,10 +41,11 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
   branch is compile-checked, but the suite executes on Linux. Runtime evidence on the
   other platforms belongs to the packaging matrix (pp-00037).
 - **The crash matrix is a fixed boundary set, not a property sweep.** PE11 aborts before
-  each of the eight filesystem operations; mid-operation tears (a half-written tmp, a
-  half-copied `.bak`) are covered by simulation in FM3/FM11 only. Design §7's
-  "≥100 permutations" sweep is therefore not satisfied yet; it belongs to the release
-  gate (pp-00034), and this is recorded rather than implied.
+  each of the eight filesystem operations. A torn tmp write is covered by simulation
+  (FM3/FM11); a torn `.bak` copy is not injectable and is not exercised anywhere — see
+  the `.bak` bullet below. Design §7's "≥100 permutations" sweep is therefore not
+  satisfied yet; it belongs to the release gate (pp-00034), and this is recorded rather
+  than implied.
 - **Single writer is in-process only.** `SaveGate` serializes saves inside one app
   process. Two instances can still interleave tmp/`.bak` handling until the cross-process
   lock lands (pp-00013), which must precede exposing saving to the UI (pp-00019).
@@ -200,6 +201,7 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | AS14 | no timers remain after `dispose()` |
 | AS15 | `flush()` with an armed timer during an in-flight save runs the pending save |
 | AS16 | `flush()` honours a request that fired and queued behind an in-flight save |
+| AS17 | an edit that lands during the flush's own save is still written |
 
 ### 4.9 Campaign saver (`tests/store/campaignSaver.test.ts`)
 
@@ -221,6 +223,12 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | SV14 | expected failures resolve as outcomes and never throw |
 | SV15 | the receipt values are propagated in the `saved` outcome |
 | SV16 | an unexpected throw is reported as `error` and does not poison later saves |
+| SV17 | an explicit save during an in-flight autosave writes once |
+
+The `error` outcome (SV16) is deliberately resolved, not thrown, so the scheduler's
+re-arm path is not entered for a pipeline bug. When pp-00019 wires the status slice,
+`error` must map to `saving = "failed"` plus the unsaved banner — otherwise a bug would
+be silent instead of loud.
 
 ### 4.10 Process E2E (`tests/e2e/persistence`)
 

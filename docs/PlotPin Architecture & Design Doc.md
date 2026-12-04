@@ -320,9 +320,9 @@ domain → nothing                    // pure, no imports above it
 Rust core → serde/jsonschema only   // no domain knowledge
 ```
 
-`store → storage` is the save path (`campaignSaver` calls the seam); `storage/` never
-reaches upward. Both directions are enforced by dependency-cruiser (`storage-types-only`,
-`no-storage-upward-imports`).
+`store → storage` is the save path (`campaignSaver` calls the seam). `storage/` never
+reaching upward is an **error** rule (`no-storage-upward-imports`); the domain-types-only
+edge is a convention checked at **warn** severity (`storage-types-only`).
 
 Dependency-cruiser enforces this in CI; violations fail the build.
 

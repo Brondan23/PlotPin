@@ -24,11 +24,6 @@ function f0Text(): string {
   return result.json;
 }
 
-/** Boundaries that only execute when a previous live file exists. */
-function needsLiveFile(boundary: string): boolean {
-  return boundary === 'copy-live-to-bak' || boundary === 'write-bak-meta';
-}
-
 /** A campaign the real loader accepts with no integrity issues. */
 function expectLoadable(text: string): void {
   const parsed = parseCampaignJson(text);
@@ -47,7 +42,7 @@ describe('INV-1 crash matrix', () => {
     const newText = oldText.replace('"name": "F0', '"name": "F0-new');
     expect(newText).not.toBe(oldText);
 
-    for (const boundary of boundaries) {
+    for (const { name: boundary, needsLive } of boundaries) {
       // With a previous live file: the live file must survive intact either way.
       const withLive = makeCampaignDir();
       seedFile(withLive, 'campaign.json', oldText);
@@ -63,7 +58,7 @@ describe('INV-1 crash matrix', () => {
       const empty = makeCampaignDir();
       const runEmpty = await crashSave(empty, newText, boundary);
 
-      if (needsLiveFile(boundary)) {
+      if (needsLive) {
         // These steps never execute without a previous live file, so the probe
         // reports the miss instead of aborting. Assert that honestly.
         expect(runEmpty.crashed, `${boundary} cannot run without a live file`).toBe(false);
@@ -86,7 +81,7 @@ describe('INV-1 crash matrix', () => {
 
     const outcomes = new Set<'old' | 'new'>();
 
-    for (const boundary of boundaries) {
+    for (const { name: boundary } of boundaries) {
       const dir = makeCampaignDir();
       seedFile(dir, 'campaign.json', oldText);
       await crashSave(dir, newText, boundary);
@@ -101,7 +96,7 @@ describe('INV-1 crash matrix', () => {
   }, 120_000);
 
   it('PE13 a normal save succeeds after a crash and leaves no stale tmp', async () => {
-    const boundary = probeBoundaries()[0];
+    const boundary = probeBoundaries()[0]?.name;
     if (boundary === undefined) throw new Error('the probe must report boundaries');
 
     const dir = makeCampaignDir();

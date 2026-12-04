@@ -61,6 +61,11 @@ impl Op {
     pub fn parse(value: &str) -> Option<Op> {
         Op::ALL.into_iter().find(|op| op.name() == value)
     }
+
+    /// Whether this boundary only executes when a previous live file exists.
+    pub fn needs_live(self) -> bool {
+        matches!(self, Op::CopyLiveToBak | Op::WriteBakMeta)
+    }
 }
 
 /// Real filesystem with observable behaviour: records mutating operations, can fail

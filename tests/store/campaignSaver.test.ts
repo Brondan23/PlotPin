@@ -39,10 +39,15 @@ function serialized(doc: CampaignDoc): string {
   return result.json;
 }
 
+/**
+ * Drain the microtask queue. The save path is several `await`s deep (scheduler →
+ * saver → guard → storage), so a fixed handful of ticks is not enough to reach
+ * quiescence; a loop is both simpler and stable when a frame is added.
+ */
 async function settle(): Promise<void> {
-  await Promise.resolve();
-  await Promise.resolve();
-  await Promise.resolve();
+  for (let tick = 0; tick < 25; tick += 1) {
+    await Promise.resolve();
+  }
 }
 
 describe('campaignSaver', () => {
@@ -175,6 +180,25 @@ describe('campaignSaver', () => {
 
     expect(storage.calls.map((call) => call.dir)).toEqual([DIR, DIR, DIR]);
     expect(storage.calls.map((call) => call.json)).toEqual([expected, expected, expected]);
+  });
+
+  it('SV17 an explicit save during an in-flight autosave writes once', async () => {
+    const { storage, saver } = harness();
+    const release = storage.hold();
+
+    saver.requestAutosave();
+    vi.advanceTimersByTime(AUTOSAVE_DEBOUNCE_MS);
+    await settle();
+    expect(storage.calls).toHaveLength(1);
+
+    // The autosave is still writing when the user hits save: the explicit trigger
+    // must await it instead of starting a second full write.
+    const explicit = saver.saveNow();
+    release();
+    const outcome = await explicit;
+
+    expect(outcome.kind).toBe('saved');
+    expect(storage.calls).toHaveLength(1);
   });
 
   it('SV12 each save re-reads the campaign', async () => {

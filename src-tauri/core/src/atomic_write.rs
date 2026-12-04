@@ -513,11 +513,6 @@ mod tests {
         renamed_document(NEW_NAME)
     }
 
-    /// Ops that only execute when a live file already exists.
-    fn needs_live(op: Op) -> bool {
-        matches!(op, Op::CopyLiveToBak | Op::WriteBakMeta)
-    }
-
     struct BoundaryResult {
         outcome: Result<SaveReceipt, CoreError>,
         live: Option<String>,
@@ -545,7 +540,7 @@ mod tests {
     /// change the live file; a boundary that cannot run must not fail the save.
     fn assert_old_preserved(op: Op, initial_live: Option<&str>) {
         let result = fail_at(op, initial_live);
-        if initial_live.is_some() || !needs_live(op) {
+        if initial_live.is_some() || !op.needs_live() {
             assert_eq!(error_op(result.outcome), op.name(), "{op:?}");
         } else {
             assert!(
@@ -593,7 +588,7 @@ mod tests {
     }
 
     #[test]
-    fn fm5_fail_during_copy_live_to_bak() {
+    fn fm5_fail_before_copy_live_to_bak() {
         assert_old_preserved(Op::CopyLiveToBak, Some(&old_document()));
     }
 
