@@ -225,7 +225,7 @@ Unchanged: single-slot `.bak` holding the newest file *proven valid*; rotation m
 
 ### 5.5 Concurrency
 
-Unchanged: single-writer via `campaign.lock` (PID + timestamp, stale detection, takeover prompt); second instance blocked.
+Unchanged: single-writer via `campaign.lock` (host, PID, startedAt, lastHeartbeat, token). The lock is stale when `(host matches AND PID is dead) OR (now − lastHeartbeat > 24 h)`. A second instance **opens the campaign read-only**; a live lock is not an error. A stale lock offers a **takeover prompt** (never automatic), and the lock is removed only on clean close if its token still matches.
 
 ### 5.6 Spoiler-leak invariants (NEW — release-blocking, rank equal to persistence)
 

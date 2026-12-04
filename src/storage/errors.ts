@@ -13,7 +13,8 @@
 export type CoreError =
   | { readonly kind: 'InvalidPath'; readonly detail: string }
   | { readonly kind: 'SchemaRejected'; readonly detail: string }
-  | { readonly kind: 'IoFailure'; readonly op: string; readonly errno: string };
+  | { readonly kind: 'IoFailure'; readonly op: string; readonly errno: string }
+  | { readonly kind: 'LockHeld'; readonly host: string; readonly pid: number; readonly startedAt: string; readonly token: string };
 
 /** Everything the saver must be able to report. */
 export type StorageFailure = CoreError | { readonly kind: 'Transport'; readonly detail: string };
@@ -39,5 +40,7 @@ function describe(failure: StorageFailure): string {
       return `io failure during ${failure.op}: ${failure.errno}`;
     case 'Transport':
       return `storage transport failure: ${failure.detail}`;
+    default:
+      return `unknown error kind: ${failure.kind}`;
   }
 }

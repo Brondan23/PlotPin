@@ -14,7 +14,11 @@ fn main() {
     tauri::Builder::default()
         .manage(SaveGate::new())
         .invoke_handler(tauri::generate_handler![
-            commands::save_campaign::save_campaign
+            commands::save_campaign::save_campaign,
+            commands::lock::lock_campaign,
+            commands::lock::heartbeat_campaign,
+            commands::lock::unlock_campaign,
+            commands::lock::takeover_campaign,
         ])
         .run(tauri::generate_context!())
         .expect("PlotPin failed to start");
