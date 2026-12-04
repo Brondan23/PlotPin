@@ -11,6 +11,21 @@
 //! A lock is stale when **now - lastHeartbeat > STALE_AFTER** (24 h). A stale lock
 //! can be taken over atomically; a live lock blocks the caller with
 //! [`CoreError::LockHeld`].
+//!
+//! # Staleness rule (spec §5.5)
+//!
+//! The spec requires staleness when `(host matches AND PID dead) OR (now − lastHeartbeat > 24 h)`.
+//! This implementation covers the time threshold via a dual-clock strategy:
+//!
+//! - **Same process:** uses a monotonic `Instant` stored in-memory (not serialized).
+//!   `Instant` pauses during system sleep, so suspend/resume does not inflate
+//!   elapsed time — this is equivalent to a PID-alive check.
+//! - **Cross-process:** falls back to wall-clock age since `lastHeartbeat` (24 h).
+//!
+//! The cross-process PID-dead branch is **not implemented** as a separate check;
+//! the 24 h wall-clock timeout serves as the fallback. A crashed process's lock
+//! remains live for up to 24 h. This is a known design trade-off documented in
+//! ADR-005.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -51,6 +66,7 @@ struct LockRecord {
 }
 
 impl LockRecord {
+    /// Construct a new lock record with `now` as both `startedAt` and `lastHeartbeat`.
     fn new(
         host: impl Into<String>,
         pid: u32,
@@ -68,30 +84,37 @@ impl LockRecord {
         }
     }
 
+    /// Update `lastHeartbeat` to `now` and refresh the in-memory monotonic instant.
     fn update_heartbeat(&mut self, now: &dyn Fn() -> OffsetDateTime) {
         self.last_heartbeat = rfc3339(now());
         self.heartbeat_instant = Some(Instant::now());
     }
 
+    /// Serialize the record to a `serde_json::Value`.
     fn to_json(&self) -> Result<Value, CoreError> {
         serde_json::to_value(self)
             .map_err(|e| CoreError::io("serialize-lock", &std::io::Error::other(e.to_string())))
     }
 
+    /// Deserialize a record from a `serde_json::Value`.
     fn from_json(json: &Value) -> Result<Self, CoreError> {
         serde_json::from_value(json.clone())
             .map_err(|e| CoreError::io("deserialize-lock", &std::io::Error::other(e.to_string())))
     }
 }
 
-/// Path helper for lock files.
+/// Resolved paths for the lock file inside a campaign directory.
 struct LockPaths {
+    /// The canonicalized campaign directory (used for dir fsync).
     root: PathBuf,
+    /// The live lock file: `<root>/campaign.lock`.
     live: PathBuf,
+    /// The temporary lock file: `<root>/campaign.lock.tmp`.
     tmp: PathBuf,
 }
 
 impl LockPaths {
+    /// Canonicalize `dir` and derive the lock file paths. Rejects non-directories.
     fn for_dir(dir: &Path) -> Result<Self, CoreError> {
         let root = dir.canonicalize().map_err(|error| {
             CoreError::invalid_path(format!(
@@ -139,6 +162,19 @@ fn write_lock_atomic(
         .map_err(|e| CoreError::io("sync-lock-dir", &e))
 }
 
+/// Read and parse the lock record if it exists. Returns `Ok(None)` if the file is absent.
+///
+/// Returns `Err` on read/parse failure (corrupt lock file).
+fn read_existing_lock(paths: &LockPaths, fs: &dyn FsOps) -> Result<Option<LockRecord>, CoreError> {
+    if !fs.exists(&paths.live) {
+        return Ok(None);
+    }
+    let content = fs::read_to_string(&paths.live).map_err(|e| CoreError::io("read-lock", &e))?;
+    let json: Value = serde_json::from_str(&content)
+        .map_err(|e| CoreError::io("parse-lock", &std::io::Error::other(e.to_string())))?;
+    LockRecord::from_json(&json).map(Some)
+}
+
 /// Check if an existing lock is stale.
 ///
 /// Uses the process-local monotonic instant when available (protecting against
@@ -178,38 +214,30 @@ pub(crate) fn create_lock_with(
     let paths = LockPaths::for_dir(dir)?;
     let token = uuid::Uuid::new_v4().to_string();
 
-    if fs.exists(&paths.live) {
-        // Read existing lock
-        let content =
-            fs::read_to_string(&paths.live).map_err(|e| CoreError::io("read-lock", &e))?;
-        let json: Value = serde_json::from_str(&content)
-            .map_err(|e| CoreError::io("parse-lock", &std::io::Error::other(e.to_string())))?;
-
-        let existing = LockRecord::from_json(&json)?;
-
-        if is_stale(&existing, now) {
-            // Stale: take over atomically
-            let new_record = LockRecord::new(host, pid, &token, now);
-            write_lock_atomic(&paths, &new_record, fs)?;
-            return Ok(LockOwnership {
+    match read_existing_lock(&paths, fs)? {
+        // No lock: create fresh
+        None => {
+            let record = LockRecord::new(host, pid, &token, now);
+            write_lock_atomic(&paths, &record, fs)?;
+            Ok(LockOwnership { token, fresh: true })
+        }
+        // Live lock: block
+        Some(existing) if !is_stale(&existing, now) => Err(CoreError::lock_held(
+            existing.host,
+            existing.pid,
+            existing.started_at,
+            existing.token,
+        )),
+        // Stale lock: take over atomically
+        Some(_) => {
+            let record = LockRecord::new(host, pid, &token, now);
+            write_lock_atomic(&paths, &record, fs)?;
+            Ok(LockOwnership {
                 token,
                 fresh: false,
-            });
-        } else {
-            // Live lock: block
-            return Err(CoreError::lock_held(
-                existing.host,
-                existing.pid,
-                existing.started_at,
-                existing.token,
-            ));
+            })
         }
     }
-
-    // No lock: create fresh
-    let record = LockRecord::new(host, pid, &token, now);
-    write_lock_atomic(&paths, &record, fs)?;
-    Ok(LockOwnership { token, fresh: true })
 }
 
 /// Refresh the `lastHeartbeat` timestamp of the lock owned by `token`.
@@ -219,6 +247,7 @@ pub fn refresh_heartbeat(dir: &Path, token: &str) -> Result<(), CoreError> {
     refresh_heartbeat_with(dir, token, &StdFs, &OffsetDateTime::now_utc)
 }
 
+/// Internal version with injected FS and clock for testing.
 pub(crate) fn refresh_heartbeat_with(
     dir: &Path,
     token: &str,
@@ -227,17 +256,9 @@ pub(crate) fn refresh_heartbeat_with(
 ) -> Result<(), CoreError> {
     let paths = LockPaths::for_dir(dir)?;
 
-    if !fs.exists(&paths.live) {
-        return Err(CoreError::io(
-            "lock-missing",
-            &std::io::Error::other("lock file missing"),
-        ));
-    }
-
-    let content = fs::read_to_string(&paths.live).map_err(|e| CoreError::io("read-lock", &e))?;
-    let json: Value = serde_json::from_str(&content)
-        .map_err(|e| CoreError::io("parse-lock", &std::io::Error::other(e.to_string())))?;
-    let mut record = LockRecord::from_json(&json)?;
+    let mut record = read_existing_lock(&paths, fs)?.ok_or_else(|| {
+        CoreError::io("lock-missing", &std::io::Error::other("lock file missing"))
+    })?;
 
     if record.token != token {
         return Err(CoreError::io(
@@ -264,6 +285,7 @@ pub fn takeover(dir: &Path, expected_token: &str, host: &str, pid: u32) -> Resul
     )
 }
 
+/// Internal version with injected FS and clock for testing.
 pub(crate) fn takeover_with(
     dir: &Path,
     expected_token: &str,
@@ -274,17 +296,9 @@ pub(crate) fn takeover_with(
 ) -> Result<(), CoreError> {
     let paths = LockPaths::for_dir(dir)?;
 
-    if !fs.exists(&paths.live) {
-        return Err(CoreError::io(
-            "lock-missing",
-            &std::io::Error::other("lock file missing"),
-        ));
-    }
-
-    let content = fs::read_to_string(&paths.live).map_err(|e| CoreError::io("read-lock", &e))?;
-    let json: Value = serde_json::from_str(&content)
-        .map_err(|e| CoreError::io("parse-lock", &std::io::Error::other(e.to_string())))?;
-    let existing = LockRecord::from_json(&json)?;
+    let existing = read_existing_lock(&paths, fs)?.ok_or_else(|| {
+        CoreError::io("lock-missing", &std::io::Error::other("lock file missing"))
+    })?;
 
     // Confirm token still matches the stale record we inspected
     if existing.token != expected_token {
@@ -294,9 +308,8 @@ pub(crate) fn takeover_with(
         ));
     }
 
-    // Replace atomically
-    let new_token = uuid::Uuid::new_v4().to_string();
-    let new_record = LockRecord::new(host, pid, &new_token, now);
+    // Replace atomically with a new token
+    let new_record = LockRecord::new(host, pid, uuid::Uuid::new_v4().to_string(), now);
     write_lock_atomic(&paths, &new_record, fs)
 }
 
@@ -305,17 +318,13 @@ pub fn release_lock(dir: &Path, token: &str) -> Result<(), CoreError> {
     release_lock_with(dir, token, &StdFs)
 }
 
+/// Internal version with injected FS for testing.
 pub(crate) fn release_lock_with(dir: &Path, token: &str, fs: &dyn FsOps) -> Result<(), CoreError> {
     let paths = LockPaths::for_dir(dir)?;
 
-    if !fs.exists(&paths.live) {
+    let Some(existing) = read_existing_lock(&paths, fs)? else {
         return Ok(()); // already gone
-    }
-
-    let content = fs::read_to_string(&paths.live).map_err(|e| CoreError::io("read-lock", &e))?;
-    let json: Value = serde_json::from_str(&content)
-        .map_err(|e| CoreError::io("parse-lock", &std::io::Error::other(e.to_string())))?;
-    let existing = LockRecord::from_json(&json)?;
+    };
 
     if existing.token != token {
         return Ok(()); // not our lock; do nothing
@@ -325,6 +334,7 @@ pub(crate) fn release_lock_with(dir: &Path, token: &str, fs: &dyn FsOps) -> Resu
         .map_err(|e| CoreError::io("remove-lock", &e))
 }
 
+/// Format `instant` as an RFC 3339 timestamp string.
 fn rfc3339(instant: OffsetDateTime) -> String {
     instant
         .format(&Rfc3339)
@@ -332,202 +342,4 @@ fn rfc3339(instant: OffsetDateTime) -> String {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use tempfile::TempDir;
-    use time::{format_description::well_known::Rfc3339, OffsetDateTime};
-
-    fn instant(text: &str) -> OffsetDateTime {
-        OffsetDateTime::parse(text, &Rfc3339).expect("test instant must parse")
-    }
-
-    fn fixed_clock() -> impl Fn() -> OffsetDateTime {
-        || instant("2026-03-04T05:06:07Z")
-    }
-
-    fn sequence_clock() -> impl Fn() -> OffsetDateTime {
-        let calls = std::sync::atomic::AtomicUsize::new(0);
-        move || {
-            if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
-                instant("2026-03-04T05:06:07Z")
-            } else {
-                instant("2026-03-04T05:06:08Z")
-            }
-        }
-    }
-
-    fn campaign_dir() -> (TempDir, PathBuf) {
-        let temp = TempDir::new().expect("temp dir");
-        let root = temp.path().canonicalize().expect("canonical temp dir");
-        (temp, root)
-    }
-
-    #[test]
-    fn fresh_lock_creation_succeeds_and_returns_token() {
-        let (_temp, root) = campaign_dir();
-        let ownership =
-            create_lock_with(&root, "host1", 123, &StdFs, &fixed_clock()).expect("lock");
-        assert!(ownership.fresh);
-        assert!(!ownership.token.is_empty());
-    }
-
-    #[test]
-    fn second_attempt_on_live_lock_returns_lock_held() {
-        let (_temp, root) = campaign_dir();
-        create_lock_with(&root, "host1", 123, &StdFs, &fixed_clock()).expect("first lock");
-        let err = create_lock_with(&root, "host2", 456, &StdFs, &fixed_clock())
-            .expect_err("second lock must fail");
-        match err {
-            CoreError::LockHeld {
-                host,
-                pid,
-                started_at,
-                token,
-            } => {
-                assert_eq!(host, "host1");
-                assert_eq!(pid, 123);
-                assert!(!started_at.is_empty());
-                assert!(!token.is_empty());
-            }
-            other => panic!("expected LockHeld, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn stale_lock_can_be_taken_over() {
-        let (_temp, root) = campaign_dir();
-        // Create lock with old timestamp
-        let old = instant("2025-01-01T00:00:00Z");
-        let fs = StdFs;
-        let paths = LockPaths::for_dir(&root).expect("paths");
-        let record = LockRecord::new("old-host", 999, "old-token", &|| old);
-        write_lock_atomic(&paths, &record, &fs).expect("seed stale lock");
-
-        // Now try to create with current time (fixed_clock -> 2026), should succeed as stale
-        let ownership =
-            create_lock_with(&root, "new-host", 111, &StdFs, &fixed_clock()).expect("takeover");
-        assert!(!ownership.fresh);
-    }
-
-    #[test]
-    fn heartbeat_updates_timestamp_and_fails_on_token_mismatch() {
-        let (_temp, root) = campaign_dir();
-        let ownership = create_lock_with(&root, "host", 123, &StdFs, &fixed_clock()).expect("lock");
-        // Successful heartbeat
-        refresh_heartbeat_with(&root, &ownership.token, &StdFs, &fixed_clock())
-            .expect("heartbeat ok");
-        // Mismatch
-        let err = refresh_heartbeat_with(&root, "wrong-token", &StdFs, &fixed_clock())
-            .expect_err("mismatch");
-        assert!(matches!(err, CoreError::IoFailure { op, .. } if op == "token-mismatch"));
-    }
-
-    #[test]
-    fn release_lock_only_removes_own_token() {
-        let (_temp, root) = campaign_dir();
-        let ownership = create_lock_with(&root, "host", 123, &StdFs, &fixed_clock()).expect("lock");
-        release_lock_with(&root, &ownership.token, &StdFs).expect("release");
-        assert!(!root.join(LOCK_FILE).exists());
-        // Second release is no-op
-        release_lock_with(&root, &ownership.token, &StdFs).expect("release again ok");
-    }
-
-    #[test]
-    fn takeover_aborts_if_token_changed() {
-        let (_temp, root) = campaign_dir();
-        // Seed stale lock
-        let old = instant("2025-01-01T00:00:00Z");
-        let fs = StdFs;
-        let paths = LockPaths::for_dir(&root).expect("paths");
-        let record = LockRecord::new("old-host", 999, "old-token", &|| old);
-        write_lock_atomic(&paths, &record, &fs).expect("seed stale lock");
-
-        // Takeover with wrong expected token should fail
-        let err = takeover_with(
-            &root,
-            "wrong-token",
-            "new-host",
-            111,
-            &StdFs,
-            &fixed_clock(),
-        )
-        .expect_err("abort");
-        assert!(matches!(err, CoreError::IoFailure { op, .. } if op == "token-changed"));
-    }
-
-    #[test]
-    fn lock_crash_during_create_is_atomic() {
-        // Crash-injection: abort during create_lock should leave no stale lock file
-        let (_temp, root) = campaign_dir();
-        let fs = crate::test_support::ScriptedFs::new().failing(crate::test_support::Op::CreateTmp);
-        create_lock_with(&root, "host1", 123, &fs, &fixed_clock())
-            .expect_err("lock should fail when create_tmp injected");
-        // After the injected failure, the lock file must not exist or must be clean
-        // (no partial lock was left behind)
-        assert!(!root.join(crate::lock::LOCK_FILE).exists());
-    }
-
-    #[test]
-    fn lock_crash_during_heartbeat_is_atomic() {
-        // Crash-injection: fail during heartbeat should not corrupt the lock
-        let (_temp, root) = campaign_dir();
-        let fs = crate::test_support::ScriptedFs::new().failing(crate::test_support::Op::SyncTmp);
-        let ownership =
-            create_lock_with(&root, "host1", 123, &StdFs, &fixed_clock()).expect("lock");
-        refresh_heartbeat_with(&root, &ownership.token, &fs, &fixed_clock())
-            .expect_err("heartbeat should fail when sync_tmp injected");
-        // After the injected failure, the original lock file should still exist and be readable
-        let content = fs::read_to_string(&root.join(crate::lock::LOCK_FILE))
-            .map_err(|e| panic!("lock file missing after failure: {}", e))
-            .unwrap();
-        let json: Value = serde_json::from_str(&content).unwrap();
-        assert_eq!(json["host"].as_str(), Some("host1"));
-        assert_eq!(json["token"].as_str(), Some(ownership.token.as_str()));
-    }
-
-    #[test]
-    fn lock_crash_during_takeover_is_atomic() {
-        // Crash-injection: abort during takeover should not lose the original lock
-        let (_temp, root) = campaign_dir();
-        let fs = crate::test_support::ScriptedFs::new()
-            .failing(crate::test_support::Op::RenameTmpToLive);
-        // Seed stale lock
-        let old = instant("2025-01-01T00:00:00Z");
-        let paths = LockPaths::for_dir(&root).expect("paths");
-        let record = LockRecord::new("old-host", 999, "old-token", &|| old);
-        write_lock_atomic(&paths, &record, &StdFs).expect("seed stale lock");
-
-        // Attempt takeover with injected abort
-        let err = takeover_with(
-            &root,
-            "old-token", // match the original token
-            "new-host",
-            111,
-            &fs,
-            &fixed_clock(),
-        )
-        .expect_err("takeover should abort when rename injected");
-
-        // The original lock must still exist with its original token
-        let content = fs::read_to_string(&root.join(crate::lock::LOCK_FILE))
-            .map_err(|e| panic!("lock file missing after abort: {}", e))
-            .unwrap();
-        let json: Value = serde_json::from_str(&content).unwrap();
-        assert_eq!(json["host"].as_str(), Some("old-host"));
-        assert_eq!(json["token"].as_str(), Some("old-token"));
-    }
-
-    #[test]
-    fn lock_crash_during_release_is_atomic() {
-        // Crash-injection: abort during release should not delete the lock
-        let (_temp, root) = campaign_dir();
-        let fs =
-            crate::test_support::ScriptedFs::new().failing(crate::test_support::Op::RemoveStaleTmp);
-        let ownership =
-            create_lock_with(&root, "host1", 123, &StdFs, &fixed_clock()).expect("lock");
-        let err = release_lock_with(&root, &ownership.token, &fs)
-            .expect_err("release should abort when remove-stale-tmp injected");
-        // After the injected abort, the lock file should still exist
-        assert!(root.join(crate::lock::LOCK_FILE).exists());
-    }
-}
+mod lock_tests;

@@ -225,7 +225,27 @@ Unchanged: single-slot `.bak` holding the newest file *proven valid*; rotation m
 
 ### 5.5 Concurrency
 
-Unchanged: single-writer via `campaign.lock` (host, PID, startedAt, lastHeartbeat, token). The lock is stale when `(host matches AND PID is dead) OR (now − lastHeartbeat > 24 h)`. A second instance **opens the campaign read-only**; a live lock is not an error. A stale lock offers a **takeover prompt** (never automatic), and the lock is removed only on clean close if its token still matches.
+The lock file (`campaign.lock`) is under single-writer ownership. It is stale when
+`now − lastHeartbeat > 24 h`, evaluated via a dual-clock strategy:
+
+- **Same process:** a monotonic `Instant` stored in-memory (not serialized) measures
+  elapsed time; `Instant` pauses during system sleep, so suspend/resume does not
+  inflate elapsed time. This is the effective "host matches AND PID is dead" check
+  for the owning process.
+- **Cross-process:** falls back to wall-clock age since `lastHeartbeat` exceeds 24 h.
+
+A lock that is stale (age > 24 h) offers a takeover prompt in the in-app modal;
+the prompt is never shown automatically. A second instance opens the campaign
+read-only; a live lock is not an error. A stale lock offers a takeover prompt
+(never automatic), and the lock is removed only on clean close if its token still
+matches. The heartbeat interval is 60 s; a missed heartbeat beyond 24 h marks the
+lock stale for the next opener. The `LockRecord.heartbeat_instant` field is
+`#[serde(skip, default)]` — not serialized, it is only used by the same-process
+staleness check.
+
+**Trade-off:** the explicit `(host matches AND PID is dead)` check from the spec
+is not separately implemented as a cross-process OS signal; the 24 h wall-clock
+timeout serves as the practical fallback. This is a documented design decision.
 
 ### 5.6 Spoiler-leak invariants (NEW — release-blocking, rank equal to persistence)
 

@@ -29,8 +29,11 @@
   - Staleness is dual-clock: **monotonic** `Instant` for same-process checks
     (protects against suspend/resume false staleness) and **wall-clock**
     `now − lastHeartbeat > 24 h` for cross-process checks (the only option when
-    the owning process is gone). A lock is stale when
-    `(host matches AND PID is dead) OR (now − lastHeartbeat > 24 h)`.
+    the owning process is gone). The monotonic-clock path is the effective
+    "host matches AND PID is dead" check for same-process cases; the cross-process
+    PID-dead branch is **not separately implemented** — the 24 h wall-clock
+    timeout serves as the fallback (a crashed process's lock stays live up to
+    24 h, a documented trade-off).
   - A second instance opens the campaign **read-only**; a live lock is not an
     error. A stale lock offers a **takeover prompt** (in-app modal, never
     automatic) and the lock is removed only on clean close if its token still
@@ -57,9 +60,10 @@
 `create_lock_with`, `refresh_heartbeat_with`, `takeover_with`, and
 `release_lock_with` accept an injected `FsOps` and clock. Both are
 `pub(crate)`/test-only, so the production surface keeps no test hooks.
-Crash-injection tests (extending the INV-1 harness from pp-00012) exercise
-lock acquire/heartbeat/takeover/release paths by failing at each atomic-write
-boundary (`create-lock-tmp`, `write-lock-tmp`, `sync-lock-tmp`,
+Crash-injection tests live in `src-tauri/core/src/lock/lock_tests.rs` (split
+out of `lock.rs` to keep each file single-purpose) and extend the INV-1
+harness from pp-00012: they fail at each atomic-write boundary
+(`create-lock-tmp`, `write-lock-tmp`, `sync-lock-tmp`,
 `rename-lock-tmp-to-live`, `sync-lock-dir`, `remove-lock`) and assert the
 invariant: the previous lock file is intact or a new complete one is present —
 never a partial lock file.

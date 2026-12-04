@@ -5,8 +5,7 @@ use serde::Serialize;
 
 /// Every failure mode the persistence core can report.
 ///
-/// `LockHeld` arrives with the cross-process lock (pp-00013); it is deliberately not
-/// declared here yet.
+/// `LockHeld` carries the cross-process lock ownership details (pp-00013).
 #[derive(Debug, Serialize, thiserror::Error)]
 #[serde(tag = "kind")]
 pub enum CoreError {
