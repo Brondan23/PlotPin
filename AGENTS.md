@@ -32,8 +32,8 @@ Do not write implementation code until the matching skills are loaded. Call `ski
 | Viewport / canvas / rendering | `viewport` (RasterSource, CoordMapper, CanvasLayer, HitTest, overlays) — covered by `codebase-design` | Raster, coord transforms, overlays |
 | Review before PR | `code-review` | 10-point checklist (correctness, tests, error handling, types, naming, security, performance), exit gate |
 | Pre-PR merge prep | `setup-github-repo`, `github-issue-reader`, `create-github-pr` | Repo scaffold, track ticket, PR creation |
-| Documentation | `writing-for-agents`, `writing-docs`, `report`, `retro` | ADRs, schema, wireframes, README, bug reports, retrospective |
-| Reporting / debugging | `report` | Publish bug/issue reports; recovery drills, F-leak adversarial cases |
+| Documentation | `writing-for-agents`, `writing-docs`, `retro` | ADRs, schema, wireframes, README, bug reports, retrospective |
+| Reporting / debugging | `report` (platform) | Publish bug/issue reports; recovery drills, F-leak adversarial cases |
 
 Skipping a matching row is a defect. This rule applies to features, refactors, and non-trivial bug fixes alike. `code-review` is the exit gate (rule #5); the other rows are entry/working gates.
 7. **Keep `main` in sync** — never commit directly to `main`. After merging a PR, run `git fetch origin && git checkout -b main && git pull origin main` (or fast-forward) so `main` reflects `origin/main`. This follows the "always do work in a separate branch" rule and keeps `main` ready for the next iteration.
