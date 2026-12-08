@@ -93,6 +93,34 @@ fn handle_request(gate: &SaveGate, request: &str) -> Value {
                 Err(error) => json!({ "ok": false, "error": error }),
             }
         }
+        Some("load_campaign") => {
+            let dir = match request
+                .get("args")
+                .and_then(|args| args.get("dir"))
+                .and_then(Value::as_str)
+            {
+                Some(dir) => PathBuf::from(dir),
+                None => return json!({ "ok": false, "error": transport("missing args.dir") }),
+            };
+            match plotpin_core::load_campaign(&dir) {
+                Ok(outcome) => json!({ "ok": true, "data": outcome }),
+                Err(error) => json!({ "ok": false, "error": error }),
+            }
+        }
+        Some("restore_campaign_backup") => {
+            let dir = match request
+                .get("args")
+                .and_then(|args| args.get("dir"))
+                .and_then(Value::as_str)
+            {
+                Some(dir) => PathBuf::from(dir),
+                None => return json!({ "ok": false, "error": transport("missing args.dir") }),
+            };
+            match plotpin_core::restore_backup(&dir) {
+                Ok(receipt) => json!({ "ok": true, "data": receipt }),
+                Err(error) => json!({ "ok": false, "error": error }),
+            }
+        }
         other => json!({
             "ok": false,
             "error": transport(&format!("unknown command: {other:?}")),

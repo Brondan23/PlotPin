@@ -1,0 +1,178 @@
+/**
+ * Session action cases SS1–SS8 (docs/design/persistence-testing.md).
+ *
+ * Store actions are the only place a load decision becomes hydrated state. Recovery,
+ * Safe Mode and hard stops must leave `campaign` untouched: a partial or synthesized
+ * Campaign over existing files is the failure this suite exists to prevent.
+ */
+import { beforeEach, describe, expect, it } from 'vitest';
+import { generateF0 } from '../fixtures/generateF0.js';
+import { useAppStore } from '../../src/store/index.js';
+import { createInMemoryStorageClient } from '../support/InMemoryStorageClient.js';
+
+const DIR = '/campaigns/barovia';
+const F0 = generateF0();
+const F0_JSON = JSON.stringify(F0);
+const NO_LOCK = { state: 'none' } as const;
+
+function resetStore(): void {
+  useAppStore.setState({
+    campaign: null,
+    ui: { activeMapId: null, selection: [], lookup: { open: false, query: '' } },
+    status: { dirty: false, saving: 'idle', lastSavedAt: null, recovery: { kind: 'none' } },
+    undo: { past: [], future: [] },
+  });
+}
+
+beforeEach(resetStore);
+
+function storageWith(json = F0_JSON) {
+  const storage = createInMemoryStorageClient();
+  storage.queueLoad({ kind: 'loaded', json, warnings: [], lock: NO_LOCK });
+  return storage;
+}
+
+describe('session actions', () => {
+  it('SS1 a loaded outcome hydrates the store and selects the first Map', async () => {
+    const storage = storageWith();
+    const kind = await useAppStore.getState().openCampaign(DIR, storage);
+
+    expect(kind).toBe('loaded');
+    const state = useAppStore.getState();
+    expect(state.campaign?.meta.id).toBe(F0.meta.id);
+    expect(state.ui.activeMapId).toBe(F0.maps[0]?.id);
+    expect(state.ui.selection).toEqual([]);
+    expect(state.status.recovery.kind).toBe('none');
+    expect(state.undo).toEqual({ past: [], future: [] });
+  });
+
+  it('SS2 a recoverable outcome leaves the Campaign unhydrated', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueLoad({
+      kind: 'recoverable',
+      liveError: 'truncated',
+      bakJson: F0_JSON,
+      bakRotatedAt: '2026-03-04T05:00:00Z',
+      warnings: [],
+      lock: NO_LOCK,
+    });
+
+    const kind = await useAppStore.getState().openCampaign(DIR, storage);
+
+    expect(kind).toBe('recoverable');
+    const state = useAppStore.getState();
+    expect(state.campaign).toBeNull();
+    expect(state.status.recovery).toMatchObject({
+      kind: 'recoverable',
+      dir: DIR,
+      liveError: 'truncated',
+      bakRotatedAt: '2026-03-04T05:00:00Z',
+      restoreError: null,
+    });
+  });
+
+  it('SS3 a safe-mode outcome keeps the raw text and never synthesizes a Campaign', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueLoad({
+      kind: 'safeMode',
+      liveError: 'truncated',
+      bakError: 'also broken',
+      rawLive: '{truncated',
+      lock: NO_LOCK,
+    });
+
+    await useAppStore.getState().openCampaign(DIR, storage);
+
+    const state = useAppStore.getState();
+    expect(state.campaign).toBeNull();
+    expect(state.status.recovery).toMatchObject({
+      kind: 'safe-mode',
+      dir: DIR,
+      rawLive: '{truncated',
+    });
+  });
+
+  it('SS4 a restore reloads and hydrates the restored Campaign', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueLoad({
+      kind: 'recoverable',
+      liveError: 'truncated',
+      bakJson: F0_JSON,
+      bakRotatedAt: null,
+      warnings: [],
+      lock: NO_LOCK,
+    });
+    await useAppStore.getState().openCampaign(DIR, storage);
+
+    storage.queueRestore({ restoredAt: '2026-03-04T05:06:07Z', corruptFile: null });
+    storage.queueLoad({ kind: 'loaded', json: F0_JSON, warnings: [], lock: NO_LOCK });
+
+    const result = await useAppStore.getState().restoreBackup(storage);
+
+    expect(result).toBe('restored');
+    expect(useAppStore.getState().campaign?.meta.id).toBe(F0.meta.id);
+    expect(useAppStore.getState().status.recovery.kind).toBe('none');
+    expect(storage.restoreCalls).toEqual([DIR]);
+  });
+
+  it('SS5 a failed restore keeps the offer and records the error', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueLoad({
+      kind: 'recoverable',
+      liveError: 'truncated',
+      bakJson: F0_JSON,
+      bakRotatedAt: null,
+      warnings: [],
+      lock: NO_LOCK,
+    });
+    await useAppStore.getState().openCampaign(DIR, storage);
+
+    storage.queueRestore({ kind: 'SchemaRejected', detail: 'backup is invalid' });
+    const result = await useAppStore.getState().restoreBackup(storage);
+
+    expect(result).toBe('failed');
+    const recovery = useAppStore.getState().status.recovery;
+    expect(recovery.kind).toBe('recoverable');
+    if (recovery.kind !== 'recoverable') throw new Error('expected recovery');
+    expect(recovery.restoreError).toContain('backup is invalid');
+  });
+
+  it('SS6 retryLoad reloads the folder already on the recovery surface', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueLoad({
+      kind: 'safeMode',
+      liveError: 'truncated',
+      bakError: null,
+      rawLive: null,
+      lock: NO_LOCK,
+    });
+    await useAppStore.getState().openCampaign(DIR, storage);
+
+    storage.queueLoad({ kind: 'loaded', json: F0_JSON, warnings: [], lock: NO_LOCK });
+    const kind = await useAppStore.getState().retryLoad(storage);
+
+    expect(kind).toBe('loaded');
+    expect(storage.loadCalls).toEqual([DIR, DIR]);
+    expect(useAppStore.getState().campaign).not.toBeNull();
+  });
+
+  it('SS7 retryLoad and restoreBackup are no-ops without a recovery surface', async () => {
+    const storage = createInMemoryStorageClient();
+    await expect(useAppStore.getState().retryLoad(storage)).resolves.toBe('no-recovery');
+    await expect(useAppStore.getState().restoreBackup(storage)).resolves.toBe('no-recovery');
+    expect(storage.loadCalls).toEqual([]);
+    expect(storage.restoreCalls).toEqual([]);
+  });
+
+  it('SS8 a bridge failure is surfaced as a failed load, not a hydrate', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueLoad({ kind: 'Transport', detail: 'ipc closed' });
+
+    const kind = await useAppStore.getState().openCampaign(DIR, storage);
+
+    expect(kind).toBe('failed');
+    const state = useAppStore.getState();
+    expect(state.campaign).toBeNull();
+    expect(state.status.recovery).toMatchObject({ kind: 'failed', dir: DIR });
+  });
+});

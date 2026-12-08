@@ -4,8 +4,16 @@
  * It records every call and can be scripted to fail or hang, so orchestration
  * tests assert what the saver *asked for* without touching a disk. The real
  * pipeline is covered by the Rust suite and the process-level E2E tests.
+ *
+ * `load` and `restoreBackup` are scripted explicitly: a test that reaches them
+ * without a script gets a loud transport failure instead of a silent default.
  */
-import type { SaveReceipt, StorageClient } from '../../src/storage/StorageClient.js';
+import type {
+  LoadOutcome,
+  RestoreReceipt,
+  SaveReceipt,
+  StorageClient,
+} from '../../src/storage/StorageClient.js';
 import { StorageError, type StorageFailure } from '../../src/storage/errors.js';
 
 export interface SaveCall {
@@ -13,12 +21,22 @@ export interface SaveCall {
   readonly json: string;
 }
 
+type Scripted<T> =
+  | { readonly ok: true; readonly value: T }
+  | { readonly ok: false; readonly failure: StorageFailure };
+
 export interface InMemoryStorageClient extends StorageClient {
   readonly calls: readonly SaveCall[];
+  readonly loadCalls: readonly string[];
+  readonly restoreCalls: readonly string[];
   /** Fail upcoming saves with `failure`; `times` defaults to every save. */
   failWith(failure: StorageFailure, times?: number): void;
   /** Hold the next save until the returned function is called. */
   hold(): () => void;
+  /** Queue the outcome of the next `load` call. */
+  queueLoad(outcome: LoadOutcome | StorageFailure): void;
+  /** Queue the outcome of the next `restoreBackup` call. */
+  queueRestore(receipt: RestoreReceipt | StorageFailure): void;
 }
 
 const BASE_RECEIPT: SaveReceipt = {
@@ -27,13 +45,53 @@ const BASE_RECEIPT: SaveReceipt = {
   previousBakAt: null,
 };
 
+const BASE_RESTORE: RestoreReceipt = {
+  restoredAt: '2026-03-04T05:06:07Z',
+  corruptFile: null,
+};
+
+const FAILURE_KINDS: ReadonlySet<string> = new Set([
+  'InvalidPath',
+  'SchemaRejected',
+  'IoFailure',
+  'Transport',
+]);
+
+function isFailure(value: unknown): value is StorageFailure {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'kind' in value &&
+    typeof value.kind === 'string' &&
+    FAILURE_KINDS.has(value.kind)
+  );
+}
+
+function take<T>(queue: Scripted<T>[], what: string): T {
+  const next = queue.shift();
+  if (next === undefined) {
+    throw new StorageError({
+      kind: 'Transport',
+      detail: `InMemoryStorageClient has no scripted ${what} result`,
+    });
+  }
+  if (!next.ok) throw new StorageError(next.failure);
+  return next.value;
+}
+
 export function createInMemoryStorageClient(): InMemoryStorageClient {
   const calls: SaveCall[] = [];
+  const loadCalls: string[] = [];
+  const restoreCalls: string[] = [];
   const failures: StorageFailure[] = [];
+  const loadQueue: Scripted<LoadOutcome>[] = [];
+  const restoreQueue: Scripted<RestoreReceipt>[] = [];
   let gate: Promise<void> | null = null;
 
   return {
     calls,
+    loadCalls,
+    restoreCalls,
 
     failWith(failure, times = Number.POSITIVE_INFINITY) {
       for (let index = 0; index < times; index += 1) failures.push(failure);
@@ -47,6 +105,18 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
       return release;
     },
 
+    queueLoad(outcome) {
+      loadQueue.push(
+        isFailure(outcome) ? { ok: false, failure: outcome } : { ok: true, value: outcome },
+      );
+    },
+
+    queueRestore(receipt) {
+      restoreQueue.push(
+        isFailure(receipt) ? { ok: false, failure: receipt } : { ok: true, value: receipt },
+      );
+    },
+
     async save(dir, json) {
       calls.push({ dir, json });
 
@@ -58,6 +128,16 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
       if (failure !== undefined) throw new StorageError(failure);
 
       return { ...BASE_RECEIPT, bytes: json.length };
+    },
+
+    load(dir) {
+      loadCalls.push(dir);
+      return Promise.resolve().then(() => take(loadQueue, 'load'));
+    },
+
+    restoreBackup(dir) {
+      restoreCalls.push(dir);
+      return Promise.resolve().then(() => ({ ...BASE_RESTORE, ...take(restoreQueue, 'restore') }));
     },
   };
 }

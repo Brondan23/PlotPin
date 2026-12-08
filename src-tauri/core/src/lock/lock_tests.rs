@@ -8,6 +8,7 @@
 
 use super::*;
 use crate::test_support::{Op, ScriptedFs};
+use std::fs;
 use tempfile::TempDir;
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 

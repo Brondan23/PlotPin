@@ -27,7 +27,6 @@
 //! remains live for up to 24 h. This is a known design trade-off documented in
 //! ADR-005.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -49,6 +48,38 @@ pub struct LockOwnership {
     pub token: String,
     /// Whether the lock was created fresh (true) or taken over from a stale lock (false).
     pub fresh: bool,
+}
+
+/// What the loader saw when it inspected `campaign.lock`.
+///
+/// Load never acquires or deletes a lock: it reports what is there so the caller can
+/// block, offer a takeover prompt, or proceed. Takeover stays an explicit command.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "camelCase")]
+pub enum LockStatus {
+    /// No lock file exists.
+    None,
+    /// A live lock exists; a second instance must open read-only.
+    #[serde(rename_all = "camelCase")]
+    Live {
+        host: String,
+        pid: u32,
+        started_at: String,
+        last_heartbeat: String,
+        token: String,
+    },
+    /// A stale lock exists; the caller may offer the explicit takeover prompt.
+    #[serde(rename_all = "camelCase")]
+    Stale {
+        host: String,
+        pid: u32,
+        started_at: String,
+        last_heartbeat: String,
+        token: String,
+    },
+    /// The lock file exists but cannot be parsed; nothing is deleted automatically.
+    #[serde(rename_all = "camelCase")]
+    Unreadable { detail: String },
 }
 
 /// Internal representation of the lock record.
@@ -169,7 +200,9 @@ fn read_existing_lock(paths: &LockPaths, fs: &dyn FsOps) -> Result<Option<LockRe
     if !fs.exists(&paths.live) {
         return Ok(None);
     }
-    let content = fs::read_to_string(&paths.live).map_err(|e| CoreError::io("read-lock", &e))?;
+    let content = fs
+        .read_to_string(&paths.live)
+        .map_err(|e| CoreError::io("read-lock", &e))?;
     let json: Value = serde_json::from_str(&content)
         .map_err(|e| CoreError::io("parse-lock", &std::io::Error::other(e.to_string())))?;
     LockRecord::from_json(&json).map(Some)
@@ -245,6 +278,54 @@ pub(crate) fn create_lock_with(
 /// Returns `Err` if the lock file does not exist or the token does not match.
 pub fn refresh_heartbeat(dir: &Path, token: &str) -> Result<(), CoreError> {
     refresh_heartbeat_with(dir, token, &StdFs, &OffsetDateTime::now_utc)
+}
+
+/// Inspect `campaign.lock` without acquiring, altering or deleting it.
+///
+/// Load reports this status so the caller can block on a live lock or offer the
+/// explicit takeover prompt for a stale one. Takeover is never automatic.
+pub fn inspect_lock(dir: &Path) -> Result<LockStatus, CoreError> {
+    inspect_lock_with(dir, &StdFs, &OffsetDateTime::now_utc)
+}
+
+/// Internal version with injected FS and clock for testing.
+pub(crate) fn inspect_lock_with(
+    dir: &Path,
+    fs: &dyn FsOps,
+    now: &dyn Fn() -> OffsetDateTime,
+) -> Result<LockStatus, CoreError> {
+    let paths = LockPaths::for_dir(dir)?;
+
+    let record = match read_existing_lock(&paths, fs) {
+        Ok(Some(record)) => record,
+        Ok(None) => return Ok(LockStatus::None),
+        // A corrupt lock is evidence, not permission to start over. The caller must
+        // surface it and never delete it automatically.
+        Err(error) => {
+            return Ok(LockStatus::Unreadable {
+                detail: error.to_string(),
+            })
+        }
+    };
+
+    let stale = is_stale(&record, now);
+    Ok(if stale {
+        LockStatus::Stale {
+            host: record.host,
+            pid: record.pid,
+            started_at: record.started_at,
+            last_heartbeat: record.last_heartbeat,
+            token: record.token,
+        }
+    } else {
+        LockStatus::Live {
+            host: record.host,
+            pid: record.pid,
+            started_at: record.started_at,
+            last_heartbeat: record.last_heartbeat,
+            token: record.token,
+        }
+    })
 }
 
 /// Internal version with injected FS and clock for testing.

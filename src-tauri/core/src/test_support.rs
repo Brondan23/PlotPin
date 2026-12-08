@@ -203,6 +203,10 @@ impl FsOps for ScriptedFs {
         self.inner.sync_file(file)
     }
 
+    fn read_to_string(&self, path: &Path) -> io::Result<String> {
+        self.inner.read_to_string(path)
+    }
+
     fn copy(&self, from: &Path, to: &Path) -> io::Result<u64> {
         let _scope = self.note(Op::CopyLiveToBak)?;
         self.inner.copy(from, to)

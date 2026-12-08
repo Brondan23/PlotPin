@@ -1,6 +1,10 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { createTauriStorageClient } from './storage/TauriStorageClient.js';
 import { App } from './ui/App.js';
+
+/** One storage client for the app session; it performs no work until called. */
+const storage = createTauriStorageClient();
 
 const rootElement = document.getElementById('root');
 
@@ -10,6 +14,6 @@ if (rootElement === null) {
 
 createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    <App storage={storage} />
   </StrictMode>,
 );

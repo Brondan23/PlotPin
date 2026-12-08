@@ -2,8 +2,10 @@
 //!
 //! The schema file is embedded at compile time so the Rust writer validates exactly
 //! the grammar the TypeScript side validates — there is no copy that can drift.
-//! Referential integrity (S3) is a loader concern and is not re-implemented here;
-//! the TypeScript writer guard covers it before IPC (paper §2.2 step 1).
+//! Structural validation only: referential integrity (S3) is a load concern and lives
+//! in `integrity.rs`, where the reader classifies quarantine vs. hard failure. The
+//! TypeScript writer guard still checks S3 before IPC (paper §2.2 step 1), and the
+//! domain loader re-checks after a load as a drift detector.
 
 use std::sync::LazyLock;
 

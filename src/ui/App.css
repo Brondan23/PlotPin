@@ -106,3 +106,77 @@ body {
   color: var(--text-muted);
   font-size: 0.9rem;
 }
+
+.workspace-recovery {
+  display: block;
+  overflow-y: auto;
+}
+
+.recovery-surface {
+  max-width: 48rem;
+  margin: 3rem auto;
+  padding: 1.5rem;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: 0.5rem;
+}
+
+.recovery-surface h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+  color: var(--accent);
+}
+
+.recovery-detail {
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
+
+.recovery-warnings {
+  margin: 0.75rem 0;
+  padding-left: 1.25rem;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
+.recovery-error {
+  padding: 0.5rem 0.75rem;
+  border: 1px solid #a14b4b;
+  border-radius: 0.35rem;
+  color: #f0b4b4;
+}
+
+.recovery-actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+.recovery-actions button {
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--accent);
+  border-radius: 0.35rem;
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.recovery-actions button:hover {
+  background: var(--accent);
+  color: var(--surface-0);
+}
+
+.safe-mode-raw {
+  max-height: 24rem;
+  overflow: auto;
+  padding: 0.75rem;
+  background: var(--surface-0);
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

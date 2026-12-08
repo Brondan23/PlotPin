@@ -19,16 +19,16 @@ Epic: persistence. Depends on [pp-00012]; integrates with [pp-00013]'s stale-loc
 
 ## Acceptance Criteria
 
-- [ ] `.bak` rotation stores only validated files; the `.bak.meta` timestamp is written and displayed in Recovery Mode (tested with F-crash fixtures).
-- [ ] Recovery Mode flow works end-to-end: corrupted live file → `.bak` offered with loss summary → restore or proceed; corrupt file preserved as `campaign.json.corrupt-<ts>` (INV-3, tested).
-- [ ] Safe Mode opens with a read-only repair view when both live and `.bak` fail; the empty-boot prohibition is enforced (test: no code path replaces existing campaign files with a blank document).
-- [ ] Orphan quarantine writes `campaign.recovery-report.md` listing quarantined entities; orphans never disappear silently (INV-3, tested with F1/F-crash fixtures).
-- [ ] INV-4 soft-delete semantics implemented at the domain/command layer; deletion is undoable within the session and destructive only after confirm + successful save.
+- [x] `.bak` rotation stores only validated files; the `.bak.meta` timestamp is written and displayed in Recovery Mode (tested with F-crash fixtures).
+- [x] Recovery Mode flow works end-to-end: corrupted live file → `.bak` offered with loss summary → restore or proceed; corrupt file preserved as `campaign.json.corrupt-<ts>` (INV-3, tested).
+- [x] Safe Mode opens with a read-only repair view when both live and `.bak` fail; the empty-boot prohibition is enforced (test: no code path replaces existing campaign files with a blank document).
+- [x] Orphan quarantine writes `campaign.recovery-report.md` listing quarantined entities; orphans never disappear silently (INV-3, tested with F1/F-crash fixtures).
+- [x] INV-4 soft-delete semantics implemented at the domain/command layer; deletion is undoable within the session and destructive only after confirm + successful save.
 
 ## Definition of Done
 
-- [ ] All acceptance criteria met.
-- [ ] INV-3 and INV-4 tests are part of the default CI suite.
-- [ ] Build green; related documentation/index updated (if the repo keeps one).
+- [x] All acceptance criteria met.
+- [x] INV-3 and INV-4 tests are part of the default CI suite.
+- [x] Build green; related documentation/index updated (if the repo keeps one).
 
 *Source: Technical Specification v1.1 §5.2–§5.4; Breakdown PP-014.*

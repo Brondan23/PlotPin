@@ -71,19 +71,27 @@ save_campaign(dir, json):
      lock guarantees no live writer owns it; a crash may leave one);
      exclusive-create dir/campaign.json.tmp; write(json); fsync(tmp)
   4  if exists(dir/campaign.json):
-       copy -> dir/campaign.json.bak      # unconditional; "if-needed" = skipped only on first save
-       write dir/campaign.json.bak.meta { rotatedAt, previousSize }   # advisory only; torn/absent meta degrades the summary, never the payload
-       # previous live, proven valid by induction
+       validate previous live (schema + containment)    # never trust the bytes blindly
+       if valid:
+         copy -> dir/campaign.json.bak
+         write dir/campaign.json.bak.meta { rotatedAt, previousSize }   # advisory only; torn/absent meta degrades the summary, never the payload
+       else:
+         copy live -> dir/campaign.json.corrupt-<ts>    # evidence, never deleted
+         append dir/campaign.recovery-report.md entry
+         keep the existing .bak untouched               # proven-valid file is not displaced
   5  rename(tmp -> dir/campaign.json)   # atomic, same volume; cross-volume forbidden
   6  fsync_dir(dir)                     # POSIX; Windows relies on rename atomicity + .bak
   7  return SaveReceipt { savedAt, bytes, previousBakAt }
 ```
 
-Induction for step 4: the live file at step 4 was either written by
-this pipeline (hence valid) or validated at load (hence valid). So
-`.bak` after step 4 always holds a proven-valid file, and **live and
-`.bak` are never both invalid at any instruction pointer** — the fact
-the INV-1 crash tests assert (§7).
+Rotation precondition: the previous live file is validated with the same
+schema and containment checks as the incoming document. A hand-edited or
+corrupted live file must not overwrite the last proven-valid `.bak`; it is
+preserved as `campaign.json.corrupt-<ts>` and the report records the
+disposition. Thus `.bak` after step 4 always holds a proven-valid file, and
+**live and `.bak` are never both invalid at any instruction pointer** — the
+fact the INV-1 crash tests assert (§7). Deep S3 integrity is checked on load
+(§5.1), where quarantine can report per-entity dispositions.
 
 ### 2.3 Save triggers
 
@@ -152,7 +160,9 @@ containment check, exactly like the live file.
 load_campaign(dir):
   0  note stray dir/campaign.json.tmp if present (report entry only;
      never read, never acted on — unlinked on next save, §2.2 step 3)
-  1  acquire lock (campaign.lock: pid + timestamp; §6)
+  1  inspect lock (campaign.lock: pid + timestamp; §6) and report it
+     as none | live | stale | unreadable — load never acquires, takes
+     over or deletes a lock; takeover stays an explicit command
   2  read dir/campaign.json -> parse -> JSON Schema validate
      -> containment-check every referenced path (imagePath, assetPaths);
         reject .. traversal and symlink escapes as InvalidPath
@@ -167,9 +177,12 @@ load_campaign(dir):
         treated as no .bak)
 ```
 
-Outcomes: **clean load**, **recovery load** (from `.bak` with diff
-summary), or **hard stop** with readable error. Never partial state
-flagged as loaded.
+Outcomes: **clean load** (hydrated), **Recoverable** (`.bak` fully
+validated and offered with its rotation time; nothing is written until
+the user explicitly restores), or **Safe Mode** (neither file valid; the
+raw live text is returned read-only). A broken folder or bridge is a
+typed failure. Never partial state flagged as loaded. Every outcome is
+preceded by its `campaign.recovery-report.md` entry.
 
 **Quarantine vs. fallback boundary (integrity).** Integrity findings
 are either (a) *quarantine-and-continue*: orphan references
@@ -298,3 +311,38 @@ single public function, `save_campaign(dir, json)`. Two details worth recording:
 
 The test matrix that proves INV-1/INV-2 lives in
 [`persistence-testing.md`](./persistence-testing.md).
+
+## 12. Implementation note (pp-00014)
+
+Recovery, quarantine and the INV-4 session primitives are implemented as follows:
+
+- **Load reports, never acquires.** `load_campaign` inspects `campaign.lock` and
+  returns `LockStatus` (`none` / `live` / `stale` / `unreadable`) with the outcome.
+  Takeover remains an explicit command, so a second instance can open read-only
+  without mutating the owner's lock (LD8, RE6, RE7).
+- **Reader-side S3.** `core/src/integrity.rs` classifies findings into quarantine
+  (dangling Pin→Map, Pin→panel, Event Link endpoint, Route/party Map) and hard
+  failure (duplicate ids). Quarantine rewrites the in-memory document, appends one
+  disposition line per finding to `campaign.recovery-report.md`, and hydrates; a
+  hard failure falls back to `.bak` (LD4/LD5/RE4/RE9). The TypeScript loader keeps
+  its own S3 check and refuses to hydrate on a residual finding, so the two rule
+  sets cannot drift silently.
+- **Evidence before bytes.** `core/src/recovery_report.rs` owns the report and the
+  collision-safe `campaign.json.corrupt-<ts>` naming. Restore preserves the corrupt
+  live file, appends the report entry, then commits the validated backup through
+  the same tmp/fsync/rename shape as a save (RS1–RS4, RE3).
+- **Rotation is gated.** A save validates the previous live file before rotating it
+  into `.bak`; an invalid live file becomes corrupt evidence and the existing
+  backup survives (OR20, RE5).
+- **Store surfaces.** `store/campaignLoader.ts` maps the seam outcome to
+  `loaded | recoverable | safe-mode | invalid | failed`; `store/index.ts` owns the
+  session actions; `ui/RecoverySurface.tsx` renders Recovery/Safe Mode/load stops.
+  Safe Mode exposes the raw text read-only and offers no save.
+- **INV-4 session half.** `domain/deletion.ts` defines delete/restore with exact
+  inverses and cascades; `store/deletionSession.ts` keeps inverses until the user
+  confirms *and* a save succeeds. `documentForSave` restores unconfirmed deletions,
+  so an autosave triggered by an unrelated edit cannot persist one early (DS9/DS10).
+  UI wiring lands in pp-00021, as scoped.
+
+The complete case matrix (LD, RS, IN, RR, OR20/21, TA13–22, DL, DS, CL, SS, RU, RE)
+lives in [`persistence-testing.md`](./persistence-testing.md).

@@ -15,9 +15,12 @@ pub(crate) trait FsOps {
     fn create_exclusive(&self, path: &Path) -> io::Result<File>;
     fn write_all(&self, file: &mut File, bytes: &[u8]) -> io::Result<()>;
     fn sync_file(&self, file: &File) -> io::Result<()>;
+    /// Read a file as UTF-8 text. Used by the load/recovery pipeline and by the
+    /// rotation check that refuses to copy an invalid live file into `.bak`.
+    fn read_to_string(&self, path: &Path) -> io::Result<String>;
     /// Copy `from` to `to`, replacing `to`; returns the copied byte count.
     fn copy(&self, from: &Path, to: &Path) -> io::Result<u64>;
-    /// Advisory (non-atomic) write used for `.bak.meta`.
+    /// Advisory (non-atomic) write used for `.bak.meta` and the recovery report.
     fn write_file(&self, path: &Path, bytes: &[u8]) -> io::Result<()>;
     fn rename(&self, from: &Path, to: &Path) -> io::Result<()>;
     /// Flush the directory entry itself. A no-op on Windows (Tech Spec §5.1 step 5).
@@ -48,6 +51,10 @@ impl FsOps for StdFs {
 
     fn sync_file(&self, file: &File) -> io::Result<()> {
         file.sync_all()
+    }
+
+    fn read_to_string(&self, path: &Path) -> io::Result<String> {
+        fs::read_to_string(path)
     }
 
     fn copy(&self, from: &Path, to: &Path) -> io::Result<u64> {

@@ -1,4 +1,5 @@
 //! Tauri command surface. One module per command; no logic beyond adaptation.
 
+pub mod load_campaign;
 pub mod lock;
 pub mod save_campaign;

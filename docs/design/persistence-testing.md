@@ -1,8 +1,9 @@
-# Persistence test matrix (pp-00012)
+# Persistence test matrix (pp-00012, extended by pp-00014)
 
 **Owner:** Dev Team PlotPin · **Status:** normative for the Storage Seam tests
-**Scope:** the atomic save pipeline (`src-tauri/core`), the TypeScript seam
-(`src/storage`), and the save orchestration (`src/store/campaignSaver.ts`).
+**Scope:** the atomic save pipeline and load/recovery core (`src-tauri/core`), the
+TypeScript seam (`src/storage`), the save/load orchestration (`src/store`), the recovery
+surface (`src/ui/RecoverySurface.tsx`) and the INV-4 deletion primitives.
 
 This document is the review artifact for "every branch has a test". A case id appears
 both here and as the prefix of exactly one test name; `tests/meta/case-matrix.test.ts`
@@ -12,10 +13,10 @@ both here and as the prefix of exactly one test name; `tests/meta/case-matrix.te
 
 | Layer | Location | Proves |
 |---|---|---|
-| L1 pure unit | `src-tauri/core/src/{schema,containment}.rs` | schema acceptance/rejection, path containment |
-| L2 pipeline on a real temp dir | `src-tauri/core/src/atomic_write.rs` with `ScriptedFs` | operation order, rotation, receipt, every failure boundary, torn writes |
+| L1 pure unit | `src-tauri/core/src/{schema,containment,integrity,recovery_report}.rs` | schema acceptance/rejection, path containment, quarantine classification, report/evidence naming |
+| L2 pipeline on a real temp dir | `src-tauri/core/src/{atomic_write,load_campaign}.rs` with `ScriptedFs`/`StdFs` | operation order, rotation, receipt, every failure boundary, torn writes, fallback and restore |
 | L3 real process abort | `src-tauri/core/examples/probe.rs` driven from `tests/e2e/persistence/crash.e2e.test.ts` | a killed save leaves the old *or* the new complete file |
-| L4 TS unit | `tests/storage`, `tests/store` | adapter mapping, debounce/single-flight, INV-2 refusal before IPC |
+| L4 TS unit | `tests/storage`, `tests/store`, `tests/domain`, `tests/ui` | adapter mapping, debounce/single-flight, INV-2 refusal before IPC, deletion inverses, recovery surfaces |
 | L5 process E2E | `tests/e2e/persistence` | production adapter → real core binary → real disk → production loader |
 
 L2 runs on a **real** filesystem with a recording/failing wrapper, never an in-memory
@@ -49,13 +50,15 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 - **Single writer is in-process only.** `SaveGate` serializes saves inside one app
   process. Two instances can still interleave tmp/`.bak` handling until the cross-process
   lock lands (pp-00013), which must precede exposing saving to the UI (pp-00019).
-- **`.bak` rotation copies the live file without validating it.** The paper's induction
-  ("live was valid by induction") assumes a file the app itself last wrote; a
-  hand-edited/corrupted live file would be rotated over the last proven-valid backup.
-  Whether to validate or quarantine before rotating is a pp-00014 decision.
-- **INV-2's referential half rests on one caller.** The core re-validates the schema
-  only; S3 integrity is enforced by `serializeCampaignDoc` before IPC. Any future save
-  path (recovery/repair in pp-00014) must go through that guard.
+- **Rotation validation is structural.** `save_campaign` validates the previous live
+  file with the same schema and containment checks as a save; an invalid live file is
+  preserved as `.corrupt-<ts>` and never rotates into `.bak` (OR20). Deep S3 integrity
+  is not re-checked at rotation time — a referentially broken but schema-valid live
+  file can still rotate, and the load side quarantines it (LD4/RE4).
+- **INV-2's referential half rests on the writer guard.** The core re-validates the
+  schema only; S3 integrity is enforced by `serializeCampaignDoc` before IPC. The
+  loader re-checks S3 after a load and refuses to hydrate on a residual finding, which
+  doubles as a drift detector between the TS and Rust rule sets.
 
 ## 4. Matrix
 
@@ -135,6 +138,8 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | OR17 | unknown fields, odd whitespace and key order survive byte-for-byte |
 | OR18 | empty `markers`/`panels` arrays are accepted and saved |
 | OR19 | unicode, emoji and CRLF inside strings survive byte-for-byte |
+| OR20 | an invalid live file is preserved as `.corrupt-<ts>` instead of rotating into `.bak`; the existing backup and its meta are kept |
+| OR21 | a valid live file still rotates into `.bak` and leaves no corrupt evidence |
 
 ### 4.5 Fault injection, INV-1 (`core/src/atomic_write.rs`)
 
@@ -255,3 +260,136 @@ be silent instead of loud.
 | ID | Case |
 |---|---|
 | MT1 | every id in this matrix has a test, and every test id exists in this matrix |
+
+### 4.12 Integrity classification (`core/src/integrity.rs`)
+
+| ID | Case |
+|---|---|
+| IN1 | a clean document has no findings |
+| IN2 | an orphan `panelId` is quarantined, reported and removed |
+| IN3 | an Event Link with a missing endpoint is quarantined with the link |
+| IN4 | a duplicate id is a hard failure and is never quarantined in place |
+| IN5 | a party position on a missing Map is repointed to the first Map |
+| IN6 | removing an orphan Pin also removes the Event Links that referenced it |
+
+### 4.13 Recovery report and evidence (`core/src/recovery_report.rs`)
+
+| ID | Case |
+|---|---|
+| RR1 | recovery sections append to one `campaign.recovery-report.md` |
+| RR2 | corrupt live bytes are preserved without deleting the live file |
+| RR3 | corrupt evidence names never collide within one second |
+| RR4 | `.bak.meta` is read when present and tolerated when torn |
+
+### 4.14 Load fallback, lock reporting and restore (`core/src/load_campaign.rs`)
+
+| ID | Case |
+|---|---|
+| LD1 | a clean live file is returned unchanged and writes no report |
+| LD2 | a corrupt live file with a valid backup is `Recoverable`, with the rotation time and a report entry |
+| LD3 | both files invalid enter `SafeMode`; both files are byte-identical afterwards |
+| LD4 | orphan references are quarantined, reported with dispositions, and the live file is not rewritten |
+| LD5 | duplicate ids are a hard failure and fall back to the backup |
+| LD6 | a missing live file with a valid backup is `Recoverable` |
+| LD7 | a missing live file and backup enter `SafeMode` with no raw text |
+| LD8 | a stale lock is reported and left untouched by load |
+| LD9 | an unreadable live file (I/O or encoding) falls back to the backup |
+| RS1 | restore preserves the corrupt live file, commits the backup and reports both |
+| RS2 | restore without a backup is rejected and writes nothing |
+| RS3 | an invalid backup is rejected and the live file is untouched |
+| RS4 | a restored backup loads cleanly through the same pipeline |
+
+### 4.15 Extended TS adapter load/recovery (`tests/storage/TauriStorageLoad.test.ts`)
+
+| ID | Case |
+|---|---|
+| TA13 | invokes `load_campaign` with exactly `{ dir }` |
+| TA14 | maps a loaded outcome with its warnings and lock |
+| TA15 | maps a recoverable outcome with and without a rotation time |
+| TA16 | maps a safeMode outcome with and without raw live text |
+| TA17 | an unknown outcome kind becomes `Transport` |
+| TA18 | an unknown lock state becomes `Transport` |
+| TA19 | invokes `restore_campaign_backup` with exactly `{ dir }` |
+| TA20 | maps a restore receipt with a corrupt file |
+| TA21 | a typed restore failure is preserved |
+| TA22 | a typed load failure is preserved |
+
+### 4.16 Soft-delete commands (`tests/domain/deletion.test.ts`)
+
+| ID | Case |
+|---|---|
+| DL1 | `apply ∘ inverse = identity` for every Pin and panel across F0 seeds |
+| DL2 | deleting a Pin removes the Event Links that reference it |
+| DL3 | restoring a Pin restores its Event Links at their original positions |
+| DL4 | deleting a panel removes every `panelIds` reference |
+| DL5 | restoring a panel restores every reference in place |
+| DL6 | deleting a panel also removes Event Links that pointed at it |
+| DL7 | deleting an entity that is not present is rejected |
+| DL8 | delete → undo → redo returns to the deleted document |
+
+### 4.17 Deletion session (`tests/store/deletionSession.test.ts`)
+
+| ID | Case |
+|---|---|
+| DS1 | a soft deletion is undoable and restores the document exactly |
+| DS2 | a confirmed deletion arms a save and is finalized by a successful save |
+| DS3 | a failed save keeps the deletion undoable |
+| DS4 | undo after confirmation cancels the pending hard delete |
+| DS5 | a save of unrelated edits never hardens an unconfirmed deletion |
+| DS6 | a fresh deletion needs a fresh confirmation |
+| DS7 | redo re-deletes and requires confirmation again |
+| DS8 | finalizing one confirmed set leaves later deletions pending |
+| DS9 | an unconfirmed deletion is never present in the save view; a confirmed one is |
+| DS10 | the save view keeps unrelated edits made after the soft deletion |
+
+### 4.18 Campaign loader (`tests/store/campaignLoader.test.ts`)
+
+| ID | Case |
+|---|---|
+| CL1 | a loaded outcome hydrates the parsed document |
+| CL2 | a loaded document with residual integrity issues is refused |
+| CL3 | a loaded document the domain loader rejects is drift, not a hydrate |
+| CL4 | a recoverable outcome passes the summary through unchanged |
+| CL5 | a safe-mode outcome exposes the raw live text read-only |
+| CL6 | a storage failure is reported as `failed` with the same error |
+| CL7 | a successful restore reloads the folder |
+| CL8 | a failed restore does not reload or touch the offer |
+
+### 4.19 Session actions (`tests/store/session.test.ts`)
+
+| ID | Case |
+|---|---|
+| SS1 | a loaded outcome hydrates the store and selects the first Map |
+| SS2 | a recoverable outcome leaves the Campaign unhydrated |
+| SS3 | a safe-mode outcome keeps the raw text and never synthesizes a Campaign |
+| SS4 | a restore reloads and hydrates the restored Campaign |
+| SS5 | a failed restore keeps the offer and records the error |
+| SS6 | `retryLoad` reloads the folder already on the recovery surface |
+| SS7 | `retryLoad` and `restoreBackup` are no-ops without a recovery surface |
+| SS8 | a bridge failure is surfaced as a failed load, not a hydrate |
+
+### 4.20 Recovery surface (`tests/ui/RecoverySurface.test.tsx`)
+
+| ID | Case |
+|---|---|
+| RU1 | renders nothing when the Campaign is healthy |
+| RU2 | Recovery Mode shows the live error, backup age and actions |
+| RU3 | Restore backup goes through the store and hydrates on success |
+| RU4 | a failed restore is shown without losing the offer |
+| RU5 | Safe Mode shows the raw text read-only and offers no editor |
+| RU6 | a load stop lists the domain issues and can retry |
+
+### 4.21 Process E2E recovery (`tests/e2e/persistence/recovery.e2e.test.ts`)
+
+| ID | Case |
+|---|---|
+| RE1 | corrupt live + valid backup is recoverable and writes a report without touching either file |
+| RE2 | both files invalid enter Safe Mode and leave the campaign bytes untouched |
+| RE3 | restore preserves corrupt evidence and the restored file reloads |
+| RE4 | F1 orphans are quarantined, reported, hydratable and the live file is not rewritten |
+| RE5 | saving over an invalid live file preserves it and keeps the proven backup |
+| RE6 | a stale lock is reported and never modified by load |
+| RE7 | a live lock is reported and never taken over by load |
+| RE8 | a stray tmp is noted and ignored by load, then removed by the next save |
+| RE9 | duplicate ids are a hard failure and fall back to the backup |
+| RE10 | a missing live file and backup enter Safe Mode with no blank Campaign |

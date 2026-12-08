@@ -18,7 +18,6 @@ const TS_ROOT = join(REPO_ROOT, 'tests');
 const MATRIX_ROW = /^\|\s*([A-Z]{2}\d{1,3})\s*\|/;
 const RUST_TEST = /\bfn\s+([a-z]{2}\d{1,3})_/;
 const TS_TEST = /\b(?:it|test)(?:\.\w+)?\(\s*['"`]([A-Z]{2}\d{1,3})\b/;
-
 function filesUnder(root: string, extension: string): string[] {
   const found: string[] = [];
   for (const entry of readdirSync(root)) {
@@ -56,7 +55,7 @@ function testIds(): TestId[] {
     }
   }
 
-  for (const file of filesUnder(TS_ROOT, '.ts')) {
+  for (const file of [...filesUnder(TS_ROOT, '.ts'), ...filesUnder(TS_ROOT, '.tsx')]) {
     for (const line of readFileSync(file, 'utf8').split('\n')) {
       const match = TS_TEST.exec(line);
       if (match?.[1] !== undefined) {

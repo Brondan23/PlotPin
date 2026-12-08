@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
-import { useAppStore } from '../store/index.js';
+import { useAppStore, type SessionStorage } from '../store/index.js';
+import { RecoverySurface } from './RecoverySurface.js';
 import './App.css';
 
 function mapSurfaceMessage(hasCampaign: boolean, activeMapId: string | null): string {
@@ -15,10 +16,14 @@ function mapSurfaceMessage(hasCampaign: boolean, activeMapId: string | null): st
 /**
  * Minimal Stage 1 shell. The map and inspector surfaces are placeholders
  * until the Viewport Seam (pp-00018) and Pin authoring (pp-00019) land.
+ *
+ * A recovery, Safe Mode or load-stop state replaces the workspace entirely: the
+ * normal surfaces must never appear over a Campaign that did not hydrate.
  */
-export function App(): ReactElement {
+export function App({ storage }: { storage: SessionStorage }): ReactElement {
   const hasCampaign = useAppStore((state) => state.campaign !== null);
   const activeMapId = useAppStore((state) => state.ui.activeMapId);
+  const hasRecovery = useAppStore((state) => state.status.recovery.kind !== 'none');
 
   return (
     <div className="app-shell">
@@ -30,16 +35,22 @@ export function App(): ReactElement {
         <span className="build-label">Scaffold</span>
       </header>
 
-      <main className="workspace">
-        <section className="map-surface" aria-label="Map">
-          <p className="surface-hint">{mapSurfaceMessage(hasCampaign, activeMapId)}</p>
-        </section>
+      {hasRecovery ? (
+        <main className="workspace workspace-recovery">
+          <RecoverySurface storage={storage} />
+        </main>
+      ) : (
+        <main className="workspace">
+          <section className="map-surface" aria-label="Map">
+            <p className="surface-hint">{mapSurfaceMessage(hasCampaign, activeMapId)}</p>
+          </section>
 
-        <aside className="inspector" aria-label="Inspector">
-          <h2 className="inspector-title">Inspector</h2>
-          <p className="surface-hint">Pin details will appear here.</p>
-        </aside>
-      </main>
+          <aside className="inspector" aria-label="Inspector">
+            <h2 className="inspector-title">Inspector</h2>
+            <p className="surface-hint">Pin details will appear here.</p>
+          </aside>
+        </main>
+      )}
     </div>
   );
 }

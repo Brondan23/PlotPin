@@ -183,19 +183,38 @@ Containment check (security-critical, see §6): every `imagePath`/`assetPath` is
 ```typescript
 // storage/StorageClient.ts — the ONLY door to disk (WebView side)
 export interface StorageClient {
-  load(dir: string): Promise<
-    | { kind: "loaded"; json: CampaignDoc; warnings: Warning[] }
-    | { kind: "recoverable"; liveError: string; bakJson: CampaignDoc }
-    | { kind: "safe-mode"; raw: string; error: string }
-  >;
+  // Campaign JSON travels as text; store/campaignLoader.ts parses it through the
+  // domain loader, so storage/ still depends on domain types only.
+  load(dir: string): Promise<LoadOutcome>;
   // json is the serialized output of serializeCampaignDoc() (domain writer
   // guard, INV-2); pp-00012 implements this client.
   save(dir: string, json: string): Promise<SaveReceipt>;
-  restoreBackup(dir: string): Promise<CampaignDoc>;        // bak → live, then reload
-  releaseLock(dir: string): Promise<void>;
+  restoreBackup(dir: string): Promise<RestoreReceipt>;     // bak → live; corrupt evidence preserved
 }
-// Test doubles: InMemoryStorageClient (unit), real client via Tauri (integration/E2E).
 
+type LoadOutcome =
+  | { kind: "loaded"; json: string; warnings: string[]; lock: LockStatus }
+  | { kind: "recoverable"; liveError: string; bakJson: string;
+      bakRotatedAt: string | null; warnings: string[]; lock: LockStatus }
+  | { kind: "safeMode"; liveError: string; bakError: string | null;
+      rawLive: string | null; lock: LockStatus };
+
+type LockStatus =
+  | { state: "none" }
+  | { state: "live" | "stale"; host: string; pid: number;
+      startedAt: string; lastHeartbeat: string; token: string }
+  | { state: "unreadable"; detail: string };
+
+interface RestoreReceipt { restoredAt: string; corruptFile: string | null }
+```
+
+`load` reports the lock it observed but never acquires, takes over or deletes it;
+takeover stays an explicit command (pp-00013). A `recoverable` outcome is an offer,
+not a mutation: the caller must confirm before `restoreBackup` writes anything.
+Test doubles: `InMemoryStorageClient` (unit), the real client via Tauri
+(integration/E2E).
+
+```typescript
 // viewport/RasterSource.ts — the ONLY raster abstraction (R1.4 swap point)
 export interface RasterSource {
   readonly kind: "single-image" | "tiled";          // diagnostic only
@@ -214,7 +233,10 @@ The single secret the Viewport Seam protects: **nothing outside `viewport/` know
 
 Contrary to naive last-write rotation, `.bak` holds **the newest file proven valid**:
 
-- On save: step 5 copies current live → `.bak` (live was valid by induction — it was itself written by this pipeline or validated at load).
+- On save: step 5 copies current live → `.bak` **only after the live file passes the
+  same schema/containment checks as a save**. A live file that fails them is preserved
+  as `campaign.json.corrupt-<ts>`; the existing `.bak` is kept (OR20/RE5). A
+  schema-valid live file is still trusted here; its S3 integrity is checked on load.
 - On load-recovery: after user confirms "restore backup", the *broken* live file is preserved as `campaign.json.corrupt-<ts>` before `.bak` overwrites live — a corrupted file is evidence, never deleted by us.
 - Timestamps: rotation writes `campaign.json.bak.meta` `{ rotatedAt, previousSize }` for Recovery Mode UI.
 - Single slot, no history stack (v1; OS/user backups own deeper history — documented in README).

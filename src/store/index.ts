@@ -1,12 +1,19 @@
 import { create } from 'zustand';
 import type { CampaignDoc, IsoTimestamp, Uuid } from '../domain/campaign.js';
+import type { ValidationIssue } from '../domain/schema.js';
+import type { LockStatus, StorageClient } from '../storage/StorageClient.js';
+import {
+  loadCampaign,
+  restoreCampaignBackup,
+  type CampaignLoadResult,
+} from './campaignLoader.js';
 
 /**
- * Store shape reserved by Architecture Doc §5.5. Only serializable domain
- * state lives here; behaviour lands with the command layer in pp-00011+.
+ * Store shape reserved by Architecture Doc §5.5. Only serializable domain state
+ * lives here; behaviour lands with the command layer in pp-00011+.
  *
- * The slices exist now so later work has one agreed shape, not so the
- * scaffold can mutate a Campaign. `campaign` stays null until load exists.
+ * `campaign` stays null until a load succeeds. A failed, recovery or safe-mode
+ * load never synthesizes an empty Campaign over existing files (Tech Spec §4.3).
  */
 
 export interface LookupState {
@@ -22,10 +29,46 @@ export interface UiState {
 
 export type SaveState = 'idle' | 'saving' | 'failed';
 
+/**
+ * What the last load decided. `none` is the normal hydrated state; every other
+ * kind keeps the user on a recovery surface and never hydrates a partial document.
+ */
+export type RecoveryState =
+  | { readonly kind: 'none' }
+  | {
+      readonly kind: 'recoverable';
+      readonly dir: string;
+      readonly liveError: string;
+      readonly bakRotatedAt: string | null;
+      readonly warnings: readonly string[];
+      readonly lock: LockStatus;
+      readonly restoreError: string | null;
+    }
+  | {
+      readonly kind: 'safe-mode';
+      readonly dir: string;
+      readonly liveError: string;
+      readonly bakError: string | null;
+      readonly rawLive: string | null;
+      readonly lock: LockStatus;
+    }
+  | {
+      readonly kind: 'invalid';
+      readonly dir: string;
+      readonly detail: string;
+      readonly issues: readonly ValidationIssue[];
+    }
+  | {
+      readonly kind: 'failed';
+      readonly dir: string;
+      readonly detail: string;
+    };
+
 export interface StatusState {
   dirty: boolean;
   saving: SaveState;
   lastSavedAt: IsoTimestamp | null;
+  recovery: RecoveryState;
 }
 
 /**
@@ -39,12 +82,30 @@ export interface UndoState {
   future: UndoEntry[];
 }
 
-export interface AppState {
+/** Load/recovery actions. UI components call these; they never set state directly. */
+export interface SessionActions {
+  /** Load a Campaign folder from disk. Returns the decision for callers/tests. */
+  openCampaign(dir: string, storage: StorageClient): Promise<CampaignLoadResult['kind']>;
+  /** Restore the offered backup, then reload. */
+  restoreBackup(storage: StorageClient): Promise<'restored' | 'failed' | 'no-recovery'>;
+  /** Retry the load for the folder currently on a recovery surface. */
+  retryLoad(storage: StorageClient): Promise<CampaignLoadResult['kind'] | 'no-recovery'>;
+}
+
+export type AppState = {
   ui: UiState;
   campaign: CampaignDoc | null;
   status: StatusState;
   undo: UndoState;
-}
+} & SessionActions;
+
+/**
+ * The storage seam as the UI sees it.
+ *
+ * Re-exported here so `ui/` depends on `store/` only (dependency rule §5.10): a
+ * component may receive the client, but it must not reach into `storage/` itself.
+ */
+export type SessionStorage = StorageClient;
 
 const initialState = {
   ui: {
@@ -57,11 +118,144 @@ const initialState = {
     dirty: false,
     saving: 'idle',
     lastSavedAt: null,
+    recovery: { kind: 'none' },
   },
   undo: {
     past: [],
     future: [],
   },
-} satisfies AppState;
+} satisfies Omit<AppState, keyof SessionActions>;
 
-export const useAppStore = create<AppState>(() => initialState);
+/** Pure mapping from a load decision to the next store slices. */
+export function stateForLoadResult(
+  state: AppState,
+  dir: string,
+  result: CampaignLoadResult,
+): Pick<AppState, 'campaign' | 'ui' | 'status' | 'undo'> {
+  switch (result.kind) {
+    case 'loaded':
+      return {
+        campaign: result.doc,
+        ui: {
+          ...state.ui,
+          activeMapId: result.doc.maps[0]?.id ?? null,
+          selection: [],
+        },
+        status: {
+          ...state.status,
+          dirty: false,
+          saving: 'idle',
+          recovery: { kind: 'none' },
+        },
+        undo: { past: [], future: [] },
+      };
+    case 'recoverable':
+      return {
+        campaign: state.campaign,
+        ui: state.ui,
+        status: {
+          ...state.status,
+          recovery: {
+            kind: 'recoverable',
+            dir,
+            liveError: result.liveError,
+            bakRotatedAt: result.bakRotatedAt,
+            warnings: result.warnings,
+            lock: result.lock,
+            restoreError: null,
+          },
+        },
+        undo: state.undo,
+      };
+    case 'safe-mode':
+      return {
+        campaign: state.campaign,
+        ui: state.ui,
+        status: {
+          ...state.status,
+          recovery: {
+            kind: 'safe-mode',
+            dir,
+            liveError: result.liveError,
+            bakError: result.bakError,
+            rawLive: result.rawLive,
+            lock: result.lock,
+          },
+        },
+        undo: state.undo,
+      };
+    case 'invalid':
+      return {
+        campaign: state.campaign,
+        ui: state.ui,
+        status: {
+          ...state.status,
+          recovery: {
+            kind: 'invalid',
+            dir,
+            detail: result.detail,
+            issues: result.issues,
+          },
+        },
+        undo: state.undo,
+      };
+    case 'failed':
+      return {
+        campaign: state.campaign,
+        ui: state.ui,
+        status: {
+          ...state.status,
+          recovery: { kind: 'failed', dir, detail: result.error.message },
+        },
+        undo: state.undo,
+      };
+  }
+}
+
+/** The folder currently awaiting a recovery decision, if any. */
+export function recoveryDir(state: AppState): string | null {
+  return state.status.recovery.kind === 'none' ? null : state.status.recovery.dir;
+}
+
+export const useAppStore = create<AppState>((set, get) => ({
+  ...initialState,
+
+  async openCampaign(dir, storage) {
+    const result = await loadCampaign(dir, storage);
+    set((state) => stateForLoadResult(state, dir, result));
+    return result.kind;
+  },
+
+  async restoreBackup(storage) {
+    const current = get().status.recovery;
+    if (current.kind !== 'recoverable') return 'no-recovery';
+
+    const result = await restoreCampaignBackup(current.dir, storage);
+    if (result.kind === 'failed') {
+      set((state) => ({
+        status: {
+          ...state.status,
+          recovery:
+            state.status.recovery.kind === 'recoverable'
+              ? {
+                  ...state.status.recovery,
+                  restoreError: result.error.message,
+                }
+              : state.status.recovery,
+        },
+      }));
+      return 'failed';
+    }
+
+    set((state) => stateForLoadResult(state, current.dir, result.load));
+    return 'restored';
+  },
+
+  async retryLoad(storage) {
+    const dir = recoveryDir(get());
+    if (dir === null) return 'no-recovery';
+    const result = await loadCampaign(dir, storage);
+    set((state) => stateForLoadResult(state, dir, result));
+    return result.kind;
+  },
+}));

@@ -7,8 +7,10 @@
  * storage seam. Nothing else may call `StorageClient.save`.
  *
  * Why the guard runs here and not in Rust: the TS half of INV-2 includes
- * referential integrity (S3), which the core deliberately does not duplicate.
- * A document that fails the guard never reaches the disk at all.
+ * referential integrity (S3), which the core's *writer* deliberately does not
+ * duplicate. A document that fails the guard never reaches the disk at all.
+ * The load pipeline performs its own reader-side S3 check so orphan quarantine
+ * can be reported before hydration (pp-00014).
  *
  * No store wiring lives here on purpose: `dispatch`/`tick()` integration is
  * pp-00019 and the close guard is pp-00036.
@@ -17,7 +19,7 @@ import type { CampaignDoc } from '../domain/campaign.js';
 import { serializeCampaignDoc } from '../domain/serialize.js';
 import type { ValidationIssue } from '../domain/schema.js';
 import type { StorageClient } from '../storage/StorageClient.js';
-import { StorageError } from '../storage/errors.js';
+import { asStorageError, type StorageError } from '../storage/errors.js';
 import {
   createAutosaveScheduler,
   type AutosaveScheduler,
@@ -137,13 +139,4 @@ export function createCampaignSaver(deps: CampaignSaverDeps): CampaignSaver {
       scheduler.dispose();
     },
   };
-}
-
-function asStorageError(error: unknown): StorageError {
-  return error instanceof StorageError
-    ? error
-    : new StorageError({
-        kind: 'Transport',
-        detail: error instanceof Error ? error.message : String(error),
-      });
 }
