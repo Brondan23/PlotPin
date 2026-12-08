@@ -298,7 +298,7 @@ fn quarantine_party_position(doc: &mut Value, maps: &[String], issues: &mut Vec<
         issues.push(IntegrityIssue::quarantine(
             "/partyPosition/mapId",
             "orphan-party-map",
-            "party position references a missing Map",
+            "party position repointed to first map",
         ));
         if let Some(first_map) = maps.first() {
             party.insert("mapId".to_owned(), Value::String(first_map.clone()));
