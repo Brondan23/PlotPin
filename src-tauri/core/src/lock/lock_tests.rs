@@ -137,7 +137,7 @@ fn lock_crash_during_heartbeat_is_atomic() {
     refresh_heartbeat_with(&root, &ownership.token, &fs, &fixed_clock())
         .expect_err("heartbeat should fail when sync_tmp injected");
     // After the injected abort, the lock file should still exist and be owned by host1
-    let content = fs::read_to_string(&root.join(crate::lock::LOCK_FILE))
+    let content = fs::read_to_string(root.join(crate::lock::LOCK_FILE))
         .map_err(|e| panic!("lock file missing after failure: {}", e))
         .unwrap();
     let json: Value = serde_json::from_str(&content).unwrap();
@@ -168,7 +168,7 @@ fn lock_crash_during_takeover_is_atomic() {
     .expect_err("takeover should abort when rename injected");
 
     // The original lock must still exist with its original token
-    let content = fs::read_to_string(&root.join(crate::lock::LOCK_FILE))
+    let content = fs::read_to_string(root.join(crate::lock::LOCK_FILE))
         .map_err(|e| panic!("lock file missing after abort: {}", e))
         .unwrap();
     let json: Value = serde_json::from_str(&content).unwrap();
