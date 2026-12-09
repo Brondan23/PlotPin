@@ -19,8 +19,8 @@ Epic: persistence. Depends on [pp-00012]; integrates with [pp-00013]'s stale-loc
 
 ## Acceptance Criteria
 
-- [x] `.bak` rotation stores only validated files; the `.bak.meta` timestamp is written and displayed in Recovery Mode (tested with F-crash fixtures).
-- [x] Recovery Mode flow works end-to-end: corrupted live file → `.bak` offered with loss summary → restore or proceed; corrupt file preserved as `campaign.json.corrupt-<ts>` (INV-3, tested).
+- [x] `.bak` rotation stores only files that pass the rotation guard (JSON Schema + asset containment; deep S3 runs at load and quarantines per entity); the `.bak.meta` timestamp is written and displayed in Recovery Mode (tested with F-crash fixtures).
+- [x] Recovery Mode flow works end-to-end: corrupted live file → `.bak` offered with a loss summary → restore or quit (Quit closes the window and writes nothing); corrupt file preserved as `campaign.json.corrupt-<ts>` (INV-3, tested).
 - [x] Safe Mode opens with a read-only repair view when both live and `.bak` fail; the empty-boot prohibition is enforced (test: no code path replaces existing campaign files with a blank document).
 - [x] Orphan quarantine writes `campaign.recovery-report.md` listing quarantined entities; orphans never disappear silently (INV-3, tested with F1/F-crash fixtures).
 - [x] INV-4 soft-delete semantics implemented at the domain/command layer; deletion is undoable within the session and destructive only after confirm + successful save.

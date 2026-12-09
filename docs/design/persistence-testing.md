@@ -280,6 +280,8 @@ be silent instead of loud.
 | RR2 | corrupt live bytes are preserved without deleting the live file |
 | RR3 | corrupt evidence names never collide within one second |
 | RR4 | `.bak.meta` is read when present and tolerated when torn |
+| RR5 | the report names the evidence before the corrupt copy runs |
+| RR6 | a report failure aborts before any evidence copy exists |
 
 ### 4.14 Load fallback, lock reporting and restore (`core/src/load_campaign.rs`)
 
@@ -373,11 +375,12 @@ be silent instead of loud.
 | ID | Case |
 |---|---|
 | RU1 | renders nothing when the Campaign is healthy |
-| RU2 | Recovery Mode shows the live error, backup age and actions |
+| RU2 | Recovery Mode shows the live error, loss summary and restore/quit actions |
 | RU3 | Restore backup goes through the store and hydrates on success |
 | RU4 | a failed restore is shown without losing the offer |
 | RU5 | Safe Mode shows the raw text read-only and offers no editor |
 | RU6 | a load stop lists the domain issues and can retry |
+| RU7 | Quit leaves recovery through the injected exit and writes nothing |
 
 ### 4.21 Process E2E recovery (`tests/e2e/persistence/recovery.e2e.test.ts`)
 

@@ -20,7 +20,13 @@ function mapSurfaceMessage(hasCampaign: boolean, activeMapId: string | null): st
  * A recovery, Safe Mode or load-stop state replaces the workspace entirely: the
  * normal surfaces must never appear over a Campaign that did not hydrate.
  */
-export function App({ storage }: { storage: SessionStorage }): ReactElement {
+export function App({
+  storage,
+  onQuit,
+}: {
+  storage: SessionStorage;
+  onQuit: () => void;
+}): ReactElement {
   const hasCampaign = useAppStore((state) => state.campaign !== null);
   const activeMapId = useAppStore((state) => state.ui.activeMapId);
   const hasRecovery = useAppStore((state) => state.status.recovery.kind !== 'none');
@@ -37,7 +43,7 @@ export function App({ storage }: { storage: SessionStorage }): ReactElement {
 
       {hasRecovery ? (
         <main className="workspace workspace-recovery">
-          <RecoverySurface storage={storage} />
+          <RecoverySurface storage={storage} onQuit={onQuit} />
         </main>
       ) : (
         <main className="workspace">

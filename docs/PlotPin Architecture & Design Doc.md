@@ -323,11 +323,13 @@ App start
  → Rust: lock OK; campaign.json truncated (parse error)
  → Rust: .bak parses + validates + containment OK
  → returns Recoverable { liveError, bakJson, bakMeta }
- → UI: Recovery Mode banner ("Live file corrupt at …; backup from 14:32, Δ 3 unsaved edits est.")
+ → UI: Recovery Mode banner ("Live file corrupt at …; backup from 14:32;
+        changes saved after that time are not included")
      [Restore backup]  → StorageClient.restoreBackup → corrupt live preserved as .corrupt-<ts>
                        → .bak copied to live → reload → normal start
-     [Try manual fix]  → Safe Mode: raw JSON in read-only editor → external repair → Retry load
-     [Quit]            → lock released, nothing written
+     [Quit]            → close the window; lock released, nothing written
+
+ Manual repair lives in Safe Mode: raw JSON read-only view → external repair → Retry load.
 ```
 
 No branch in this tree ever leaves the folder with fewer valid bytes than it found — that sentence is the acceptance criterion of the persistence test suite.

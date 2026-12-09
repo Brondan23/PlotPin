@@ -66,23 +66,40 @@ pub(crate) fn append(
         .map_err(|error| CoreError::io("write-recovery-report", &error))
 }
 
-/// Copy the live file to a unique `campaign.json.corrupt-<ts>` path.
+/// Copy the live file to a unique `campaign.json.corrupt-<ts>` path, naming the
+/// evidence in the recovery report first.
 ///
-/// Returns the absolute path so callers can report the evidence file. The copy is
-/// kept even after a successful restore: evidence is never deleted.
+/// The report entry is appended before the copy (INV-3): a report failure aborts
+/// before any bytes move, so an unnamed corrupt copy cannot appear. `describe`
+/// receives the planned evidence path (`None` when no live file exists) and returns
+/// the report lines for this event. The copy is kept even after a successful
+/// restore: evidence is never deleted.
 pub(crate) fn preserve_corrupt_live(
     fs: &dyn FsOps,
     paths: &CampaignPaths,
     now: &dyn Fn() -> OffsetDateTime,
+    title: &str,
+    describe: &dyn Fn(Option<&Path>) -> Vec<String>,
 ) -> Result<Option<PathBuf>, CoreError> {
-    if !fs.exists(&paths.live) {
-        return Ok(None);
+    let corrupt = fs
+        .exists(&paths.live)
+        .then(|| unique_corrupt_path(fs, paths, now));
+
+    append(fs, paths, now, title, &describe(corrupt.as_deref()))?;
+
+    if let Some(corrupt) = &corrupt {
+        if let Err(error) = fs.copy(&paths.live, corrupt) {
+            let lines = vec![format!(
+                "the evidence copy to {} failed: {error}",
+                file_name(corrupt)
+            )];
+            // Best effort: the original copy error is the failure worth returning.
+            let _ = append(fs, paths, now, "Corrupt evidence not written", &lines);
+            return Err(CoreError::io("preserve-corrupt-live", &error));
+        }
     }
 
-    let corrupt = unique_corrupt_path(fs, paths, now);
-    fs.copy(&paths.live, &corrupt)
-        .map_err(|error| CoreError::io("preserve-corrupt-live", &error))?;
-    Ok(Some(corrupt))
+    Ok(corrupt)
 }
 
 /// Derive a collision-free corrupt-file path inside the campaign folder.
@@ -132,6 +149,14 @@ mod tests {
     use super::{append, preserve_corrupt_live, read_bak_meta};
     use crate::atomic_write::CampaignPaths;
     use crate::fs_ops::StdFs;
+    use crate::test_support::{Op, ScriptedFs};
+
+    fn describe_evidence(corrupt: Option<&std::path::Path>) -> Vec<String> {
+        match corrupt {
+            Some(path) => vec![format!("preserved as {}", super::file_name(path))],
+            None => vec!["no live file to preserve".to_owned()],
+        }
+    }
 
     fn campaign_dir() -> (TempDir, PathBuf, CampaignPaths) {
         let temp = TempDir::new().expect("temp dir");
@@ -180,9 +205,15 @@ mod tests {
         fs::write(&paths.live, b"broken").expect("seed live");
         let now = || instant("2026-03-04T05:06:07Z");
 
-        let corrupt = preserve_corrupt_live(&StdFs, &paths, &now)
-            .expect("preserve")
-            .expect("live existed");
+        let corrupt = preserve_corrupt_live(
+            &StdFs,
+            &paths,
+            &now,
+            "Live file corrupt",
+            &describe_evidence,
+        )
+        .expect("preserve")
+        .expect("live existed");
 
         assert_eq!(fs::read(&corrupt).unwrap(), b"broken");
         assert!(paths.live.exists());
@@ -200,14 +231,88 @@ mod tests {
         fs::write(&paths.live, b"broken").expect("seed live");
         let now = || instant("2026-03-04T05:06:07Z");
 
-        let first = preserve_corrupt_live(&StdFs, &paths, &now)
-            .expect("first")
-            .expect("live");
-        let second = preserve_corrupt_live(&StdFs, &paths, &now)
-            .expect("second")
-            .expect("live");
+        let first = preserve_corrupt_live(
+            &StdFs,
+            &paths,
+            &now,
+            "Live file corrupt",
+            &describe_evidence,
+        )
+        .expect("first")
+        .expect("live");
+        let second = preserve_corrupt_live(
+            &StdFs,
+            &paths,
+            &now,
+            "Live file corrupt",
+            &describe_evidence,
+        )
+        .expect("second")
+        .expect("live");
 
         assert_ne!(first, second);
+    }
+
+    #[test]
+    fn rr5_report_names_the_evidence_before_the_copy_runs() {
+        let (_temp, _root, paths) = campaign_dir();
+        fs::write(&paths.live, b"broken").expect("seed live");
+        let now = || instant("2026-03-04T05:06:07Z");
+        let scripted = ScriptedFs::new();
+
+        let corrupt = preserve_corrupt_live(
+            &scripted,
+            &paths,
+            &now,
+            "Live file corrupt",
+            &describe_evidence,
+        )
+        .expect("preserve")
+        .expect("live existed");
+
+        let ops = scripted.recorded_ops();
+        let report_write = ops
+            .iter()
+            .position(|op| *op == Op::WriteBakMeta)
+            .expect("report write recorded");
+        let evidence_copy = ops
+            .iter()
+            .position(|op| *op == Op::CopyLiveToBak)
+            .expect("evidence copy recorded");
+        assert!(report_write < evidence_copy, "{ops:?}");
+
+        let report = fs::read_to_string(&paths.report).expect("report");
+        assert!(report.contains(&super::file_name(&corrupt)));
+        assert_eq!(fs::read(&corrupt).expect("evidence"), b"broken");
+    }
+
+    #[test]
+    fn rr6_a_report_failure_aborts_before_any_evidence_copy() {
+        let (_temp, root, paths) = campaign_dir();
+        fs::write(&paths.live, b"broken").expect("seed live");
+        let now = || instant("2026-03-04T05:06:07Z");
+        let scripted = ScriptedFs::new().failing(Op::WriteBakMeta);
+
+        let result = preserve_corrupt_live(
+            &scripted,
+            &paths,
+            &now,
+            "Live file corrupt",
+            &describe_evidence,
+        );
+
+        assert!(result.is_err());
+        let corrupt_copies = fs::read_dir(&root)
+            .expect("read dir")
+            .filter_map(|entry| entry.ok())
+            .filter(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .starts_with("campaign.json.corrupt-")
+            })
+            .count();
+        assert_eq!(corrupt_copies, 0, "no unnamed evidence may exist");
     }
 
     #[test]

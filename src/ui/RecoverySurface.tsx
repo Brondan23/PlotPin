@@ -9,7 +9,27 @@ import { useAppStore, type SessionStorage } from '../store/index.js';
  * campaign file itself, and Safe Mode is read-only by construction: the raw text
  * is shown, never edited or saved.
  */
-export function RecoverySurface({ storage }: { storage: SessionStorage }): ReactElement | null {
+/** What the backup can restore, stated in terms of the loss the GM faces. */
+function lossSummary(bakRotatedAt: string | null): string {
+  if (bakRotatedAt === null) {
+    return (
+      'A validated backup is available, but its rotation time is unknown. ' +
+      'Changes made after the last successful rotation are not included.'
+    );
+  }
+  return (
+    `A validated backup from ${bakRotatedAt} is available. ` +
+    'Changes saved after that time are not included.'
+  );
+}
+
+export function RecoverySurface({
+  storage,
+  onQuit,
+}: {
+  storage: SessionStorage;
+  onQuit: () => void;
+}): ReactElement | null {
   const recovery = useAppStore((state) => state.status.recovery);
 
   if (recovery.kind === 'none') return null;
@@ -20,12 +40,7 @@ export function RecoverySurface({ storage }: { storage: SessionStorage }): React
         <h2 id="recovery-heading">Recovery Mode</h2>
         <p>The live Campaign file could not be loaded.</p>
         <p className="recovery-detail">{recovery.liveError}</p>
-        <p>
-          A validated backup is available.
-          {recovery.bakRotatedAt === null
-            ? ' Its rotation time is unknown.'
-            : ` Last backup: ${recovery.bakRotatedAt}.`}
-        </p>
+        <p>{lossSummary(recovery.bakRotatedAt)}</p>
         {recovery.warnings.length > 0 && (
           <ul className="recovery-warnings">
             {recovery.warnings.map((warning, index) => (
@@ -42,8 +57,8 @@ export function RecoverySurface({ storage }: { storage: SessionStorage }): React
           <button type="button" onClick={() => void useAppStore.getState().restoreBackup(storage)}>
             Restore backup
           </button>
-          <button type="button" onClick={() => void useAppStore.getState().retryLoad(storage)}>
-            Retry load
+          <button type="button" onClick={onQuit}>
+            Quit
           </button>
         </div>
       </section>

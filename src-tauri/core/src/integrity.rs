@@ -53,10 +53,19 @@ impl IntegrityIssue {
 }
 
 /// Check a schema-validated document for referential defects.
+///
+/// Reference findings come from the same walk that [`quarantine`] uses, run on a
+/// throwaway clone: the reporting and repair paths cannot drift apart. A hard
+/// finding short-circuits the walk because quarantine cannot repair it.
 pub(crate) fn check(doc: &Value) -> Vec<IntegrityIssue> {
     let mut issues = Vec::new();
     check_duplicate_ids(doc, &mut issues);
-    check_references(doc, &mut issues);
+    if has_hard_failure(&issues) {
+        return issues;
+    }
+
+    let mut sanitized = doc.clone();
+    issues.extend(quarantine(&mut sanitized));
     issues
 }
 
@@ -106,87 +115,6 @@ fn check_duplicate_ids(doc: &Value, issues: &mut Vec<IntegrityIssue>) {
             } else {
                 seen.push((id.to_owned(), path));
             }
-        }
-    }
-}
-
-fn check_references(doc: &Value, issues: &mut Vec<IntegrityIssue>) {
-    let maps = id_set(doc, "maps");
-    let panels = id_set(doc, "panels");
-
-    for (index, marker) in items(doc, "markers").iter().enumerate() {
-        let path = format!("/markers/{index}");
-        if !maps.contains(&string_field(marker, "mapId")) {
-            issues.push(IntegrityIssue::quarantine(
-                format!("{path}/mapId"),
-                "orphan-marker-map",
-                format!(
-                    "Pin \"{}\" references a missing Map",
-                    string_field(marker, "name")
-                ),
-            ));
-        }
-        for (panel_index, panel_id) in array_strings(marker, "panelIds").iter().enumerate() {
-            if !panels.contains(panel_id) {
-                issues.push(IntegrityIssue::quarantine(
-                    format!("{path}/panelIds/{panel_index}"),
-                    "orphan-marker-panel",
-                    format!(
-                        "Pin \"{}\" references a missing panel",
-                        string_field(marker, "name")
-                    ),
-                ));
-            }
-        }
-    }
-
-    let entities = entity_ids(doc);
-    for (index, link) in items(doc, "journalLinks").iter().enumerate() {
-        let path = format!("/journalLinks/{index}");
-        if !entities.contains(&string_field(link, "fromId")) {
-            issues.push(IntegrityIssue::quarantine(
-                format!("{path}/fromId"),
-                "orphan-link-endpoint",
-                "Event Link references a missing source",
-            ));
-        }
-        if !entities.contains(&string_field(link, "toId")) {
-            issues.push(IntegrityIssue::quarantine(
-                format!("{path}/toId"),
-                "orphan-link-endpoint",
-                "Event Link references a missing target",
-            ));
-        }
-    }
-
-    for (index, route) in items(doc, "routes").iter().enumerate() {
-        if !maps.contains(&string_field(route, "mapId")) {
-            issues.push(IntegrityIssue::quarantine(
-                format!("/routes/{index}/mapId"),
-                "orphan-route-map",
-                format!(
-                    "Route \"{}\" references a missing Map",
-                    string_field(route, "name")
-                ),
-            ));
-        }
-    }
-
-    let party = doc.get("partyPosition").unwrap_or(&Value::Null);
-    if !maps.contains(&string_field(party, "mapId")) {
-        issues.push(IntegrityIssue::quarantine(
-            "/partyPosition/mapId",
-            "orphan-party-map",
-            "party position references a missing Map",
-        ));
-    }
-    for (index, entry) in array_items(party, "history").iter().enumerate() {
-        if !maps.contains(&string_field(entry, "mapId")) {
-            issues.push(IntegrityIssue::quarantine(
-                format!("/partyPosition/history/{index}/mapId"),
-                "orphan-party-map",
-                "party position history references a missing Map",
-            ));
         }
     }
 }
@@ -328,13 +256,6 @@ fn items<'a>(doc: &'a Value, key: &str) -> &'a [Value] {
         .map_or(&[], Vec::as_slice)
 }
 
-fn array_items<'a>(value: &'a Value, key: &str) -> &'a [Value] {
-    value
-        .get(key)
-        .and_then(Value::as_array)
-        .map_or(&[], Vec::as_slice)
-}
-
 fn id_set(doc: &Value, key: &str) -> Vec<String> {
     items(doc, key)
         .iter()
@@ -364,20 +285,6 @@ fn string_field_in_map(value: &Map<String, Value>, key: &str) -> String {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned()
-}
-
-fn array_strings(value: &Value, key: &str) -> Vec<String> {
-    value
-        .get(key)
-        .and_then(Value::as_array)
-        .map(|items| {
-            items
-                .iter()
-                .filter_map(Value::as_str)
-                .map(str::to_owned)
-                .collect()
-        })
-        .unwrap_or_default()
 }
 
 #[cfg(test)]

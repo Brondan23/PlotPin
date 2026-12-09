@@ -270,16 +270,21 @@ pub(crate) fn restore_backup_with(
         }
     };
 
-    let corrupt = recovery_report::preserve_corrupt_live(fs, &paths, now)?;
+    let corrupt =
+        recovery_report::preserve_corrupt_live(fs, &paths, now, "Backup restored", &|corrupt| {
+            let mut lines = vec!["Restored campaign.json from campaign.json.bak.".to_owned()];
+            for warning in &warnings {
+                lines.push(format!("Backup quarantine: {warning}"));
+            }
+            if let Some(path) = corrupt {
+                lines.push(format!(
+                    "Previous live file preserved as {}.",
+                    recovery_report::file_name(path)
+                ));
+            }
+            lines
+        })?;
     let corrupt_file = corrupt.as_deref().map(recovery_report::file_name);
-    let mut lines = vec!["Restored campaign.json from campaign.json.bak.".to_owned()];
-    for warning in &warnings {
-        lines.push(format!("Backup quarantine: {warning}"));
-    }
-    if let Some(name) = &corrupt_file {
-        lines.push(format!("Previous live file preserved as {name}."));
-    }
-    recovery_report::append(fs, &paths, now, "Backup restored", &lines)?;
 
     // Same atomic shape as a save: complete tmp, fsync, rename, fsync dir.
     fs.remove_if_present(&paths.tmp)

@@ -337,7 +337,9 @@ Recovery, quarantine and the INV-4 session primitives are implemented as follows
 - **Store surfaces.** `store/campaignLoader.ts` maps the seam outcome to
   `loaded | recoverable | safe-mode | invalid | failed`; `store/index.ts` owns the
   session actions; `ui/RecoverySurface.tsx` renders Recovery/Safe Mode/load stops.
-  Safe Mode exposes the raw text read-only and offers no save.
+  Recovery Mode shows the loss summary and offers *Restore backup* or *Quit*; Quit
+  closes the window and writes nothing. Safe Mode exposes the raw text read-only,
+  offers no save, and keeps *Retry load* for external repair.
 - **INV-4 session half.** `domain/deletion.ts` defines delete/restore with exact
   inverses and cascades; `store/deletionSession.ts` keeps inverses until the user
   confirms *and* a save succeeds. `documentForSave` restores unconfirmed deletions,

@@ -15,7 +15,7 @@ const storage: SessionStorage = {
 
 describe('App scaffold', () => {
   it('mounts the PlotPin shell with its working surfaces', () => {
-    render(<App storage={storage} />);
+    render(<App storage={storage} onQuit={() => undefined} />);
 
     expect(screen.getByRole('heading', { name: 'PlotPin' })).toBeTruthy();
     expect(screen.getByText('Your campaign, pinned.')).toBeTruthy();

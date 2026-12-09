@@ -151,7 +151,10 @@ fn rfc3339(instant: OffsetDateTime) -> String {
         .unwrap_or_else(|_| instant.to_string())
 }
 
-/// A live file may enter `.bak` only when it is a document this app can load.
+/// A live file may enter `.bak` only when it passes the rotation guard: the same
+/// schema and containment checks as an incoming save. Deep S3 is deliberately a
+/// load-time concern — the loader quarantines and reports orphans — so a schema-valid
+/// document with dangling references can still rotate (persistence design §2.2).
 fn live_file_is_valid(root: &Path, text: &str) -> bool {
     match validate_document_text(text) {
         Ok(document) => check_asset_paths(root, &document).is_ok(),
@@ -168,19 +171,24 @@ fn preserve_unrotatable_live(
     paths: &CampaignPaths,
     now: &dyn Fn() -> OffsetDateTime,
 ) -> Result<(), CoreError> {
-    let Some(corrupt) = recovery_report::preserve_corrupt_live(fs, paths, now)? else {
-        return Ok(());
-    };
-    recovery_report::append(
+    recovery_report::preserve_corrupt_live(
         fs,
         paths,
         now,
         "Invalid live file preserved before save",
-        &[format!(
-            "campaign.json did not validate; preserved as {}. The existing backup was kept.",
-            recovery_report::file_name(&corrupt)
-        )],
-    )
+        &|corrupt| {
+            vec![match corrupt {
+                Some(path) => format!(
+                    "campaign.json did not validate; preserved as {}. The existing backup was kept.",
+                    recovery_report::file_name(path)
+                ),
+                None => "campaign.json did not validate; there was no live file to preserve. \
+                         The existing backup was kept."
+                    .to_owned(),
+            }]
+        },
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -523,7 +531,20 @@ mod tests {
         let meta_before = br#"{"rotatedAt":"2026-01-01T00:00:00Z","previousSize":7}"#;
         fs::write(root.join("campaign.json.bak.meta"), meta_before).expect("seed meta");
 
-        let receipt = save(&root, &renamed_document("Next"), &ScriptedFs::new()).expect("save");
+        let fs_ops = ScriptedFs::new();
+        let receipt = save(&root, &renamed_document("Next"), &fs_ops).expect("save");
+
+        // INV-3: the report names the evidence before the corrupt copy is made.
+        let ops = fs_ops.recorded_ops();
+        let report_write = ops
+            .iter()
+            .position(|op| *op == Op::WriteBakMeta)
+            .expect("report write recorded");
+        let evidence_copy = ops
+            .iter()
+            .position(|op| *op == Op::CopyLiveToBak)
+            .expect("evidence copy recorded");
+        assert!(report_write < evidence_copy, "{ops:?}");
 
         // The new save still commits, but the invalid live bytes never displace the
         // last proven-valid backup.
