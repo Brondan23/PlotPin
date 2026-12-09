@@ -22,6 +22,10 @@ Local-first single-user campaign mapper. Tauri 2 + React 18 + TypeScript strict 
 - **Zero network:** `fetch`/sockets fail lint.
 - **Strictness:** TS strict, zero `any` in `domain/`, `storage/`, `viewport/`.
 
+## Branches
+
+`<type>/<slug>`; type one of `feature`, `bugfix`, `docs`, `refactor`, `chore`, `test`. With an issue number: `<type>/pp-<NNNNN>-<slug>` (for example `docs/agents-md-optimization`, `feature/pp-00015-player-projection`). Never commit to `main`.
+
 ## Build order
 
 `domain/` → Rust core + `storage/` → `viewport/` + canvas → React shell + store → panels/lookup/links/recovery → Playwright E2E.

@@ -6,7 +6,7 @@ This file governs agent behaviour. Frozen product contracts in `docs/` outrank i
 
 ## Working model
 
-Branch for every change. Never commit to `main`. Use `pp-<NNNNN>-<slug>` when an issue number exists; use a short descriptive name (`docs-…`, `chore-…`) otherwise. After a merge, fast-forward local `main` to `origin/main`. Merge only on explicit instruction. Done means: the tier verify steps pass, docs match any contract change in the same commit, and every invariant touched has its test run.
+Branch for every change. Never commit to `main`. Branch format: `<type>/<slug>`, type one of `feature`, `bugfix`, `docs`, `refactor`, `chore`, `test`. With an issue number, insert it: `<type>/pp-<NNNNN>-<slug>`. After a merge, fast-forward local `main` to `origin/main`. Merge only on explicit instruction. Done means: the tier verify steps pass, docs match any contract change in the same commit, and every invariant touched has its test run.
 
 | Tier | Applies to | Verify | Review |
 |------|-----------|--------|--------|
