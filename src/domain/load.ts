@@ -30,7 +30,7 @@ export type CampaignParseResult =
     };
 
 /** Rule id for JSON parse failures (not a JSON-Schema keyword). */
-export const PARSE_JSON_RULE = 'parse:json' as const;
+const PARSE_JSON_RULE = 'parse:json' as const;
 
 function parseFailure(error: unknown): ValidationIssue {
   const detail = error instanceof Error ? error.message : String(error);

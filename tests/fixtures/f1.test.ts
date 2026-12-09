@@ -1,15 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { isPlayerVisible, type CampaignDoc } from '../../src/domain/campaign.js';
+import { isPlayerVisible } from '../../src/domain/campaign.js';
 import {
   checkReferentialIntegrity,
   validateAgainstSchema,
   validateCampaignDoc,
 } from '../../src/domain/schema.js';
 import { F1_DEFAULT_SEED, F1_PLANTED, generateF1, serializeF1 } from './generateF1.js';
-
-function toJson(doc: CampaignDoc): unknown {
-  return JSON.parse(serializeF1(doc)) as unknown;
-}
+import { toJson } from './shared.js';
 
 /** Count issues per rule — the fixture's planted-orphan contract (F1_PLANTED). */
 function countByRule(issues: readonly { rule: string }[]): Map<string, number> {

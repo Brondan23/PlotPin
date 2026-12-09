@@ -211,7 +211,7 @@ function describeValue(value: unknown): string {
  * The Tauri command resolves to `CoreError` for domain failures; anything else
  * means the bridge itself is broken, so it is reported as `Transport`.
  */
-export function toStorageError(error: unknown): StorageError {
+function toStorageError(error: unknown): StorageError {
   if (error instanceof StorageError) return error;
 
   // Tauri rejects with plain strings for transport-level faults (unknown command,

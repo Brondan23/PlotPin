@@ -182,8 +182,8 @@ export function checkReferentialIntegrity(doc: CampaignDoc): readonly IntegrityI
     seen.set(id, path);
   };
 
-  registerMaps(doc.maps, mapIds, entityIds, issues, claimId);
-  registerPanels(doc.panels, panelIds, entityIds, issues, claimId);
+  registerMaps(doc.maps, mapIds, entityIds, claimId);
+  registerPanels(doc.panels, panelIds, entityIds, claimId);
   registerMarkers(doc.markers, mapIds, panelIds, issues, entityIds, claimId);
   registerJournalLinks(doc.journalLinks, entityIds, issues, claimId);
   registerRoutes(doc.routes, mapIds, issues, claimId);
@@ -201,7 +201,6 @@ function registerMaps(
   maps: CampaignDoc['maps'],
   mapIds: Set<string>,
   entityIds: Set<string>,
-  issues: IntegrityIssue[],
   claimId: (id: string, path: string) => void,
 ): void {
   maps.forEach((map, i) => {
@@ -217,7 +216,6 @@ function registerPanels(
   panels: CampaignDoc['panels'],
   panelIds: Set<string>,
   entityIds: Set<string>,
-  issues: IntegrityIssue[],
   claimId: (id: string, path: string) => void,
 ): void {
   panels.forEach((panel, i) => {

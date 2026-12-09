@@ -5,7 +5,7 @@ import type { ValidationIssue } from '../../src/domain/schema.js';
 import { generateFCrashJsonCases } from '../fixtures/crashCases.js';
 import { generateF0, serializeF0 } from '../fixtures/generateF0.js';
 import { F1_PLANTED, generateF1, serializeF1 } from '../fixtures/generateF1.js';
-import { must } from '../fixtures/seeded.js';
+import { must } from '../fixtures/shared.js';
 
 function rejectedIssues(text: string): readonly ValidationIssue[] {
   const result = parseCampaignJson(text);

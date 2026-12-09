@@ -33,7 +33,7 @@ export interface DeletionSessionState {
 }
 
 /** Upper bound on the inverse history, so a long session cannot grow without limit. */
-export const MAX_UNDO = 100;
+const MAX_UNDO = 100;
 
 /** Push one inverse onto a capped stack, dropping the oldest entry past the cap. */
 function pushCapped(

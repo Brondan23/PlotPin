@@ -237,11 +237,6 @@ export function createLocalSampler(
  * Kept as a structural interface so no Playwright dependency is needed
  * until the prototype exists.
  */
-export interface PlaywrightPageLike {
-  mouse: { move(x: number, y: number): Promise<void>; down(): Promise<void>; up(): Promise<void> };
-  keyboard: { press(key: string): Promise<void> };
-  evaluate<T>(fn: () => T): Promise<T>;
-}
 export interface PlaywrightSampler {
   measureSample(cls: InteractionClass): Promise<number>;
 }

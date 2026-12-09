@@ -32,6 +32,11 @@ test-results/
 tests/fixtures/*.campaign.json
 tests/perf/reports/
 
+# IDE-specific folders (development happens in OpenCode; editor-agnostic
+# settings live in .editorconfig)
+.vscode/
+.idea/
+
 # Logs / OS
 *.log
 npm-debug.log*

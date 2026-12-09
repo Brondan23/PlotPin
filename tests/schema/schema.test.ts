@@ -7,7 +7,7 @@ import {
   type ValidationIssue,
 } from '../../src/domain/schema.js';
 import { generateF0 } from '../fixtures/generateF0.js';
-import { must } from '../fixtures/seeded.js';
+import { must } from '../fixtures/shared.js';
 
 /** A fresh, schema-valid, integrity-clean document per test (never shared state). */
 function baseDoc(): CampaignDoc {

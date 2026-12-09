@@ -16,7 +16,6 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint . && depcruise src",
     "test": "vitest run",
-    "test:e2e": "playwright test",
     "schema:check": "vitest run tests/schema tests/fixtures",
     "fixture:f0": "tsx tests/fixtures/generateF0.ts",
     "fixture:f1": "tsx tests/fixtures/generateF1.ts",
