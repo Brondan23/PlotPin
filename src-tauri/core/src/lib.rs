@@ -21,8 +21,11 @@ mod gate;
 mod integrity;
 mod load_campaign;
 mod lock;
+mod pipeline;
 mod recovery_report;
 mod schema;
+mod timestamp;
+mod validation;
 
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;

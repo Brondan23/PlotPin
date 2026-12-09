@@ -52,20 +52,19 @@ impl IntegrityIssue {
     }
 }
 
-/// Check a schema-validated document for referential defects.
+/// Classify and repair a schema-validated document in one walk.
 ///
-/// Reference findings come from the same walk that [`quarantine`] uses, run on a
-/// throwaway clone: the reporting and repair paths cannot drift apart. A hard
-/// finding short-circuits the walk because quarantine cannot repair it.
-pub(crate) fn check(doc: &Value) -> Vec<IntegrityIssue> {
+/// Duplicate ids are hard failures and short-circuit before `doc` is touched.
+/// Otherwise every dangling reference is removed and returned as a quarantine
+/// finding; a clean document is left unchanged. Reporting and repair therefore
+/// share one traversal and cannot drift apart.
+pub(crate) fn sanitize(doc: &mut Value) -> Vec<IntegrityIssue> {
     let mut issues = Vec::new();
     check_duplicate_ids(doc, &mut issues);
     if has_hard_failure(&issues) {
         return issues;
     }
-
-    let mut sanitized = doc.clone();
-    issues.extend(quarantine(&mut sanitized));
+    issues.extend(quarantine(doc));
     issues
 }
 
@@ -291,7 +290,7 @@ fn string_field_in_map(value: &Map<String, Value>, key: &str) -> String {
 mod tests {
     use serde_json::{json, Value};
 
-    use super::{check, has_hard_failure, quarantine};
+    use super::{has_hard_failure, sanitize};
     use crate::test_support::minimal_document;
 
     fn document() -> Value {
@@ -300,7 +299,7 @@ mod tests {
 
     #[test]
     fn in1_clean_document_has_no_findings() {
-        let issues = check(&document());
+        let issues = sanitize(&mut document());
         assert!(issues.is_empty(), "{issues:?}");
     }
 
@@ -308,15 +307,11 @@ mod tests {
     fn in2_orphan_panel_id_is_quarantined_and_removed() {
         let mut doc = document();
         doc["markers"][0]["panelIds"] = json!(["00000000-0000-4000-8000-000000000000"]);
-        let mut issues = check(&doc);
+        let issues = sanitize(&mut doc);
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].rule, "integrity:orphan-marker-panel");
         assert!(!has_hard_failure(&issues));
-
-        let removed = quarantine(&mut doc);
-        assert_eq!(removed.len(), 1);
         assert_eq!(doc["markers"][0]["panelIds"], json!([]));
-        issues.clear();
     }
 
     #[test]
@@ -329,11 +324,9 @@ mod tests {
             "label": "leads to"
         }]);
 
-        let issues = check(&doc);
+        let issues = sanitize(&mut doc);
         assert_eq!(issues.len(), 1);
         assert_eq!(issues[0].rule, "integrity:orphan-link-endpoint");
-
-        quarantine(&mut doc);
         assert_eq!(doc["journalLinks"], json!([]));
     }
 
@@ -341,7 +334,7 @@ mod tests {
     fn in4_duplicate_id_is_a_hard_failure() {
         let mut doc = document();
         doc["markers"][0]["id"] = json!("22222222-2222-4222-8222-222222222222");
-        let issues = check(&doc);
+        let issues = sanitize(&mut doc);
         assert!(has_hard_failure(&issues), "{issues:?}");
         assert_eq!(issues[0].rule, "integrity:duplicate-id");
     }
@@ -350,10 +343,8 @@ mod tests {
     fn in5_orphan_party_map_repoints_to_the_first_map() {
         let mut doc = document();
         doc["partyPosition"]["mapId"] = json!("00000000-0000-4000-8000-000000000000");
-        let issues = check(&doc);
+        let issues = sanitize(&mut doc);
         assert_eq!(issues.len(), 1);
-
-        quarantine(&mut doc);
         assert_eq!(doc["partyPosition"]["mapId"], doc["maps"][0]["id"]);
     }
 
@@ -363,12 +354,10 @@ mod tests {
         doc["maps"] = json!([]);
         // Schema validation rejects an empty maps array before integrity runs in the
         // production pipeline; this test only exercises the quarantine order.
-        let issues = check(&doc);
+        let issues = sanitize(&mut doc);
         assert!(issues
             .iter()
             .any(|issue| issue.rule == "integrity:orphan-marker-map"));
-
-        quarantine(&mut doc);
         assert_eq!(doc["markers"], json!([]));
         assert_eq!(doc["journalLinks"], json!([]));
     }

@@ -15,25 +15,33 @@ use std::path::Path;
 
 use serde::Serialize;
 use serde_json::Value;
-use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use time::OffsetDateTime;
 
-use crate::atomic_write::CampaignPaths;
-use crate::containment::check_asset_paths;
+use crate::atomic_write::{write_tmp_and_commit, CampaignPaths};
 use crate::error::CoreError;
 use crate::fs_ops::{FsOps, StdFs};
 use crate::integrity::{self, IntegrityIssue};
 use crate::lock::{inspect_lock_with, LockStatus};
+use crate::pipeline::Pipeline;
 use crate::recovery_report::{self, BakMeta};
-use crate::schema::validate_document_text;
+use crate::timestamp::rfc3339;
+use crate::validation::validate_campaign;
 
 /// What the loader decided about one candidate file.
 enum Candidate {
     /// The document is valid as-is; the original text is preserved.
     Clean(String),
     /// Dangling references were removed; the sanitized text replaces the document.
-    Quarantined(String, Vec<String>),
+    Quarantined { json: String, warnings: Vec<String> },
     /// The document cannot be hydrated; the message says why.
     Failed(String),
+}
+
+/// Why a load stopped: the live failure plus the backup failure, when any.
+struct LoadFailure {
+    live_error: String,
+    bak_error: Option<String>,
+    raw_live: Option<String>,
 }
 
 /// Result of the load pipeline.
@@ -106,14 +114,14 @@ pub(crate) fn load_with(
     fs: &dyn FsOps,
     now: &dyn Fn() -> OffsetDateTime,
 ) -> Result<LoadOutcome, CoreError> {
+    let io = Pipeline::new(fs, now);
     let paths = CampaignPaths::for_dir(dir)?;
-    let lock = inspect_lock_with(dir, fs, now)?;
+    let lock = inspect_lock_with(dir, io.fs, io.now)?;
 
-    if fs.exists(&paths.tmp) {
+    if io.fs.exists(&paths.tmp) {
         recovery_report::append(
-            fs,
+            &io,
             &paths,
-            now,
             "Stray temporary file",
             &[
                 "campaign.json.tmp was left by an interrupted save; it is ignored and \
@@ -123,8 +131,8 @@ pub(crate) fn load_with(
         )?;
     }
 
-    let (live_text, live_read_error) = if fs.exists(&paths.live) {
-        match fs.read_to_string(&paths.live) {
+    let (live_text, live_read_error) = if io.fs.exists(&paths.live) {
+        match io.fs.read_to_string(&paths.live) {
             Ok(text) => (Some(text), None),
             Err(error) => (
                 None,
@@ -149,35 +157,40 @@ pub(crate) fn load_with(
             warnings: Vec::new(),
             lock,
         }),
-        Candidate::Quarantined(json, warnings) => {
-            append_quarantine(&paths, fs, now, "Live file", &warnings)?;
+        Candidate::Quarantined { json, warnings } => {
+            append_quarantine(&io, &paths, "Live file", &warnings)?;
             Ok(LoadOutcome::Loaded {
                 json,
                 warnings,
                 lock,
             })
         }
-        Candidate::Failed(live_error) => {
-            recover_from_backup(paths, fs, now, live_error, live_text, lock)
-        }
+        Candidate::Failed(live_error) => recover_from_backup(
+            &io,
+            paths,
+            LoadFailure {
+                live_error,
+                bak_error: None,
+                raw_live: live_text,
+            },
+            lock,
+        ),
     }
 }
 
 /// Try the backup after a live failure, or stop in Safe Mode.
 fn recover_from_backup(
+    io: &Pipeline<'_>,
     paths: CampaignPaths,
-    fs: &dyn FsOps,
-    now: &dyn Fn() -> OffsetDateTime,
-    live_error: String,
-    live_text: Option<String>,
+    mut failure: LoadFailure,
     lock: LockStatus,
 ) -> Result<LoadOutcome, CoreError> {
-    let bak_text = if fs.exists(&paths.bak) {
-        match fs.read_to_string(&paths.bak) {
+    let bak_text = if io.fs.exists(&paths.bak) {
+        match io.fs.read_to_string(&paths.bak) {
             Ok(text) => Some(text),
             Err(error) => {
-                let bak_error = format!("campaign.json.bak could not be read: {error}");
-                return safe_mode(paths, fs, now, live_error, Some(bak_error), live_text, lock);
+                failure.bak_error = Some(format!("campaign.json.bak could not be read: {error}"));
+                return safe_mode(io, paths, failure, lock);
             }
         }
     } else {
@@ -185,27 +198,27 @@ fn recover_from_backup(
     };
 
     let Some(text) = bak_text else {
-        return safe_mode(paths, fs, now, live_error, None, live_text, lock);
+        return safe_mode(io, paths, failure, lock);
     };
 
     match decide(&paths.root, &text)? {
         Candidate::Clean(json) => {
-            let meta = recovery_report::read_bak_meta(fs, &paths);
-            append_recovery(&paths, fs, now, &live_error, meta.as_ref())?;
+            let meta = recovery_report::read_bak_meta(io, &paths);
+            append_recovery(io, &paths, &failure.live_error, meta.as_ref())?;
             Ok(LoadOutcome::Recoverable {
-                live_error,
+                live_error: failure.live_error,
                 bak_json: json,
                 bak_rotated_at: meta.map(|meta| meta.rotated_at),
                 warnings: Vec::new(),
                 lock,
             })
         }
-        Candidate::Quarantined(json, warnings) => {
-            append_quarantine(&paths, fs, now, "Backup", &warnings)?;
-            let meta = recovery_report::read_bak_meta(fs, &paths);
-            append_recovery(&paths, fs, now, &live_error, meta.as_ref())?;
+        Candidate::Quarantined { json, warnings } => {
+            append_quarantine(io, &paths, "Backup", &warnings)?;
+            let meta = recovery_report::read_bak_meta(io, &paths);
+            append_recovery(io, &paths, &failure.live_error, meta.as_ref())?;
             Ok(LoadOutcome::Recoverable {
-                live_error,
+                live_error: failure.live_error,
                 bak_json: json,
                 bak_rotated_at: meta.map(|meta| meta.rotated_at),
                 warnings,
@@ -213,32 +226,30 @@ fn recover_from_backup(
             })
         }
         Candidate::Failed(bak_error) => {
-            safe_mode(paths, fs, now, live_error, Some(bak_error), live_text, lock)
+            failure.bak_error = Some(bak_error);
+            safe_mode(io, paths, failure, lock)
         }
     }
 }
 
 /// Record the hard stop and hand back the raw live text for read-only repair.
 fn safe_mode(
+    io: &Pipeline<'_>,
     paths: CampaignPaths,
-    fs: &dyn FsOps,
-    now: &dyn Fn() -> OffsetDateTime,
-    live_error: String,
-    bak_error: Option<String>,
-    raw_live: Option<String>,
+    failure: LoadFailure,
     lock: LockStatus,
 ) -> Result<LoadOutcome, CoreError> {
-    let mut lines = vec![format!("Live file: {live_error}")];
-    if let Some(error) = &bak_error {
+    let mut lines = vec![format!("Live file: {}", failure.live_error)];
+    if let Some(error) = &failure.bak_error {
         lines.push(format!("Backup: {error}"));
     }
     lines.push("Safe Mode is read-only; no file was written.".to_owned());
-    recovery_report::append(fs, &paths, now, "Safe Mode", &lines)?;
+    recovery_report::append(io, &paths, "Safe Mode", &lines)?;
 
     Ok(LoadOutcome::SafeMode {
-        live_error,
-        bak_error,
-        raw_live,
+        live_error: failure.live_error,
+        bak_error: failure.bak_error,
+        raw_live: failure.raw_live,
         lock,
     })
 }
@@ -249,20 +260,22 @@ pub(crate) fn restore_backup_with(
     fs: &dyn FsOps,
     now: &dyn Fn() -> OffsetDateTime,
 ) -> Result<RestoreReceipt, CoreError> {
+    let io = Pipeline::new(fs, now);
     let paths = CampaignPaths::for_dir(dir)?;
-    if !fs.exists(&paths.bak) {
+    if !io.fs.exists(&paths.bak) {
         return Err(CoreError::schema_rejected(
             "cannot restore: campaign.json.bak does not exist",
         ));
     }
 
-    let bak_text = fs
+    let bak_text = io
+        .fs
         .read_to_string(&paths.bak)
         .map_err(|error| CoreError::io("read-backup", &error))?;
 
     let (restored_text, warnings) = match decide(&paths.root, &bak_text)? {
         Candidate::Clean(text) => (text, Vec::new()),
-        Candidate::Quarantined(text, warnings) => (text, warnings),
+        Candidate::Quarantined { json, warnings } => (json, warnings),
         Candidate::Failed(error) => {
             return Err(CoreError::schema_rejected(format!(
                 "cannot restore: backup is invalid: {error}"
@@ -270,52 +283,50 @@ pub(crate) fn restore_backup_with(
         }
     };
 
-    let corrupt =
-        recovery_report::preserve_corrupt_live(fs, &paths, now, "Backup restored", &|corrupt| {
-            let mut lines = vec!["Restored campaign.json from campaign.json.bak.".to_owned()];
+    let corrupt = recovery_report::preserve_corrupt_live(
+        &io,
+        &paths,
+        "Backup restore started",
+        &|corrupt| {
+            let mut lines = vec!["campaign.json will be replaced by campaign.json.bak.".to_owned()];
             for warning in &warnings {
                 lines.push(format!("Backup quarantine: {warning}"));
             }
             if let Some(path) = corrupt {
                 lines.push(format!(
-                    "Previous live file preserved as {}.",
+                    "Previous live file will be preserved as {}.",
                     recovery_report::file_name(path)
                 ));
             }
             lines
-        })?;
+        },
+    )?;
     let corrupt_file = corrupt.as_deref().map(recovery_report::file_name);
 
     // Same atomic shape as a save: complete tmp, fsync, rename, fsync dir.
-    fs.remove_if_present(&paths.tmp)
-        .map_err(|error| CoreError::io("remove-stale-tmp", &error))?;
-    let mut tmp = fs
-        .create_exclusive(&paths.tmp)
-        .map_err(|error| CoreError::io("create-tmp", &error))?;
-    fs.write_all(&mut tmp, restored_text.as_bytes())
-        .map_err(|error| CoreError::io("write-tmp", &error))?;
-    fs.sync_file(&tmp)
-        .map_err(|error| CoreError::io("sync-tmp", &error))?;
-    drop(tmp);
-    fs.rename(&paths.tmp, &paths.live)
-        .map_err(|error| CoreError::io("rename-tmp-to-live", &error))?;
-    fs.sync_dir(&paths.root)
-        .map_err(|error| CoreError::io("sync-dir", &error))?;
+    write_tmp_and_commit(&io, &paths, &restored_text, || Ok(()))?;
+
+    recovery_report::append(
+        &io,
+        &paths,
+        "Backup restored",
+        &["campaign.json now matches campaign.json.bak.".to_owned()],
+    )?;
 
     Ok(RestoreReceipt {
-        restored_at: rfc3339(now()),
+        restored_at: rfc3339(io.now()),
         corrupt_file,
     })
 }
 
 /// Validate one candidate and classify its integrity findings.
 fn decide(root: &Path, text: &str) -> Result<Candidate, CoreError> {
-    let document = match validate(root, text) {
+    let mut document = match validate_campaign(root, text) {
         Ok(document) => document,
         Err(error) => return Ok(Candidate::Failed(error.to_string())),
     };
 
-    let issues = integrity::check(&document);
+    let issues = integrity::sanitize(&mut document);
     if integrity::has_hard_failure(&issues) {
         return Ok(Candidate::Failed(describe_issues(
             "campaign.json cannot be hydrated",
@@ -326,28 +337,21 @@ fn decide(root: &Path, text: &str) -> Result<Candidate, CoreError> {
         return Ok(Candidate::Clean(text.to_owned()));
     }
 
-    let (sanitized, dispositions) = sanitize(document)?;
-    Ok(Candidate::Quarantined(sanitized, dispositions))
+    Ok(Candidate::Quarantined {
+        json: serialize_sanitized(&document)?,
+        warnings: describe_dispositions(&issues),
+    })
 }
 
-/// Parse, schema-validate and containment-check a document.
-fn validate(root: &Path, text: &str) -> Result<Value, CoreError> {
-    let document = validate_document_text(text)?;
-    check_asset_paths(root, &document)?;
-    Ok(document)
-}
-
-/// Remove dangling references and render one readable disposition line each.
-fn sanitize(document: Value) -> Result<(String, Vec<String>), CoreError> {
-    let mut document = document;
-    let issues = integrity::quarantine(&mut document);
-    let json = serde_json::to_string_pretty(&document).map_err(|error| {
+/// Serialize a document after quarantine, keeping its human-readable formatting.
+fn serialize_sanitized(document: &Value) -> Result<String, CoreError> {
+    let json = serde_json::to_string_pretty(document).map_err(|error| {
         CoreError::io(
             "serialize-sanitized",
             &std::io::Error::other(error.to_string()),
         )
     })?;
-    Ok((format!("{json}\n"), describe_dispositions(&issues)))
+    Ok(format!("{json}\n"))
 }
 
 fn describe_issues(prefix: &str, issues: &[IntegrityIssue]) -> String {
@@ -387,25 +391,22 @@ fn disposition(rule: &str) -> &'static str {
 }
 
 fn append_quarantine(
+    io: &Pipeline<'_>,
     paths: &CampaignPaths,
-    fs: &dyn FsOps,
-    now: &dyn Fn() -> OffsetDateTime,
     source: &str,
     lines: &[String],
 ) -> Result<(), CoreError> {
     recovery_report::append(
-        fs,
+        io,
         paths,
-        now,
         &format!("Orphaned references quarantined ({source})"),
         lines,
     )
 }
 
 fn append_recovery(
+    io: &Pipeline<'_>,
     paths: &CampaignPaths,
-    fs: &dyn FsOps,
-    now: &dyn Fn() -> OffsetDateTime,
     live_error: &str,
     meta: Option<&BakMeta>,
 ) -> Result<(), CoreError> {
@@ -415,13 +416,7 @@ fn append_recovery(
         None => lines.push("Backup rotation time is unknown (.bak.meta missing).".to_owned()),
     }
     lines.push("Recovery Mode offered the backup; nothing was written yet.".to_owned());
-    recovery_report::append(fs, paths, now, "Recovery Mode", &lines)
-}
-
-fn rfc3339(instant: OffsetDateTime) -> String {
-    instant
-        .format(&Rfc3339)
-        .unwrap_or_else(|_| instant.to_string())
+    recovery_report::append(io, paths, "Recovery Mode", &lines)
 }
 
 #[cfg(test)]

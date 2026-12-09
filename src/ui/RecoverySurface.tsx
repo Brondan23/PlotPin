@@ -2,14 +2,8 @@ import type { ReactElement } from 'react';
 import { useAppStore, type SessionStorage } from '../store/index.js';
 
 /**
- * Recovery, Safe Mode and hard-stop surfaces (Tech Spec v1.1 §5.2).
- *
- * The panel is a renderer over `status.recovery`; every state change goes through
- * the store actions, which call the storage seam. It never reads or writes a
- * campaign file itself, and Safe Mode is read-only by construction: the raw text
- * is shown, never edited or saved.
+ * What the backup can restore, stated in terms of the loss the GM faces.
  */
-/** What the backup can restore, stated in terms of the loss the GM faces. */
 function lossSummary(bakRotatedAt: string | null): string {
   if (bakRotatedAt === null) {
     return (
@@ -23,6 +17,14 @@ function lossSummary(bakRotatedAt: string | null): string {
   );
 }
 
+/**
+ * Recovery, Safe Mode and hard-stop surfaces (Tech Spec v1.1 §5.2).
+ *
+ * The panel is a renderer over `status.recovery`; every state change goes through
+ * the store actions, which call the storage seam. It never reads or writes a
+ * campaign file itself, and Safe Mode is read-only by construction: the raw text
+ * is shown, never edited or saved.
+ */
 export function RecoverySurface({
   storage,
   onQuit,

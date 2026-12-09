@@ -7,13 +7,14 @@
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
-use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use time::OffsetDateTime;
 
-use crate::containment::check_asset_paths;
 use crate::error::CoreError;
 use crate::fs_ops::{FsOps, StdFs};
+use crate::pipeline::Pipeline;
 use crate::recovery_report;
-use crate::schema::validate_document_text;
+use crate::timestamp::rfc3339;
+use crate::validation::validate_campaign;
 
 const LIVE_FILE: &str = "campaign.json";
 const TMP_FILE: &str = "campaign.json.tmp";
@@ -45,66 +46,102 @@ pub(crate) fn save_with(
     fs: &dyn FsOps,
     now: &dyn Fn() -> OffsetDateTime,
 ) -> Result<SaveReceipt, CoreError> {
+    let io = Pipeline::new(fs, now);
+
     // Steps 1–2: nothing touches the disk before the document is proven valid and
     // every referenced asset path is contained (INV-2).
-    let document = validate_document_text(json)?;
     let paths = CampaignPaths::for_dir(dir)?;
-    check_asset_paths(&paths.root, &document)?;
+    validate_campaign(&paths.root, json)?;
 
-    // Step 3: fresh tmp file, written and fsynced before anything rotates.
-    fs.remove_if_present(&paths.tmp)
-        .map_err(|error| CoreError::io("remove-stale-tmp", &error))?;
-    let mut tmp = fs
-        .create_exclusive(&paths.tmp)
-        .map_err(|error| CoreError::io("create-tmp", &error))?;
-    fs.write_all(&mut tmp, json.as_bytes())
-        .map_err(|error| CoreError::io("write-tmp", &error))?;
-    fs.sync_file(&tmp)
-        .map_err(|error| CoreError::io("sync-tmp", &error))?;
-    drop(tmp);
-
-    // Step 4: rotate the previous live file into the single `.bak` slot.
-    //
-    // `.bak` holds the newest file *proven valid* (D15). A hand-edited or corrupted
-    // live file must never displace that proof, so it is validated first; when it
-    // fails, it is preserved as `campaign.json.corrupt-<ts>` evidence and the
-    // existing backup is left alone.
-    let previous_bak_at = if fs.exists(&paths.live) {
-        let live_text = fs
-            .read_to_string(&paths.live)
-            .map_err(|error| CoreError::io("read-live-for-rotation", &error))?;
-        if live_file_is_valid(&paths.root, &live_text) {
-            let previous_size = fs
-                .copy(&paths.live, &paths.bak)
-                .map_err(|error| CoreError::io("copy-live-to-bak", &error))?;
-            let rotated_at = rfc3339(now());
-            let meta = serde_json::json!({
-                "rotatedAt": rotated_at,
-                "previousSize": previous_size,
-            });
-            // Advisory: a missing/torn `.bak.meta` degrades the recovery summary, never
-            // the payload, so it must not fail the save (paper §4).
-            let _ = fs.write_file(&paths.bak_meta, format!("{meta}\n").as_bytes());
-            Some(rotated_at)
-        } else {
-            preserve_unrotatable_live(fs, &paths, now)?;
-            None
-        }
-    } else {
-        None
-    };
-
-    // Steps 5–6: commit, then flush the directory entry.
-    fs.rename(&paths.tmp, &paths.live)
-        .map_err(|error| CoreError::io("rename-tmp-to-live", &error))?;
-    fs.sync_dir(&paths.root)
-        .map_err(|error| CoreError::io("sync-dir", &error))?;
+    let mut previous_bak_at = None;
+    write_tmp_and_commit(&io, &paths, json, || {
+        previous_bak_at = rotate_previous_live(&io, &paths)?;
+        Ok(())
+    })?;
 
     Ok(SaveReceipt {
-        saved_at: rfc3339(now()),
+        saved_at: rfc3339(io.now()),
         bytes: json.len() as u64,
         previous_bak_at,
     })
+}
+
+/// Write the complete tmp file, run `before_commit`, then rename and flush the folder.
+///
+/// Both save and restore use this one shape, so the crash boundary set is identical:
+/// no caller can commit a partial file or skip the directory fsync.
+pub(crate) fn write_tmp_and_commit(
+    io: &Pipeline<'_>,
+    paths: &CampaignPaths,
+    text: &str,
+    before_commit: impl FnOnce() -> Result<(), CoreError>,
+) -> Result<(), CoreError> {
+    // Step 3: fresh tmp file, written and fsynced before anything rotates.
+    io.fs
+        .remove_if_present(&paths.tmp)
+        .map_err(|error| CoreError::io("remove-stale-tmp", &error))?;
+    let mut tmp = io
+        .fs
+        .create_exclusive(&paths.tmp)
+        .map_err(|error| CoreError::io("create-tmp", &error))?;
+    io.fs
+        .write_all(&mut tmp, text.as_bytes())
+        .map_err(|error| CoreError::io("write-tmp", &error))?;
+    io.fs
+        .sync_file(&tmp)
+        .map_err(|error| CoreError::io("sync-tmp", &error))?;
+    drop(tmp);
+
+    before_commit()?;
+
+    // Steps 5–6: commit, then flush the directory entry.
+    io.fs
+        .rename(&paths.tmp, &paths.live)
+        .map_err(|error| CoreError::io("rename-tmp-to-live", &error))?;
+    io.fs
+        .sync_dir(&paths.root)
+        .map_err(|error| CoreError::io("sync-dir", &error))?;
+    Ok(())
+}
+
+/// Step 4: rotate the previous live file into the single `.bak` slot.
+///
+/// `.bak` holds the newest file *proven valid* (D15). A hand-edited or corrupted live
+/// file must never displace that proof, so it is validated first; when it fails, it is
+/// preserved as `campaign.json.corrupt-<ts>` evidence and the existing backup is left
+/// alone.
+fn rotate_previous_live(
+    io: &Pipeline<'_>,
+    paths: &CampaignPaths,
+) -> Result<Option<String>, CoreError> {
+    if !io.fs.exists(&paths.live) {
+        return Ok(None);
+    }
+
+    let live_text = io
+        .fs
+        .read_to_string(&paths.live)
+        .map_err(|error| CoreError::io("read-live-for-rotation", &error))?;
+    if !live_file_is_valid(&paths.root, &live_text) {
+        preserve_unrotatable_live(io, paths)?;
+        return Ok(None);
+    }
+
+    let previous_size = io
+        .fs
+        .copy(&paths.live, &paths.bak)
+        .map_err(|error| CoreError::io("copy-live-to-bak", &error))?;
+    let rotated_at = rfc3339(io.now());
+    let meta = serde_json::json!({
+        "rotatedAt": rotated_at,
+        "previousSize": previous_size,
+    });
+    // Advisory: a missing/torn `.bak.meta` degrades the recovery summary, never the
+    // payload, so it must not fail the save (paper §4).
+    let _ = io
+        .fs
+        .write_file(&paths.bak_meta, format!("{meta}\n").as_bytes());
+    Ok(Some(rotated_at))
 }
 
 /// Every path the pipeline uses, derived from one campaign folder.
@@ -145,46 +182,38 @@ impl CampaignPaths {
     }
 }
 
-fn rfc3339(instant: OffsetDateTime) -> String {
-    instant
-        .format(&Rfc3339)
-        .unwrap_or_else(|_| instant.to_string())
-}
-
 /// A live file may enter `.bak` only when it passes the rotation guard: the same
 /// schema and containment checks as an incoming save. Deep S3 is deliberately a
 /// load-time concern — the loader quarantines and reports orphans — so a schema-valid
 /// document with dangling references can still rotate (persistence design §2.2).
 fn live_file_is_valid(root: &Path, text: &str) -> bool {
-    match validate_document_text(text) {
-        Ok(document) => check_asset_paths(root, &document).is_ok(),
-        Err(_) => false,
-    }
+    validate_campaign(root, text).is_ok()
 }
 
 /// Preserve an invalid live file as evidence and keep the proven-valid backup.
 ///
 /// The report entry is part of the evidence chain, so a report failure aborts the
 /// save before the rename: the old live file is still in place and nothing was lost.
-fn preserve_unrotatable_live(
-    fs: &dyn FsOps,
-    paths: &CampaignPaths,
-    now: &dyn Fn() -> OffsetDateTime,
-) -> Result<(), CoreError> {
+fn preserve_unrotatable_live(io: &Pipeline<'_>, paths: &CampaignPaths) -> Result<(), CoreError> {
+    let backup_disposition = if io.fs.exists(&paths.bak) {
+        "The existing backup is kept."
+    } else {
+        "No backup exists yet, so nothing is rotated."
+    };
     recovery_report::preserve_corrupt_live(
-        fs,
+        io,
         paths,
-        now,
-        "Invalid live file preserved before save",
+        "Invalid live file kept as evidence before save",
         &|corrupt| {
             vec![match corrupt {
                 Some(path) => format!(
-                    "campaign.json did not validate; preserved as {}. The existing backup was kept.",
+                    "campaign.json did not validate; it will be preserved as {}. {backup_disposition}",
                     recovery_report::file_name(path)
                 ),
-                None => "campaign.json did not validate; there was no live file to preserve. \
-                         The existing backup was kept."
-                    .to_owned(),
+                None => format!(
+                    "campaign.json did not validate; there was no live file to preserve. \
+                     {backup_disposition}"
+                ),
             }]
         },
     )?;
@@ -538,7 +567,7 @@ mod tests {
         let ops = fs_ops.recorded_ops();
         let report_write = ops
             .iter()
-            .position(|op| *op == Op::WriteBakMeta)
+            .position(|op| *op == Op::WriteReport)
             .expect("report write recorded");
         let evidence_copy = ops
             .iter()
@@ -565,7 +594,7 @@ mod tests {
             "{truncated live"
         );
         let report = read(&root, "campaign.recovery-report.md").expect("report");
-        assert!(report.contains("Invalid live file preserved before save"));
+        assert!(report.contains("Invalid live file kept as evidence before save"));
         assert!(report.contains(&corrupt[0]));
     }
 

@@ -325,9 +325,10 @@ App start
  → returns Recoverable { liveError, bakJson, bakMeta }
  → UI: Recovery Mode banner ("Live file corrupt at …; backup from 14:32;
         changes saved after that time are not included")
-     [Restore backup]  → StorageClient.restoreBackup → corrupt live preserved as .corrupt-<ts>
+     [Restore backup]  → StorageClient.restoreBackup → report entry names the evidence
+                       → corrupt live preserved as .corrupt-<ts>
                        → .bak copied to live → reload → normal start
-     [Quit]            → close the window; lock released, nothing written
+     [Quit]            → close the window; nothing written
 
  Manual repair lives in Safe Mode: raw JSON read-only view → external repair → Retry load.
 ```

@@ -343,6 +343,8 @@ be silent instead of loud.
 | DS8 | finalizing one confirmed set leaves later deletions pending |
 | DS9 | an unconfirmed deletion is never present in the save view; a confirmed one is |
 | DS10 | the save view keeps unrelated edits made after the soft deletion |
+| DS11 | a save that began before confirmation cannot harden the deletion |
+| DS12 | the undo history is capped at 100 entries |
 
 ### 4.18 Campaign loader (`tests/store/campaignLoader.test.ts`)
 

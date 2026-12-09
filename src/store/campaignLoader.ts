@@ -108,7 +108,8 @@ function classify(outcome: LoadOutcome): CampaignLoadResult {
         return {
           kind: 'invalid',
           detail:
-            'campaign.json still has referential issues after core quarantine; refusing to hydrate',
+            'campaign.json contains references PlotPin cannot repair automatically. ' +
+            'Nothing was written; open the file in a text editor to fix the listed issues.',
           issues: parsed.integrityIssues,
         };
       }

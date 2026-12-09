@@ -47,7 +47,7 @@ describe('deletion session (INV-4)', () => {
     state = confirmDeletions(state);
     expect(state.dirty).toBe(true);
 
-    state = markSaveSucceeded(state);
+    state = markSaveSucceeded(state, state.doc);
     expect(state.dirty).toBe(false);
     expect(state.pending).toEqual([]);
     expect(state.undo).toEqual([]);
@@ -81,7 +81,7 @@ describe('deletion session (INV-4)', () => {
     expect(state.pending).toEqual([]);
     expect(state.dirty).toBe(false);
 
-    state = markSaveSucceeded(state);
+    state = markSaveSucceeded(state, state.doc);
     expect(state.undo).toEqual([]);
   });
 
@@ -90,7 +90,7 @@ describe('deletion session (INV-4)', () => {
     let state = startDeletionSession(doc);
 
     state = requestDelete(state, { entity: 'pin', id: pin.id });
-    state = markSaveSucceeded(state);
+    state = markSaveSucceeded(state, documentForSave(state));
 
     expect(state.pending).toHaveLength(1);
     const afterUndo = undo(state);
@@ -133,12 +133,12 @@ describe('deletion session (INV-4)', () => {
 
     state = requestDelete(state, { entity: 'pin', id: pin.id });
     state = confirmDeletions(state);
-    state = markSaveSucceeded(state);
+    state = markSaveSucceeded(state, state.doc);
 
     state = requestDelete(state, { entity: 'panel', id: panel.id });
     expect(state.pending).toHaveLength(1);
     state = confirmDeletions(state);
-    state = markSaveSucceeded(state);
+    state = markSaveSucceeded(state, state.doc);
 
     expect(state.undo).toEqual([]);
   });
@@ -165,5 +165,37 @@ describe('deletion session (INV-4)', () => {
     const savable = documentForSave(state);
     expect(savable.meta.name).toBe('Renamed Campaign');
     expect(savable.markers).toEqual(doc.markers);
+  });
+
+  it('DS11 a save that began before confirmation cannot harden the deletion', () => {
+    const { doc, pin } = session();
+    let state = startDeletionSession(doc);
+
+    state = requestDelete(state, { entity: 'pin', id: pin.id });
+    const preConfirmSave = documentForSave(state);
+    state = confirmDeletions(state);
+
+    state = markSaveSucceeded(state, preConfirmSave);
+
+    expect(state.pending).toHaveLength(1);
+    expect(state.confirmed).toBe(true);
+    expect(state.dirty).toBe(true);
+  });
+
+  it('DS12 the undo history is capped at 100 entries', () => {
+    const doc = generateF0();
+    const base = doc.markers[0];
+    if (base === undefined) throw new Error('F0 shape');
+    const markers = Array.from({ length: 101 }, (_, index) => ({
+      ...base,
+      id: `00000000-0000-4000-8000-${String(index).padStart(12, '0')}`,
+    }));
+    let state = startDeletionSession({ ...doc, markers });
+
+    for (const marker of markers) {
+      state = requestDelete(state, { entity: 'pin', id: marker.id });
+    }
+
+    expect(state.undo).toHaveLength(100);
   });
 });

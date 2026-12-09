@@ -76,8 +76,8 @@ save_campaign(dir, json):
          copy -> dir/campaign.json.bak
          write dir/campaign.json.bak.meta { rotatedAt, previousSize }   # advisory only; torn/absent meta degrades the summary, never the payload
        else:
+         append dir/campaign.recovery-report.md entry   # names the planned evidence first
          copy live -> dir/campaign.json.corrupt-<ts>    # evidence, never deleted
-         append dir/campaign.recovery-report.md entry
          keep the existing .bak untouched               # proven-valid file is not displaced
   5  rename(tmp -> dir/campaign.json)   # atomic, same volume; cross-volume forbidden
   6  fsync_dir(dir)                     # POSIX; Windows relies on rename atomicity + .bak
@@ -181,28 +181,30 @@ Outcomes: **clean load** (hydrated), **Recoverable** (`.bak` fully
 validated and offered with its rotation time; nothing is written until
 the user explicitly restores), or **Safe Mode** (neither file valid; the
 raw live text is returned read-only). A broken folder or bridge is a
-typed failure. Never partial state flagged as loaded. Every outcome is
-preceded by its `campaign.recovery-report.md` entry.
+typed failure. Never partial state flagged as loaded. Every recovery,
+quarantine or Safe Mode outcome appends its disposition to
+`campaign.recovery-report.md`; a clean load writes no report entry.
 
 **Quarantine vs. fallback boundary (integrity).** Integrity findings
 are either (a) *quarantine-and-continue*: orphan references
 (Pin/panel/link pointing at a missing entity — including a single
-Pin with a dangling `mapId`), unknown fields, dangling `panelIds` —
+Pin with a dangling `mapId`) and dangling `panelIds` —
 each quarantined into `campaign.recovery-report.md` (S3, §5.2) and
 the store hydrates from the live file; or (b) *hard integrity
 failure*: the store cannot hydrate coherently (e.g., duplicate IDs,
 or `maps[]` absent/empty such that no valid view exists at all) —
 treated as a live failure, triggering the `.bak` fallback (step 3)
 *and* a report entry. Case (a) never falls back; case (b) never
-hydrates in place.
+hydrates in place. Unknown fields are preserved verbatim, not
+quarantined (schema draft §9 rule 1: no user-data laundering).
 
 ### 5.2 Modes
 
 - **Recovery Mode** (`.bak` valid): banner states the live error and
   the backup's age/Δ ("Live file corrupt at …; backup from 14:32").
-  User chooses: *Restore backup* (preserve corrupt live as
-  `.corrupt-<ts>`, copy `.bak` to live, reload) or *Quit* (release
-  lock, write nothing).
+  User chooses: *Restore backup* (report entry first, preserve corrupt
+  live as `.corrupt-<ts>`, commit `.bak` to live, reload) or *Quit*
+  (close the window, write nothing).
 - **Safe Mode** (both invalid): read-only repair view with the raw
   JSON. External repair, then *Retry load*. Nothing is auto-written.
 - **Quarantine + report (INV-3):** orphans, unknown fields, and
@@ -328,9 +330,10 @@ Recovery, quarantine and the INV-4 session primitives are implemented as follows
   its own S3 check and refuses to hydrate on a residual finding, so the two rule
   sets cannot drift silently.
 - **Evidence before bytes.** `core/src/recovery_report.rs` owns the report and the
-  collision-safe `campaign.json.corrupt-<ts>` naming. Restore preserves the corrupt
-  live file, appends the report entry, then commits the validated backup through
-  the same tmp/fsync/rename shape as a save (RS1–RS4, RE3).
+  collision-safe `campaign.json.corrupt-<ts>` naming. Restore appends the report
+  entry naming the evidence, preserves the corrupt live file, then commits the
+  validated backup through the same tmp/fsync/rename shape as a save; a completion
+  entry follows the commit (RS1–RS4, RE3).
 - **Rotation is gated.** A save validates the previous live file before rotating it
   into `.bak`; an invalid live file becomes corrupt evidence and the existing
   backup survives (OR20, RE5).
@@ -341,10 +344,12 @@ Recovery, quarantine and the INV-4 session primitives are implemented as follows
   closes the window and writes nothing. Safe Mode exposes the raw text read-only,
   offers no save, and keeps *Retry load* for external repair.
 - **INV-4 session half.** `domain/deletion.ts` defines delete/restore with exact
-  inverses and cascades; `store/deletionSession.ts` keeps inverses until the user
-  confirms *and* a save succeeds. `documentForSave` restores unconfirmed deletions,
-  so an autosave triggered by an unrelated edit cannot persist one early (DS9/DS10).
-  UI wiring lands in pp-00021, as scoped.
+  inverses and cascades; `store/deletionSession.ts` keeps the inverses (capped at 100)
+  until the user confirms *and* a save of the post-delete document succeeds.
+  `documentForSave` restores unconfirmed deletions, so an autosave triggered by an
+  unrelated edit cannot persist one early; `markSaveSucceeded(state, saved)` ignores a
+  save whose document still contained the entity (DS9–DS12). UI wiring lands in
+  pp-00021, as scoped.
 
 The complete case matrix (LD, RS, IN, RR, OR20/21, TA13–22, DL, DS, CL, SS, RU, RE)
 lives in [`persistence-testing.md`](./persistence-testing.md).

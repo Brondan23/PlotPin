@@ -36,6 +36,7 @@ use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 use crate::error::CoreError;
 use crate::fs_ops::{FsOps, StdFs};
+use crate::timestamp::rfc3339;
 
 const LOCK_FILE: &str = "campaign.lock";
 const LOCK_TMP: &str = "campaign.lock.tmp";
@@ -413,13 +414,6 @@ pub(crate) fn release_lock_with(dir: &Path, token: &str, fs: &dyn FsOps) -> Resu
 
     fs.remove_if_present(&paths.live)
         .map_err(|e| CoreError::io("remove-lock", &e))
-}
-
-/// Format `instant` as an RFC 3339 timestamp string.
-fn rfc3339(instant: OffsetDateTime) -> String {
-    instant
-        .format(&Rfc3339)
-        .unwrap_or_else(|_| instant.to_string())
 }
 
 #[cfg(test)]

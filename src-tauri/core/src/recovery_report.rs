@@ -7,11 +7,11 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
 use crate::atomic_write::CampaignPaths;
 use crate::error::CoreError;
-use crate::fs_ops::FsOps;
+use crate::pipeline::Pipeline;
+use crate::timestamp::rfc3339;
 
 const REPORT_HEADER: &str = "# PlotPin recovery report\n\n";
 
@@ -27,8 +27,8 @@ pub(crate) struct BakMeta {
 }
 
 /// Read the rotation metadata, or `None` when it is absent or unusable.
-pub(crate) fn read_bak_meta(fs: &dyn FsOps, paths: &CampaignPaths) -> Option<BakMeta> {
-    let text = fs.read_to_string(&paths.bak_meta).ok()?;
+pub(crate) fn read_bak_meta(io: &Pipeline<'_>, paths: &CampaignPaths) -> Option<BakMeta> {
+    let text = io.fs.read_to_string(&paths.bak_meta).ok()?;
     serde_json::from_str(&text).ok()
 }
 
@@ -38,14 +38,14 @@ pub(crate) fn read_bak_meta(fs: &dyn FsOps, paths: &CampaignPaths) -> Option<Bak
 /// caller must not continue a recovery/rotation step that would drop data without
 /// its disposition having been recorded.
 pub(crate) fn append(
-    fs: &dyn FsOps,
+    io: &Pipeline<'_>,
     paths: &CampaignPaths,
-    now: &dyn Fn() -> OffsetDateTime,
     title: &str,
     lines: &[String],
 ) -> Result<(), CoreError> {
-    let existing = if fs.exists(&paths.report) {
-        fs.read_to_string(&paths.report)
+    let existing = if io.fs.exists(&paths.report) {
+        io.fs
+            .read_to_string(&paths.report)
             .map_err(|error| CoreError::io("read-recovery-report", &error))?
     } else {
         REPORT_HEADER.to_owned()
@@ -55,14 +55,15 @@ pub(crate) fn append(
     if !report.ends_with('\n') {
         report.push('\n');
     }
-    report.push_str(&format!("\n## {} — {title}\n\n", rfc3339(now())));
+    report.push_str(&format!("\n## {} — {title}\n\n", rfc3339(io.now())));
     for line in lines {
         report.push_str("- ");
         report.push_str(line);
         report.push('\n');
     }
 
-    fs.write_file(&paths.report, report.as_bytes())
+    io.fs
+        .write_file(&paths.report, report.as_bytes())
         .map_err(|error| CoreError::io("write-recovery-report", &error))
 }
 
@@ -75,26 +76,26 @@ pub(crate) fn append(
 /// the report lines for this event. The copy is kept even after a successful
 /// restore: evidence is never deleted.
 pub(crate) fn preserve_corrupt_live(
-    fs: &dyn FsOps,
+    io: &Pipeline<'_>,
     paths: &CampaignPaths,
-    now: &dyn Fn() -> OffsetDateTime,
     title: &str,
     describe: &dyn Fn(Option<&Path>) -> Vec<String>,
 ) -> Result<Option<PathBuf>, CoreError> {
-    let corrupt = fs
+    let corrupt = io
+        .fs
         .exists(&paths.live)
-        .then(|| unique_corrupt_path(fs, paths, now));
+        .then(|| unique_corrupt_path(io, paths));
 
-    append(fs, paths, now, title, &describe(corrupt.as_deref()))?;
+    append(io, paths, title, &describe(corrupt.as_deref()))?;
 
     if let Some(corrupt) = &corrupt {
-        if let Err(error) = fs.copy(&paths.live, corrupt) {
+        if let Err(error) = io.fs.copy(&paths.live, corrupt) {
             let lines = vec![format!(
                 "the evidence copy to {} failed: {error}",
                 file_name(corrupt)
             )];
             // Best effort: the original copy error is the failure worth returning.
-            let _ = append(fs, paths, now, "Corrupt evidence not written", &lines);
+            let _ = append(io, paths, "Corrupt evidence not written", &lines);
             return Err(CoreError::io("preserve-corrupt-live", &error));
         }
     }
@@ -103,14 +104,10 @@ pub(crate) fn preserve_corrupt_live(
 }
 
 /// Derive a collision-free corrupt-file path inside the campaign folder.
-fn unique_corrupt_path(
-    fs: &dyn FsOps,
-    paths: &CampaignPaths,
-    now: &dyn Fn() -> OffsetDateTime,
-) -> PathBuf {
-    let stamp = now().unix_timestamp();
+fn unique_corrupt_path(io: &Pipeline<'_>, paths: &CampaignPaths) -> PathBuf {
+    let stamp = io.now().unix_timestamp();
     let base = paths.root.join(format!("campaign.json.corrupt-{stamp}"));
-    if !fs.exists(&base) {
+    if !io.fs.exists(&base) {
         return base;
     }
 
@@ -118,7 +115,7 @@ fn unique_corrupt_path(
         let candidate = paths
             .root
             .join(format!("campaign.json.corrupt-{stamp}-{suffix}"));
-        if !fs.exists(&candidate) {
+        if !io.fs.exists(&candidate) {
             return candidate;
         }
     }
@@ -132,12 +129,6 @@ pub(crate) fn file_name(path: &Path) -> String {
         .unwrap_or_else(|| path.display().to_string())
 }
 
-fn rfc3339(instant: OffsetDateTime) -> String {
-    instant
-        .format(&Rfc3339)
-        .unwrap_or_else(|_| instant.to_string())
-}
-
 #[cfg(test)]
 mod tests {
     use std::fs;
@@ -149,6 +140,7 @@ mod tests {
     use super::{append, preserve_corrupt_live, read_bak_meta};
     use crate::atomic_write::CampaignPaths;
     use crate::fs_ops::StdFs;
+    use crate::pipeline::Pipeline;
     use crate::test_support::{Op, ScriptedFs};
 
     fn describe_evidence(corrupt: Option<&std::path::Path>) -> Vec<String> {
@@ -174,23 +166,16 @@ mod tests {
         let (_temp, _root, paths) = campaign_dir();
         let fs = &StdFs;
         let now = || instant("2026-03-04T05:06:07Z");
+        let io = Pipeline::new(fs, &now);
 
         append(
-            fs,
+            &io,
             &paths,
-            &now,
             "Live file corrupt",
             &["preserved as x".to_owned()],
         )
         .expect("append");
-        append(
-            fs,
-            &paths,
-            &now,
-            "Orphans quarantined",
-            &["pin p".to_owned()],
-        )
-        .expect("append");
+        append(&io, &paths, "Orphans quarantined", &["pin p".to_owned()]).expect("append");
 
         let report = fs::read_to_string(&paths.report).expect("report");
         assert!(report.starts_with("# PlotPin recovery report"));
@@ -204,16 +189,11 @@ mod tests {
         let (_temp, root, paths) = campaign_dir();
         fs::write(&paths.live, b"broken").expect("seed live");
         let now = || instant("2026-03-04T05:06:07Z");
+        let io = Pipeline::new(&StdFs, &now);
 
-        let corrupt = preserve_corrupt_live(
-            &StdFs,
-            &paths,
-            &now,
-            "Live file corrupt",
-            &describe_evidence,
-        )
-        .expect("preserve")
-        .expect("live existed");
+        let corrupt = preserve_corrupt_live(&io, &paths, "Live file corrupt", &describe_evidence)
+            .expect("preserve")
+            .expect("live existed");
 
         assert_eq!(fs::read(&corrupt).unwrap(), b"broken");
         assert!(paths.live.exists());
@@ -230,25 +210,14 @@ mod tests {
         let (_temp, _root, paths) = campaign_dir();
         fs::write(&paths.live, b"broken").expect("seed live");
         let now = || instant("2026-03-04T05:06:07Z");
+        let io = Pipeline::new(&StdFs, &now);
 
-        let first = preserve_corrupt_live(
-            &StdFs,
-            &paths,
-            &now,
-            "Live file corrupt",
-            &describe_evidence,
-        )
-        .expect("first")
-        .expect("live");
-        let second = preserve_corrupt_live(
-            &StdFs,
-            &paths,
-            &now,
-            "Live file corrupt",
-            &describe_evidence,
-        )
-        .expect("second")
-        .expect("live");
+        let first = preserve_corrupt_live(&io, &paths, "Live file corrupt", &describe_evidence)
+            .expect("first")
+            .expect("live");
+        let second = preserve_corrupt_live(&io, &paths, "Live file corrupt", &describe_evidence)
+            .expect("second")
+            .expect("live");
 
         assert_ne!(first, second);
     }
@@ -259,21 +228,16 @@ mod tests {
         fs::write(&paths.live, b"broken").expect("seed live");
         let now = || instant("2026-03-04T05:06:07Z");
         let scripted = ScriptedFs::new();
+        let io = Pipeline::new(&scripted, &now);
 
-        let corrupt = preserve_corrupt_live(
-            &scripted,
-            &paths,
-            &now,
-            "Live file corrupt",
-            &describe_evidence,
-        )
-        .expect("preserve")
-        .expect("live existed");
+        let corrupt = preserve_corrupt_live(&io, &paths, "Live file corrupt", &describe_evidence)
+            .expect("preserve")
+            .expect("live existed");
 
         let ops = scripted.recorded_ops();
         let report_write = ops
             .iter()
-            .position(|op| *op == Op::WriteBakMeta)
+            .position(|op| *op == Op::WriteReport)
             .expect("report write recorded");
         let evidence_copy = ops
             .iter()
@@ -291,15 +255,10 @@ mod tests {
         let (_temp, root, paths) = campaign_dir();
         fs::write(&paths.live, b"broken").expect("seed live");
         let now = || instant("2026-03-04T05:06:07Z");
-        let scripted = ScriptedFs::new().failing(Op::WriteBakMeta);
+        let scripted = ScriptedFs::new().failing(Op::WriteReport);
+        let io = Pipeline::new(&scripted, &now);
 
-        let result = preserve_corrupt_live(
-            &scripted,
-            &paths,
-            &now,
-            "Live file corrupt",
-            &describe_evidence,
-        );
+        let result = preserve_corrupt_live(&io, &paths, "Live file corrupt", &describe_evidence);
 
         assert!(result.is_err());
         let corrupt_copies = fs::read_dir(&root)
@@ -323,12 +282,14 @@ mod tests {
             br#"{"rotatedAt":"2026-03-04T05:06:07Z","previousSize":12}"#,
         )
         .expect("meta");
+        let now = || instant("2026-03-04T05:06:07Z");
+        let io = Pipeline::new(&StdFs, &now);
 
-        let meta = read_bak_meta(&StdFs, &paths).expect("meta readable");
+        let meta = read_bak_meta(&io, &paths).expect("meta readable");
         assert_eq!(meta.rotated_at, "2026-03-04T05:06:07Z");
         assert_eq!(meta.previous_size, 12);
 
         fs::write(&paths.bak_meta, b"{torn").expect("torn meta");
-        assert!(read_bak_meta(&StdFs, &paths).is_none());
+        assert!(read_bak_meta(&io, &paths).is_none());
     }
 }

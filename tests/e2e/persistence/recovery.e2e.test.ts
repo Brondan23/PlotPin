@@ -6,7 +6,6 @@
  * recovery event leaves a report entry and every byte of evidence survives.
  */
 import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { parseCampaignJson } from '../../../src/domain/load.js';
 import { serializeCampaignDoc } from '../../../src/domain/serialize.js';
@@ -141,7 +140,7 @@ describe('storage seam recovery E2E', () => {
     const corrupt = corruptFiles(dir);
     expect(corrupt).toHaveLength(1);
     expect(readCampaignFile(dir, corrupt[0] ?? '')).toBe('{truncated');
-    expect(report(dir)).toContain('Invalid live file preserved before save');
+    expect(report(dir)).toContain('Invalid live file kept as evidence before save');
   });
 
   it('RE6 a stale lock is reported and never modified by load', async () => {
@@ -223,6 +222,5 @@ describe('storage seam recovery E2E', () => {
     // No blank Campaign may be booted over the (empty) folder.
     const files = readdirSync(dir);
     expect(files).toEqual(['campaign.recovery-report.md']);
-    expect(join(dir, 'campaign.json')).not.toBe(files[0]);
   });
 });

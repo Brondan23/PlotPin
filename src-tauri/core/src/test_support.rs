@@ -27,6 +27,7 @@ pub enum Op {
     SyncTmp,
     CopyLiveToBak,
     WriteBakMeta,
+    WriteReport,
     RenameTmpToLive,
     SyncDir,
 }
@@ -53,6 +54,7 @@ impl Op {
             Op::SyncTmp => "sync-tmp",
             Op::CopyLiveToBak => "copy-live-to-bak",
             Op::WriteBakMeta => "write-bak-meta",
+            Op::WriteReport => "write-report",
             Op::RenameTmpToLive => "rename-tmp-to-live",
             Op::SyncDir => "sync-dir",
         }
@@ -213,7 +215,11 @@ impl FsOps for ScriptedFs {
     }
 
     fn write_file(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
-        let _scope = self.note(Op::WriteBakMeta)?;
+        let op = match path.file_name().and_then(|name| name.to_str()) {
+            Some("campaign.recovery-report.md") => Op::WriteReport,
+            _ => Op::WriteBakMeta,
+        };
+        let _scope = self.note(op)?;
         self.inner.write_file(path, bytes)
     }
 

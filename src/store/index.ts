@@ -127,6 +127,11 @@ const initialState = {
 } satisfies Omit<AppState, keyof SessionActions>;
 
 /** Pure mapping from a load decision to the next store slices. */
+/** The slices a non-hydrating load result leaves exactly as they were. */
+function unchangedSession(state: AppState): Pick<AppState, 'campaign' | 'ui' | 'undo'> {
+  return { campaign: state.campaign, ui: state.ui, undo: state.undo };
+}
+
 export function stateForLoadResult(
   state: AppState,
   dir: string,
@@ -151,8 +156,7 @@ export function stateForLoadResult(
       };
     case 'recoverable':
       return {
-        campaign: state.campaign,
-        ui: state.ui,
+        ...unchangedSession(state),
         status: {
           ...state.status,
           recovery: {
@@ -165,12 +169,10 @@ export function stateForLoadResult(
             restoreError: null,
           },
         },
-        undo: state.undo,
       };
     case 'safe-mode':
       return {
-        campaign: state.campaign,
-        ui: state.ui,
+        ...unchangedSession(state),
         status: {
           ...state.status,
           recovery: {
@@ -182,12 +184,10 @@ export function stateForLoadResult(
             lock: result.lock,
           },
         },
-        undo: state.undo,
       };
     case 'invalid':
       return {
-        campaign: state.campaign,
-        ui: state.ui,
+        ...unchangedSession(state),
         status: {
           ...state.status,
           recovery: {
@@ -197,17 +197,14 @@ export function stateForLoadResult(
             issues: result.issues,
           },
         },
-        undo: state.undo,
       };
     case 'failed':
       return {
-        campaign: state.campaign,
-        ui: state.ui,
+        ...unchangedSession(state),
         status: {
           ...state.status,
           recovery: { kind: 'failed', dir, detail: result.error.message },
         },
-        undo: state.undo,
       };
   }
 }
