@@ -198,4 +198,16 @@ describe('deletion session (INV-4)', () => {
 
     expect(state.undo).toHaveLength(100);
   });
+
+  it('DS13 a structurally identical save document still hardens the deletion', () => {
+    const { doc, pin } = session();
+    let state = startDeletionSession(doc);
+
+    state = requestDelete(state, { entity: 'pin', id: pin.id });
+    state = confirmDeletions(state);
+    state = markSaveSucceeded(state, structuredClone(state.doc));
+
+    expect(state.pending).toEqual([]);
+    expect(state.confirmed).toBe(false);
+  });
 });

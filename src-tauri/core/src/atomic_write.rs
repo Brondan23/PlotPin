@@ -53,11 +53,8 @@ pub(crate) fn save_with(
     let paths = CampaignPaths::for_dir(dir)?;
     validate_campaign(&paths.root, json)?;
 
-    let mut previous_bak_at = None;
-    write_tmp_and_commit(&io, &paths, json, || {
-        previous_bak_at = rotate_previous_live(&io, &paths)?;
-        Ok(())
-    })?;
+    let previous_bak_at =
+        write_tmp_and_commit(&io, &paths, json, || rotate_previous_live(&io, &paths))?;
 
     Ok(SaveReceipt {
         saved_at: rfc3339(io.now()),
@@ -70,12 +67,12 @@ pub(crate) fn save_with(
 ///
 /// Both save and restore use this one shape, so the crash boundary set is identical:
 /// no caller can commit a partial file or skip the directory fsync.
-pub(crate) fn write_tmp_and_commit(
+pub(crate) fn write_tmp_and_commit<T>(
     io: &Pipeline<'_>,
     paths: &CampaignPaths,
     text: &str,
-    before_commit: impl FnOnce() -> Result<(), CoreError>,
-) -> Result<(), CoreError> {
+    before_commit: impl FnOnce() -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
     // Step 3: fresh tmp file, written and fsynced before anything rotates.
     io.fs
         .remove_if_present(&paths.tmp)
@@ -92,7 +89,7 @@ pub(crate) fn write_tmp_and_commit(
         .map_err(|error| CoreError::io("sync-tmp", &error))?;
     drop(tmp);
 
-    before_commit()?;
+    let outcome = before_commit()?;
 
     // Steps 5–6: commit, then flush the directory entry.
     io.fs
@@ -101,7 +98,7 @@ pub(crate) fn write_tmp_and_commit(
     io.fs
         .sync_dir(&paths.root)
         .map_err(|error| CoreError::io("sync-dir", &error))?;
-    Ok(())
+    Ok(outcome)
 }
 
 /// Step 4: rotate the previous live file into the single `.bak` slot.

@@ -126,12 +126,12 @@ const initialState = {
   },
 } satisfies Omit<AppState, keyof SessionActions>;
 
-/** Pure mapping from a load decision to the next store slices. */
 /** The slices a non-hydrating load result leaves exactly as they were. */
 function unchangedSession(state: AppState): Pick<AppState, 'campaign' | 'ui' | 'undo'> {
   return { campaign: state.campaign, ui: state.ui, undo: state.undo };
 }
 
+/** Pure mapping from a load decision to the next store slices. */
 export function stateForLoadResult(
   state: AppState,
   dir: string,

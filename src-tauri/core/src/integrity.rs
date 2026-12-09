@@ -52,12 +52,13 @@ impl IntegrityIssue {
     }
 }
 
-/// Classify and repair a schema-validated document in one walk.
+/// Classify and repair a schema-validated document.
 ///
 /// Duplicate ids are hard failures and short-circuit before `doc` is touched.
-/// Otherwise every dangling reference is removed and returned as a quarantine
-/// finding; a clean document is left unchanged. Reporting and repair therefore
-/// share one traversal and cannot drift apart.
+/// Otherwise the duplicate-id scan is followed by one reference walk that removes
+/// every dangling reference and returns its quarantine finding; a clean document is
+/// left unchanged. Reporting and repair share that reference walk, so they cannot
+/// drift apart.
 pub(crate) fn sanitize(doc: &mut Value) -> Vec<IntegrityIssue> {
     let mut issues = Vec::new();
     check_duplicate_ids(doc, &mut issues);

@@ -345,6 +345,7 @@ be silent instead of loud.
 | DS10 | the save view keeps unrelated edits made after the soft deletion |
 | DS11 | a save that began before confirmation cannot harden the deletion |
 | DS12 | the undo history is capped at 100 entries |
+| DS13 | a structurally identical save document still hardens the deletion |
 
 ### 4.18 Campaign loader (`tests/store/campaignLoader.test.ts`)
 

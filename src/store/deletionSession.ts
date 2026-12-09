@@ -107,6 +107,14 @@ export function confirmDeletions(state: DeletionSessionState): DeletionSessionSt
   return { ...state, confirmed: true, dirty: true };
 }
 
+/** Whether the saved document contains the confirmed post-delete state. */
+function isConfirmationDocument(saved: CampaignDoc, current: CampaignDoc): boolean {
+  // The normal path passes the exact reference returned by documentForSave.
+  // A structurally identical copy is equally safe to finalize, so accept it too
+  // rather than leaving the session dirty forever.
+  return saved === current || JSON.stringify(saved) === JSON.stringify(current);
+}
+
 /** A save of the confirmed post-delete state succeeded: the deletion is now hard. */
 export function markSaveSucceeded(
   state: DeletionSessionState,
@@ -116,7 +124,7 @@ export function markSaveSucceeded(
     // A save triggered by unrelated edits must not harden an unconfirmed deletion.
     return { ...state, dirty: false };
   }
-  if (saved !== state.doc) {
+  if (!isConfirmationDocument(saved, state.doc)) {
     // The save began before confirmation (or before a later edit), so it wrote a
     // document that still contained the entity. Keep the inverse: only a save of
     // the post-delete state may harden the deletion (INV-4).

@@ -2,5 +2,5 @@
   "identifier": "main",
   "description": "Minimal capability for the PlotPin shell. Grant permissions only alongside the feature that needs them.",
   "windows": ["main"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-close"]
 }

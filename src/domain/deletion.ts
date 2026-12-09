@@ -130,17 +130,18 @@ function deletePanel(doc: CampaignDoc, panelId: Uuid): CommandOutcome {
     .filter(({ link }) => link.fromId === panelId || link.toId === panelId);
 
   const panelRefs: PanelRef[] = [];
+  const markers: Marker[] = [];
   for (const marker of doc.markers) {
-    if (!marker.panelIds.includes(panelId)) continue;
+    const kept: Uuid[] = [];
     marker.panelIds.forEach((id, index) => {
-      if (id === panelId) panelRefs.push({ markerId: marker.id, panelId, index });
+      if (id === panelId) {
+        panelRefs.push({ markerId: marker.id, panelId, index });
+      } else {
+        kept.push(id);
+      }
     });
+    markers.push(kept.length === marker.panelIds.length ? marker : { ...marker, panelIds: kept });
   }
-  const markers = doc.markers.map((marker) =>
-    marker.panelIds.includes(panelId)
-      ? { ...marker, panelIds: marker.panelIds.filter((id) => id !== panelId) }
-      : marker,
-  );
 
   const removal = new Set(links.map(({ index }) => index));
   return {

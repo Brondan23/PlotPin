@@ -207,12 +207,13 @@ quarantined (schema draft §9 rule 1: no user-data laundering).
   (close the window, write nothing).
 - **Safe Mode** (both invalid): read-only repair view with the raw
   JSON. External repair, then *Retry load*. Nothing is auto-written.
-- **Quarantine + report (INV-3):** orphans, unknown fields, and
-  integrity failures (S3, F1-style) are quarantined into
+- **Quarantine + report (INV-3):** orphans and integrity failures
+  (S3, F1-style) are quarantined into
   `campaign.recovery-report.md` with per-item reason and disposition,
   per the boundary in §5.1 (quarantine-and-continue vs. fallback) —
-  either way, nothing is dropped silently. The report is the record,
-  and it survives session restart.
+  either way, nothing is dropped silently. Unknown fields are kept
+  verbatim, never injected into the report (they are not defects).
+  The report is the record, and it survives session restart.
 
 Acceptance sentence for the whole tree: **no branch leaves the folder
 with fewer valid bytes than it found.**
