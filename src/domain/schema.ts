@@ -51,8 +51,19 @@ export type IntegrityRule =
 /** Rule ids on integrity issues are always `integrity:`-prefixed. */
 export type IntegrityIssueRule = `integrity:${IntegrityRule}`;
 
+/**
+ * How the loader must treat an integrity finding. Mirrors the Rust core's
+ * `IntegritySeverity` exactly (same rule names, same classification) so the two
+ * S3 implementations cannot drift silently:
+ * - `duplicate-id` and a party position naming a missing Map are `hard` — the
+ *   document cannot hydrate coherently;
+ * - every other orphan is `quarantine` — drop the reference, report it, continue.
+ */
+export type IntegritySeverity = 'quarantine' | 'hard';
+
 export interface IntegrityIssue extends ValidationIssue {
   readonly rule: IntegrityIssueRule;
+  readonly severity: IntegritySeverity;
 }
 
 export type CampaignValidation =
@@ -72,8 +83,13 @@ function schemaIssue(path: string, keyword: string, message: string): Validation
   return { path, rule: `schema:${keyword}`, message };
 }
 
-function integrityIssue(path: string, rule: IntegrityRule, message: string): IntegrityIssue {
-  return { path, rule: `integrity:${rule}`, message };
+function integrityIssue(
+  path: string,
+  rule: IntegrityRule,
+  message: string,
+  severity: IntegritySeverity = 'quarantine',
+): IntegrityIssue {
+  return { path, rule: `integrity:${rule}`, message, severity };
 }
 
 function stringParam(error: SchemaError, key: string): string | undefined {
@@ -160,7 +176,7 @@ export function checkReferentialIntegrity(doc: CampaignDoc): readonly IntegrityI
   const claimId = (id: string, path: string): void => {
     const firstPath = seen.get(id);
     if (firstPath !== undefined) {
-      issues.push(integrityIssue(path, 'duplicate-id', `duplicate id "${id}" (already at ${firstPath})`));
+      issues.push(integrityIssue(path, 'duplicate-id', `duplicate id "${id}" (already at ${firstPath})`, 'hard'));
       return;
     }
     seen.set(id, path);
@@ -287,7 +303,10 @@ function registerPartyPosition(
 ): void {
   const partyPath = '/partyPosition';
   if (!mapIds.has(partyPos.mapId)) {
-    issues.push(integrityIssue(`${partyPath}/mapId`, 'orphan-party-map', 'party position references a missing Map'));
+    // Hard, mirroring the core: the current position has no coherent repair when
+    // its Map is missing (repointing would invent a Map). History entries below
+    // stay quarantine — removing a trail entry invents nothing.
+    issues.push(integrityIssue(`${partyPath}/mapId`, 'orphan-party-map', 'party position references a missing Map', 'hard'));
   }
   partyPos.history.forEach((entry, i) => {
     if (!mapIds.has(entry.mapId)) {

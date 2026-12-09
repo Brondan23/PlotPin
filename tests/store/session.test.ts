@@ -1,5 +1,5 @@
 /**
- * Session action cases SS1–SS10 (docs/design/persistence-testing.md).
+ * Session action cases SS1–SS11 (docs/design/persistence-testing.md).
  *
  * Store actions are the only place a load decision becomes hydrated state. Recovery,
  * Safe Mode and hard stops must leave `campaign` untouched: a partial or synthesized
@@ -23,6 +23,7 @@ function resetStore(): void {
       dirty: false,
       saving: 'idle',
       lastSavedAt: null,
+      dir: null,
       lock: { state: 'none' },
       recovery: { kind: 'none' },
     },
@@ -229,5 +230,29 @@ describe('session actions', () => {
     expect(secondSave.json).not.toContain(markerId);
     expect(useAppStore.getState().deletionSession?.undo).toEqual([]);
     expect(useAppStore.getState().deletionSession?.confirmedPending).toEqual([]);
+  });
+
+  it('SS11 saveNow refuses during a recovery surface and for a foreign folder', async () => {
+    const storage = storageWith();
+    await useAppStore.getState().openCampaign(DIR, storage);
+
+    // Wrong folder: the hydrated campaign belongs to DIR, never to another path.
+    expect(await useAppStore.getState().saveNow('/campaigns/other', storage)).toBe('skipped');
+    expect(storage.calls).toEqual([]);
+
+    // Recovery surface for another folder: still hydrated campaign DIR, but the
+    // store is mid-recovery-decision, so saving is refused outright.
+    storage.queueLoad({
+      kind: 'recoverable',
+      liveError: 'truncated',
+      bakJson: F0_JSON,
+      bakRotatedAt: null,
+      warnings: [],
+      lock: NO_LOCK,
+    });
+    await useAppStore.getState().openCampaign('/campaigns/other', storage);
+    expect(useAppStore.getState().status.recovery.kind).toBe('recoverable');
+    expect(await useAppStore.getState().saveNow(DIR, storage)).toBe('skipped');
+    expect(storage.calls).toEqual([]);
   });
 });

@@ -82,6 +82,13 @@ export interface StatusState {
   saving: SaveState;
   lastSavedAt: IsoTimestamp | null;
   /**
+   * Folder of the currently hydrated campaign, or null before the first load.
+   * `saveNow` refuses to write to any other folder: a failed load of folder B
+   * leaves folder A's campaign hydrated, and saving it into B would persist
+   * stale bytes under the wrong folder.
+   */
+  dir: string | null;
+  /**
    * Lock observed by the last load. Load never acquires, takes over or deletes a
    * lock; blocking and takeover land with pp-00013, which reads this field.
    */
@@ -152,6 +159,7 @@ const initialState = {
     dirty: false,
     saving: 'idle',
     lastSavedAt: null,
+    dir: null,
     lock: { state: 'none' },
     recovery: { kind: 'none' },
   },
@@ -186,6 +194,7 @@ export function stateForLoadResult(
           ...state.status,
           dirty: false,
           saving: 'idle',
+          dir,
           lock: result.lock,
           recovery: { kind: 'none' },
         },
@@ -345,6 +354,13 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   async saveNow(dir, storage) {
+    const current = get();
+    // Refuse while a recovery surface is up, or when `dir` is not the hydrated
+    // campaign's folder: `campaign` can belong to a previously loaded folder
+    // while a failed load left a recovery decision for this one.
+    if (current.status.recovery.kind !== 'none') return 'skipped';
+    if (current.status.dir !== null && current.status.dir !== dir) return 'skipped';
+
     const saver = createCampaignSaver({
       dir,
       storage,

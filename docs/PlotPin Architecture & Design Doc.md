@@ -252,6 +252,7 @@ interface RootStore {
     dirty: boolean;
     saving: 'idle' | 'saving' | 'failed';
     lastSavedAt: IsoTimestamp | null;
+    dir: string | null;                          // hydrated campaign's folder; saveNow refuses others
     lock: LockStatus;                            // last observed lock; load never acquires it
     recovery: RecoveryState;                     // discriminated; kind 'none' when healthy
   };

@@ -26,6 +26,7 @@ function resetStore(): void {
       dirty: false,
       saving: 'idle',
       lastSavedAt: null,
+      dir: null,
       lock: { state: 'none' },
       recovery: { kind: 'none' },
     },
@@ -51,6 +52,7 @@ describe('RecoverySurface', () => {
         dirty: false,
         saving: 'idle',
         lastSavedAt: null,
+        dir: null,
         lock: NO_LOCK,
         recovery: {
           kind: 'recoverable',
@@ -82,6 +84,7 @@ describe('RecoverySurface', () => {
         dirty: false,
         saving: 'idle',
         lastSavedAt: null,
+        dir: null,
         lock: NO_LOCK,
         recovery: {
           kind: 'recoverable',
@@ -119,6 +122,7 @@ describe('RecoverySurface', () => {
         dirty: false,
         saving: 'idle',
         lastSavedAt: null,
+        dir: null,
         lock: NO_LOCK,
         recovery: {
           kind: 'recoverable',
@@ -151,6 +155,7 @@ describe('RecoverySurface', () => {
         dirty: false,
         saving: 'idle',
         lastSavedAt: null,
+        dir: null,
         lock: NO_LOCK,
         recovery: {
           kind: 'recoverable',
@@ -182,6 +187,7 @@ describe('RecoverySurface', () => {
         dirty: false,
         saving: 'idle',
         lastSavedAt: null,
+        dir: null,
         lock: NO_LOCK,
         recovery: {
           kind: 'safe-mode',
@@ -210,6 +216,7 @@ describe('RecoverySurface', () => {
         dirty: false,
         saving: 'idle',
         lastSavedAt: null,
+        dir: null,
         lock: NO_LOCK,
         recovery: {
           kind: 'invalid',

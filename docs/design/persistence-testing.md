@@ -376,6 +376,7 @@ be silent instead of loud.
 | SS8 | a bridge failure is surfaced as a failed load, not a hydrate |
 | SS9 | a loaded outcome keeps the observed lock without enforcing it yet |
 | SS10 | the save path restores unconfirmed deletions and hardens confirmed ones (INV-4) |
+| SS11 | saveNow refuses during a recovery surface and for a foreign folder |
 
 ### 4.20 Recovery surface (`tests/ui/RecoverySurface.test.tsx`)
 
