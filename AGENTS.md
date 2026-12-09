@@ -6,13 +6,13 @@ This file governs agent behaviour. Frozen product contracts in `docs/` outrank i
 
 ## Working model
 
-Branch for every change. Never commit to `main`. Use `pp-<NNNNN>-<slug>` when an issue number exists or the change touches `src/`, `src-tauri/`, or `schemas/`. Short descriptive names (`docs-…`, `chore-…`) suffice for the rest. After a merge, fast-forward local `main` to `origin/main`. Merge only on explicit instruction.
+Branch for every change. Never commit to `main`. Use `pp-<NNNNN>-<slug>` when an issue number exists; use a short descriptive name (`docs-…`, `chore-…`) otherwise. After a merge, fast-forward local `main` to `origin/main`. Merge only on explicit instruction. Done means: the tier verify steps pass, docs match any contract change in the same commit, and every invariant touched has its test run.
 
 | Tier | Applies to | Verify | Review |
 |------|-----------|--------|--------|
-| Fast | Docs, config, typo fixes. No `src/`, `src-tauri/`, `schemas/` | Typecheck/lint only if the change touches code or config they cover. Re-read the diff. | Self-check. No `code-review` loop. |
-| Standard | `src/` changes that do not touch INV-1..6 | `npm run typecheck`, `npm run lint`, targeted tests for the touched area | One `code-review` pass. Fix blockers, re-check, then PR-ready. |
-| Heavy | Touches INV-1..6, Rust core, `playerProjection.ts`, or schema | Standard, plus INV-1..6 tests for the touched invariant and schema round-trip | Review loop until zero findings. CI green before PR opens. |
+| Fast | README, typos, prose docs. No contract text, no `src/`, `src-tauri/`, `schemas/`, no lint or build config | Run typecheck/lint only when the change touches files those commands read (lint config, tsconfig, `package.json`). Record the checks done. | Self-check. No `code-review` loop. |
+| Standard | `src/` changes that do not touch INV-1..6, plus lint or build config changes | `npm run typecheck`, `npm run lint`, targeted tests for the touched area | One `code-review` pass. Fix blockers, re-check, then PR-ready. |
+| Heavy | Touches INV-1..6, Rust core, `playerProjection.ts`, schema JSON, or contract text in Technical Specification §4–5 or the Schema doc | Standard, plus INV-1..6 tests for the touched invariant and schema round-trip | Review loop until zero findings. CI green before PR opens. |
 
 Build in dependency order when starting a layer from scratch: `domain/` → Rust core + `storage/` → `viewport/` → React shell + store → panels/lookup/links/recovery → Playwright E2E. Each layer compiles and tests green before the next.
 
