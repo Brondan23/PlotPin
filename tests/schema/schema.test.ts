@@ -147,6 +147,13 @@ describe('campaign.json schema binding (pp-00004, frozen 2026-11-30)', () => {
       expect(invalidResult(doc).some((issue) => issue.rule === 'integrity:orphan-link-endpoint')).toBe(true);
     });
 
+    it('accepts an Event Link endpoint that is a Map (mirrors the core entity set)', () => {
+      const doc = baseDoc();
+      must(doc.journalLinks[0], 'link').toId = must(doc.maps[0], 'map').id;
+      const issues = checkReferentialIntegrity(doc);
+      expect(issues.some((issue) => issue.rule === 'integrity:orphan-link-endpoint')).toBe(false);
+    });
+
     it('rejects an orphaned Route -> Map reference', () => {
       const doc = baseDoc();
       must(doc.routes[0], 'route').mapId = '00000000-0000-4000-8000-000000000003';

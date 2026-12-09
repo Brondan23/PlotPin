@@ -6,8 +6,9 @@
  * so a failed save or an undo restores the entity exactly (identity, position, links
  * and panel references).
  *
- * This module is pure state: it never touches storage, timers or React. pp-00019
- * wires `dirty` to the autosave scheduler and the confirmation dialog.
+ * This module is pure state: it never touches storage, timers or React. The store
+ * (`src/store/index.ts`) owns the session instance, derives `campaign` from it, and
+ * wires `documentForSave`/`markSaveSucceeded` into the save path.
  */
 import type { CampaignDoc } from '../domain/campaign.js';
 import {

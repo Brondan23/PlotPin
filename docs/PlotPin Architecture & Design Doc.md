@@ -246,12 +246,26 @@ Contrary to naive last-write rotation, `.bak` holds **the newest file proven val
 
 ```typescript
 interface RootStore {
-  ui:        { activeMapId: Uuid; selection: Uuid[]; lookup: LookupState; modals: … };
+  ui:        { activeMapId: Uuid | null; selection: Uuid[]; lookup: { open: boolean; query: string } };
   campaign:  CampaignDoc | null;                 // hydrated domain state, serializable 1:1
-  status:    { dirty: boolean; saving: SaveState; lastSavedAt: ts; recovery?: RecoveryState };
-  undo:      { past: Command[]; future: Command[] };   // D2, cap 100, coalesce text
+  status:    {
+    dirty: boolean;
+    saving: 'idle' | 'saving' | 'failed';
+    lastSavedAt: IsoTimestamp | null;
+    lock: LockStatus;                            // last observed lock; load never acquires it
+    recovery: RecoveryState;                     // discriminated; kind 'none' when healthy
+  };
+  undo:      { past: unknown[]; future: unknown[] };  // entry type owned by the command layer
+  deletionSession: DeletionSessionState | null;     // INV-4 soft-delete tracking; null until hydrated
 }
 ```
+
+The store also carries the `SessionActions` (`openCampaign`, `restoreBackup`,
+`retryLoad`, `requestDelete`, `undoDelete`, `redoDelete`, `confirmPendingDeletions`,
+`saveNow`) defined alongside the shape in `src/store/index.ts`. `campaign` mirrors
+`deletionSession.doc` after hydration; saves serialize `documentForSave(session)` so
+unconfirmed deletions never reach disk, and `markSaveSucceeded(session, savedJson)`
+hardens confirmed deletions only when the written bytes match.
 
 **Authoring flow (normative sequence — every mutation without exception):**
 

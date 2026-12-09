@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { CampaignDoc, IsoTimestamp, Uuid } from '../domain/campaign.js';
+import type { DeletionTarget } from '../domain/deletion.js';
 import type { ValidationIssue } from '../domain/schema.js';
 import type { LockStatus, StorageClient } from '../storage/StorageClient.js';
 import {
@@ -7,6 +8,18 @@ import {
   restoreCampaignBackup,
   type CampaignLoadResult,
 } from './campaignLoader.js';
+import {
+  confirmDeletions as confirmSessionDeletions,
+  documentForSave,
+  markSaveFailed,
+  markSaveSucceeded,
+  redo as redoDeletionSession,
+  requestDelete as requestSessionDelete,
+  startDeletionSession,
+  undo as undoDeletionSession,
+  type DeletionSessionState,
+} from './deletionSession.js';
+import { createCampaignSaver } from './campaignSaver.js';
 
 /**
  * Store shape reserved by Architecture Doc §5.5. Only serializable domain state
@@ -95,6 +108,20 @@ export interface SessionActions {
   restoreBackup(storage: StorageClient): Promise<'restored' | 'failed' | 'no-recovery'>;
   /** Retry the load for the folder currently on a recovery surface. */
   retryLoad(storage: StorageClient): Promise<CampaignLoadResult['kind'] | 'no-recovery'>;
+  /** Soft-delete a Pin or panel (INV-4: undoable until confirm + successful save). */
+  requestDelete(target: DeletionTarget): void;
+  /** Undo the most recent soft deletion. */
+  undoDelete(): void;
+  /** Re-apply the most recently undone deletion. */
+  redoDelete(): void;
+  /** Confirm all pending deletions, marking them dirty for the next save. */
+  confirmPendingDeletions(): void;
+  /**
+   * Save the current campaign through the INV-4-aware path: unconfirmed deletions
+   * are restored in the save view, and only a save whose bytes match the confirmed
+   * view hardens those deletions.
+   */
+  saveNow(dir: string, storage: StorageClient): Promise<'saved' | 'invalid' | 'failed' | 'error' | 'skipped'>;
 }
 
 export type AppState = {
@@ -102,6 +129,8 @@ export type AppState = {
   campaign: CampaignDoc | null;
   status: StatusState;
   undo: UndoState;
+  /** INV-4 deletion session; null until a campaign hydrates. */
+  deletionSession: DeletionSessionState | null;
 } & SessionActions;
 
 /**
@@ -130,11 +159,12 @@ const initialState = {
     past: [],
     future: [],
   },
+  deletionSession: null,
 } satisfies Omit<AppState, keyof SessionActions>;
 
 /** The slices a non-hydrating load result leaves exactly as they were. */
-function unchangedSession(state: AppState): Pick<AppState, 'campaign' | 'ui' | 'undo'> {
-  return { campaign: state.campaign, ui: state.ui, undo: state.undo };
+function unchangedSession(state: AppState): Pick<AppState, 'campaign' | 'ui' | 'undo' | 'deletionSession'> {
+  return { campaign: state.campaign, ui: state.ui, undo: state.undo, deletionSession: state.deletionSession };
 }
 
 /** Pure mapping from a load decision to the next store slices. */
@@ -142,7 +172,7 @@ export function stateForLoadResult(
   state: AppState,
   dir: string,
   result: CampaignLoadResult,
-): Pick<AppState, 'campaign' | 'ui' | 'status' | 'undo'> {
+): Pick<AppState, 'campaign' | 'ui' | 'status' | 'undo' | 'deletionSession'> {
   switch (result.kind) {
     case 'loaded':
       return {
@@ -160,6 +190,7 @@ export function stateForLoadResult(
           recovery: { kind: 'none' },
         },
         undo: { past: [], future: [] },
+        deletionSession: startDeletionSession(result.doc),
       };
     case 'recoverable':
       return {
@@ -261,5 +292,86 @@ export const useAppStore = create<AppState>((set, get) => ({
     const result = await loadCampaign(dir, storage);
     set((state) => stateForLoadResult(state, dir, result));
     return result.kind;
+  },
+
+  requestDelete(target) {
+    const session = get().deletionSession;
+    if (session === null) return;
+    const next = requestSessionDelete(session, target);
+    set((state) => ({
+      deletionSession: next,
+      campaign: next.doc,
+      status: { ...state.status, dirty: next.dirty || state.status.dirty },
+    }));
+  },
+
+  undoDelete() {
+    const session = get().deletionSession;
+    if (session === null) return;
+    const next = undoDeletionSession(session);
+    set((state) => ({
+      deletionSession: next,
+      campaign: next.doc,
+      status: { ...state.status, dirty: next.dirty || state.status.dirty },
+    }));
+  },
+
+  redoDelete() {
+    const session = get().deletionSession;
+    if (session === null) return;
+    const next = redoDeletionSession(session);
+    set((state) => ({
+      deletionSession: next,
+      campaign: next.doc,
+      status: { ...state.status, dirty: next.dirty || state.status.dirty },
+    }));
+  },
+
+  confirmPendingDeletions() {
+    const session = get().deletionSession;
+    if (session === null) return;
+    const next = confirmSessionDeletions(session);
+    set((state) => ({
+      deletionSession: next,
+      status: { ...state.status, dirty: next.dirty },
+    }));
+  },
+
+  async saveNow(dir, storage) {
+    const state = get();
+    const session = state.deletionSession;
+    const saver = createCampaignSaver({
+      dir,
+      storage,
+      getCampaign: () => (session !== null ? documentForSave(session) : state.campaign),
+    });
+    try {
+      const outcome = await saver.saveNow();
+      if (outcome.kind === 'saved') {
+        set((s) => ({
+          deletionSession:
+            s.deletionSession !== null
+              ? markSaveSucceeded(s.deletionSession, outcome.json)
+              : s.deletionSession,
+          status: {
+            ...s.status,
+            dirty: s.deletionSession?.dirty ?? false,
+            saving: 'idle',
+            lastSavedAt: outcome.savedAt,
+          },
+        }));
+      } else if (outcome.kind === 'failed' || outcome.kind === 'error') {
+        set((s) => ({
+          deletionSession:
+            s.deletionSession !== null ? markSaveFailed(s.deletionSession) : s.deletionSession,
+          status: { ...s.status, saving: outcome.kind === 'error' ? 'failed' : s.status.saving },
+        }));
+      } else if (outcome.kind === 'invalid') {
+        set((s) => ({ status: { ...s.status, saving: 'failed' } }));
+      }
+      return outcome.kind;
+    } finally {
+      saver.dispose();
+    }
   },
 }));

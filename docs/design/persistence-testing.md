@@ -269,7 +269,7 @@ be silent instead of loud.
 | IN2 | an orphan `panelId` is quarantined, reported and removed |
 | IN3 | an Event Link with a missing endpoint is quarantined with the link |
 | IN4 | a duplicate id is a hard failure and is never quarantined in place |
-| IN5 | a party position on a missing Map is repointed to the first Map |
+| IN5 | a party position on a missing Map is a hard failure and is never repointed |
 | IN6 | removing an orphan Pin also removes the Event Links that referenced it |
 
 ### 4.13 Recovery report and evidence (`core/src/recovery_report.rs`)
@@ -296,6 +296,7 @@ be silent instead of loud.
 | LD7 | a missing live file and backup enter `SafeMode` with no raw text |
 | LD8 | a stale lock is reported and left untouched by load |
 | LD9 | an unreadable live file (I/O or encoding) falls back to the backup |
+| LD11 | unknown fields survive quarantine with their key order intact |
 | RS1 | restore preserves the corrupt live file, commits the backup and reports both |
 | RS2 | restore without a backup is rejected and writes nothing |
 | RS3 | an invalid backup is rejected and the live file is untouched |
@@ -374,6 +375,7 @@ be silent instead of loud.
 | SS7 | `retryLoad` and `restoreBackup` are no-ops without a recovery surface |
 | SS8 | a bridge failure is surfaced as a failed load, not a hydrate |
 | SS9 | a loaded outcome keeps the observed lock without enforcing it yet |
+| SS10 | the save path restores unconfirmed deletions and hardens confirmed ones (INV-4) |
 
 ### 4.20 Recovery surface (`tests/ui/RecoverySurface.test.tsx`)
 

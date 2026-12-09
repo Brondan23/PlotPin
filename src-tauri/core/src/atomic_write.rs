@@ -4,23 +4,21 @@
 //! validation, containment, rotation, fsync — is implementation detail, so there is
 //! exactly one place where the atomic pipeline can be changed.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
 use time::OffsetDateTime;
 
 use crate::error::CoreError;
 use crate::fs_ops::{FsOps, StdFs};
-use crate::pipeline::Pipeline;
+use crate::pipeline::{CampaignWorkspace, Pipeline};
+
+/// Re-exported so existing `crate::atomic_write::CampaignPaths` paths keep working;
+/// the type itself lives with the other folder paths in `pipeline.rs`.
+pub(crate) use crate::pipeline::CampaignPaths;
 use crate::recovery_report;
 use crate::timestamp::rfc3339;
 use crate::validation::validate_campaign;
-
-const LIVE_FILE: &str = "campaign.json";
-const TMP_FILE: &str = "campaign.json.tmp";
-const BAK_FILE: &str = "campaign.json.bak";
-const BAK_META_FILE: &str = "campaign.json.bak.meta";
-const REPORT_FILE: &str = "campaign.recovery-report.md";
 
 /// Proof that a save completed, plus the data the status slice needs.
 #[derive(Debug, Serialize)]
@@ -46,18 +44,19 @@ pub(crate) fn save_with(
     fs: &dyn FsOps,
     now: &dyn Fn() -> OffsetDateTime,
 ) -> Result<SaveReceipt, CoreError> {
-    let io = Pipeline::new(fs, now);
+    let pipeline = Pipeline::new(fs, now);
 
     // Steps 1–2: nothing touches the disk before the document is proven valid and
     // every referenced asset path is contained (INV-2).
     let paths = CampaignPaths::for_dir(dir)?;
     validate_campaign(&paths.root, json)?;
+    let workspace = CampaignWorkspace::new(&pipeline, &paths);
 
     let previous_bak_at =
-        write_tmp_and_commit(&io, &paths, json, || rotate_previous_live(&io, &paths))?;
+        write_tmp_and_commit(&workspace, json, || rotate_previous_live(&workspace))?;
 
     Ok(SaveReceipt {
-        saved_at: rfc3339(io.now()),
+        saved_at: rfc3339(pipeline.now()),
         bytes: json.len() as u64,
         previous_bak_at,
     })
@@ -68,23 +67,26 @@ pub(crate) fn save_with(
 /// Both save and restore use this one shape, so the crash boundary set is identical:
 /// no caller can commit a partial file or skip the directory fsync.
 pub(crate) fn write_tmp_and_commit<T>(
-    io: &Pipeline<'_>,
-    paths: &CampaignPaths,
+    workspace: &CampaignWorkspace<'_>,
     text: &str,
     before_commit: impl FnOnce() -> Result<T, CoreError>,
 ) -> Result<T, CoreError> {
+    let paths = workspace.paths;
     // Step 3: fresh tmp file, written and fsynced before anything rotates.
-    io.fs
+    workspace
+        .fs
         .remove_if_present(&paths.tmp)
         .map_err(|error| CoreError::io("remove-stale-tmp", &error))?;
-    let mut tmp = io
+    let mut tmp = workspace
         .fs
         .create_exclusive(&paths.tmp)
         .map_err(|error| CoreError::io("create-tmp", &error))?;
-    io.fs
+    workspace
+        .fs
         .write_all(&mut tmp, text.as_bytes())
         .map_err(|error| CoreError::io("write-tmp", &error))?;
-    io.fs
+    workspace
+        .fs
         .sync_file(&tmp)
         .map_err(|error| CoreError::io("sync-tmp", &error))?;
     drop(tmp);
@@ -92,10 +94,12 @@ pub(crate) fn write_tmp_and_commit<T>(
     let outcome = before_commit()?;
 
     // Steps 5–6: commit, then flush the directory entry.
-    io.fs
+    workspace
+        .fs
         .rename(&paths.tmp, &paths.live)
         .map_err(|error| CoreError::io("rename-tmp-to-live", &error))?;
-    io.fs
+    workspace
+        .fs
         .sync_dir(&paths.root)
         .map_err(|error| CoreError::io("sync-dir", &error))?;
     Ok(outcome)
@@ -107,76 +111,36 @@ pub(crate) fn write_tmp_and_commit<T>(
 /// file must never displace that proof, so it is validated first; when it fails, it is
 /// preserved as `campaign.json.corrupt-<ts>` evidence and the existing backup is left
 /// alone.
-fn rotate_previous_live(
-    io: &Pipeline<'_>,
-    paths: &CampaignPaths,
-) -> Result<Option<String>, CoreError> {
-    if !io.fs.exists(&paths.live) {
+fn rotate_previous_live(workspace: &CampaignWorkspace<'_>) -> Result<Option<String>, CoreError> {
+    let paths = workspace.paths;
+    if !workspace.fs.exists(&paths.live) {
         return Ok(None);
     }
 
-    let live_text = io
+    let live_text = workspace
         .fs
         .read_to_string(&paths.live)
         .map_err(|error| CoreError::io("read-live-for-rotation", &error))?;
     if !live_file_is_valid(&paths.root, &live_text) {
-        preserve_unrotatable_live(io, paths)?;
+        preserve_unrotatable_live(workspace)?;
         return Ok(None);
     }
 
-    let previous_size = io
+    let previous_size = workspace
         .fs
         .copy(&paths.live, &paths.bak)
         .map_err(|error| CoreError::io("copy-live-to-bak", &error))?;
-    let rotated_at = rfc3339(io.now());
+    let rotated_at = rfc3339(workspace.now());
     let meta = serde_json::json!({
         "rotatedAt": rotated_at,
         "previousSize": previous_size,
     });
     // Advisory: a missing/torn `.bak.meta` degrades the recovery summary, never the
     // payload, so it must not fail the save (paper §4).
-    let _ = io
+    let _ = workspace
         .fs
         .write_file(&paths.bak_meta, format!("{meta}\n").as_bytes());
     Ok(Some(rotated_at))
-}
-
-/// Every path the pipeline uses, derived from one campaign folder.
-///
-/// Callers cannot supply individual paths, so a cross-volume rename is impossible to
-/// express (Tech Spec §5.1 step 3).
-pub(crate) struct CampaignPaths {
-    pub(crate) root: PathBuf,
-    pub(crate) live: PathBuf,
-    pub(crate) tmp: PathBuf,
-    pub(crate) bak: PathBuf,
-    pub(crate) bak_meta: PathBuf,
-    pub(crate) report: PathBuf,
-}
-
-impl CampaignPaths {
-    pub(crate) fn for_dir(dir: &Path) -> Result<Self, CoreError> {
-        let root = dir.canonicalize().map_err(|error| {
-            CoreError::invalid_path(format!(
-                "campaign folder is not usable ({}): {error}",
-                dir.display()
-            ))
-        })?;
-        if !root.is_dir() {
-            return Err(CoreError::invalid_path(format!(
-                "campaign folder is not a directory: {}",
-                root.display()
-            )));
-        }
-        Ok(Self {
-            live: root.join(LIVE_FILE),
-            tmp: root.join(TMP_FILE),
-            bak: root.join(BAK_FILE),
-            bak_meta: root.join(BAK_META_FILE),
-            report: root.join(REPORT_FILE),
-            root,
-        })
-    }
 }
 
 /// A live file may enter `.bak` only when it passes the rotation guard: the same
@@ -191,15 +155,14 @@ fn live_file_is_valid(root: &Path, text: &str) -> bool {
 ///
 /// The report entry is part of the evidence chain, so a report failure aborts the
 /// save before the rename: the old live file is still in place and nothing was lost.
-fn preserve_unrotatable_live(io: &Pipeline<'_>, paths: &CampaignPaths) -> Result<(), CoreError> {
-    let backup_disposition = if io.fs.exists(&paths.bak) {
+fn preserve_unrotatable_live(workspace: &CampaignWorkspace<'_>) -> Result<(), CoreError> {
+    let backup_disposition = if workspace.fs.exists(&workspace.paths.bak) {
         "The existing backup is kept."
     } else {
         "No backup exists yet, so nothing is rotated."
     };
     recovery_report::preserve_corrupt_live(
-        io,
-        paths,
+        workspace,
         "Invalid live file kept as evidence before save",
         &|corrupt| {
             vec![match corrupt {

@@ -166,7 +166,7 @@ export function checkReferentialIntegrity(doc: CampaignDoc): readonly IntegrityI
     seen.set(id, path);
   };
 
-  registerMaps(doc.maps, mapIds, issues, claimId);
+  registerMaps(doc.maps, mapIds, entityIds, issues, claimId);
   registerPanels(doc.panels, panelIds, entityIds, issues, claimId);
   registerMarkers(doc.markers, mapIds, panelIds, issues, entityIds, claimId);
   registerJournalLinks(doc.journalLinks, entityIds, issues, claimId);
@@ -180,16 +180,18 @@ export function checkReferentialIntegrity(doc: CampaignDoc): readonly IntegrityI
 /* Referential scanners (each encapsulates one entity type's checks).  */
 /* ------------------------------------------------------------------ */
 
-/** Register maps, collecting IDs and checking uniqueness (S2). */
+/** Register maps, collecting IDs and checking uniqueness (S2). Map IDs are also entity IDs: an Event Link endpoint may name a Map (mirrors the core's `entity_ids`). */
 function registerMaps(
   maps: CampaignDoc['maps'],
   mapIds: Set<string>,
+  entityIds: Set<string>,
   issues: IntegrityIssue[],
   claimId: (id: string, path: string) => void,
 ): void {
   maps.forEach((map, i) => {
     const path = `/maps/${String(i)}`;
     mapIds.add(map.id);
+    entityIds.add(map.id);
     claimId(map.id, path);
   });
 }

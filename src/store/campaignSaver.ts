@@ -12,8 +12,10 @@
  * The load pipeline performs its own reader-side S3 check so orphan quarantine
  * can be reported before hydration (pp-00014).
  *
- * No store wiring lives here on purpose: `dispatch`/`tick()` integration is
- * pp-00019 and the close guard is pp-00036.
+ * This module never imports the store: `src/store/index.ts` owns the saver
+ * instance, passes `() => documentForSave(session)` as `getCampaign`, and feeds
+ * the written JSON back to `markSaveSucceeded`. The 2 s autosave `tick()` wiring
+ * and the close guard land with pp-00019/pp-00036.
  */
 import type { CampaignDoc } from '../domain/campaign.js';
 import { serializeCampaignDoc } from '../domain/serialize.js';

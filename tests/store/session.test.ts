@@ -1,5 +1,5 @@
 /**
- * Session action cases SS1–SS8 (docs/design/persistence-testing.md).
+ * Session action cases SS1–SS10 (docs/design/persistence-testing.md).
  *
  * Store actions are the only place a load decision becomes hydrated state. Recovery,
  * Safe Mode and hard stops must leave `campaign` untouched: a partial or synthesized
@@ -27,6 +27,7 @@ function resetStore(): void {
       recovery: { kind: 'none' },
     },
     undo: { past: [], future: [] },
+    deletionSession: null,
   });
 }
 
@@ -199,5 +200,34 @@ describe('session actions', () => {
     expect(useAppStore.getState().status.lock).toEqual(lock);
     // Enforcement (blocking / takeover) belongs to pp-00013; load only reports.
     expect(useAppStore.getState().campaign).not.toBeNull();
+  });
+
+  it('SS10 the save path restores unconfirmed deletions and hardens confirmed ones (INV-4)', async () => {
+    const storage = storageWith();
+    await useAppStore.getState().openCampaign(DIR, storage);
+
+    const markerId = F0.markers[0]?.id;
+    if (markerId === undefined) throw new Error('F0 needs at least one marker');
+    useAppStore.getState().requestDelete({ entity: 'pin', id: markerId });
+    expect(useAppStore.getState().campaign?.markers.some((m) => m.id === markerId)).toBe(false);
+    expect(useAppStore.getState().deletionSession?.pending).toHaveLength(1);
+
+    // Save without confirming: the written bytes must still carry the entity.
+    const unconfirmed = await useAppStore.getState().saveNow(DIR, storage);
+    expect(unconfirmed).toBe('saved');
+    const firstSave = storage.calls[0];
+    if (firstSave === undefined) throw new Error('expected a save call');
+    expect(firstSave.json).toContain(markerId);
+    expect(useAppStore.getState().deletionSession?.pending).toHaveLength(1);
+
+    // Confirm, then save: the bytes drop the entity and the undo entry hardens away.
+    useAppStore.getState().confirmPendingDeletions();
+    const confirmed = await useAppStore.getState().saveNow(DIR, storage);
+    expect(confirmed).toBe('saved');
+    const secondSave = storage.calls[1];
+    if (secondSave === undefined) throw new Error('expected a second save call');
+    expect(secondSave.json).not.toContain(markerId);
+    expect(useAppStore.getState().deletionSession?.undo).toEqual([]);
+    expect(useAppStore.getState().deletionSession?.confirmedPending).toEqual([]);
   });
 });

@@ -22,12 +22,12 @@ use crate::error::CoreError;
 use crate::fs_ops::{FsOps, StdFs};
 use crate::integrity::{self, IntegrityIssue};
 use crate::lock::{inspect_lock_with, LockStatus};
-use crate::pipeline::Pipeline;
+use crate::pipeline::{CampaignWorkspace, Pipeline};
 use crate::recovery_report::{self, BakMeta};
 use crate::timestamp::rfc3339;
 use crate::validation::validate_campaign;
 
-/// What the loader decided about one candidate file.
+/// The loader's classification of one candidate file.
 enum Candidate {
     /// The document is valid as-is; the original text is preserved.
     Clean(String),
@@ -114,14 +114,14 @@ pub(crate) fn load_with(
     fs: &dyn FsOps,
     now: &dyn Fn() -> OffsetDateTime,
 ) -> Result<LoadOutcome, CoreError> {
-    let io = Pipeline::new(fs, now);
+    let pipeline = Pipeline::new(fs, now);
     let paths = CampaignPaths::for_dir(dir)?;
-    let lock = inspect_lock_with(dir, io.fs, io.now)?;
+    let workspace = CampaignWorkspace::new(&pipeline, &paths);
+    let lock = inspect_lock_with(dir, workspace.fs, workspace.clock)?;
 
-    if io.fs.exists(&paths.tmp) {
+    if workspace.fs.exists(&paths.tmp) {
         recovery_report::append(
-            &io,
-            &paths,
+            &workspace,
             "Stray temporary file",
             &[
                 "campaign.json.tmp was left by an interrupted save; it is ignored and \
@@ -131,8 +131,8 @@ pub(crate) fn load_with(
         )?;
     }
 
-    let (live_text, live_read_error) = if io.fs.exists(&paths.live) {
-        match io.fs.read_to_string(&paths.live) {
+    let (live_text, live_read_error) = if workspace.fs.exists(&paths.live) {
+        match workspace.fs.read_to_string(&paths.live) {
             Ok(text) => (Some(text), None),
             Err(error) => (
                 None,
@@ -146,7 +146,7 @@ pub(crate) fn load_with(
     let live = match live_read_error {
         Some(error) => Candidate::Failed(error),
         None => match &live_text {
-            Some(text) => decide(&paths.root, text)?,
+            Some(text) => classify_candidate(&paths.root, text)?,
             None => Candidate::Failed("campaign.json not found".to_owned()),
         },
     };
@@ -158,7 +158,11 @@ pub(crate) fn load_with(
             lock,
         }),
         Candidate::Quarantined { json, warnings } => {
-            append_quarantine(&io, &paths, "Live file", &warnings)?;
+            recovery_report::append(
+                &workspace,
+                "Orphaned references quarantined (Live file)",
+                &warnings,
+            )?;
             Ok(LoadOutcome::Loaded {
                 json,
                 warnings,
@@ -166,8 +170,7 @@ pub(crate) fn load_with(
             })
         }
         Candidate::Failed(live_error) => recover_from_backup(
-            &io,
-            paths,
+            &workspace,
             LoadFailure {
                 live_error,
                 bak_error: None,
@@ -180,17 +183,17 @@ pub(crate) fn load_with(
 
 /// Try the backup after a live failure, or stop in Safe Mode.
 fn recover_from_backup(
-    io: &Pipeline<'_>,
-    paths: CampaignPaths,
+    workspace: &CampaignWorkspace<'_>,
     mut failure: LoadFailure,
     lock: LockStatus,
 ) -> Result<LoadOutcome, CoreError> {
-    let bak_text = if io.fs.exists(&paths.bak) {
-        match io.fs.read_to_string(&paths.bak) {
+    let paths = workspace.paths;
+    let bak_text = if workspace.fs.exists(&paths.bak) {
+        match workspace.fs.read_to_string(&paths.bak) {
             Ok(text) => Some(text),
             Err(error) => {
                 failure.bak_error = Some(format!("campaign.json.bak could not be read: {error}"));
-                return safe_mode(io, paths, failure, lock);
+                return safe_mode(workspace, failure, lock);
             }
         }
     } else {
@@ -198,13 +201,13 @@ fn recover_from_backup(
     };
 
     let Some(text) = bak_text else {
-        return safe_mode(io, paths, failure, lock);
+        return safe_mode(workspace, failure, lock);
     };
 
-    match decide(&paths.root, &text)? {
+    match classify_candidate(&paths.root, &text)? {
         Candidate::Clean(json) => {
-            let meta = recovery_report::read_bak_meta(io, &paths);
-            append_recovery(io, &paths, &failure.live_error, meta.as_ref())?;
+            let meta = recovery_report::read_bak_meta(workspace);
+            append_recovery(workspace, &failure.live_error, meta.as_ref())?;
             Ok(LoadOutcome::Recoverable {
                 live_error: failure.live_error,
                 bak_json: json,
@@ -214,9 +217,13 @@ fn recover_from_backup(
             })
         }
         Candidate::Quarantined { json, warnings } => {
-            append_quarantine(io, &paths, "Backup", &warnings)?;
-            let meta = recovery_report::read_bak_meta(io, &paths);
-            append_recovery(io, &paths, &failure.live_error, meta.as_ref())?;
+            recovery_report::append(
+                workspace,
+                "Orphaned references quarantined (Backup)",
+                &warnings,
+            )?;
+            let meta = recovery_report::read_bak_meta(workspace);
+            append_recovery(workspace, &failure.live_error, meta.as_ref())?;
             Ok(LoadOutcome::Recoverable {
                 live_error: failure.live_error,
                 bak_json: json,
@@ -227,15 +234,14 @@ fn recover_from_backup(
         }
         Candidate::Failed(bak_error) => {
             failure.bak_error = Some(bak_error);
-            safe_mode(io, paths, failure, lock)
+            safe_mode(workspace, failure, lock)
         }
     }
 }
 
 /// Record the hard stop and hand back the raw live text for read-only repair.
 fn safe_mode(
-    io: &Pipeline<'_>,
-    paths: CampaignPaths,
+    workspace: &CampaignWorkspace<'_>,
     failure: LoadFailure,
     lock: LockStatus,
 ) -> Result<LoadOutcome, CoreError> {
@@ -244,7 +250,7 @@ fn safe_mode(
         lines.push(format!("Backup: {error}"));
     }
     lines.push("Safe Mode is read-only; no file was written.".to_owned());
-    recovery_report::append(io, &paths, "Safe Mode", &lines)?;
+    recovery_report::append(workspace, "Safe Mode", &lines)?;
 
     Ok(LoadOutcome::SafeMode {
         live_error: failure.live_error,
@@ -260,20 +266,21 @@ pub(crate) fn restore_backup_with(
     fs: &dyn FsOps,
     now: &dyn Fn() -> OffsetDateTime,
 ) -> Result<RestoreReceipt, CoreError> {
-    let io = Pipeline::new(fs, now);
+    let pipeline = Pipeline::new(fs, now);
     let paths = CampaignPaths::for_dir(dir)?;
-    if !io.fs.exists(&paths.bak) {
+    let workspace = CampaignWorkspace::new(&pipeline, &paths);
+    if !workspace.fs.exists(&paths.bak) {
         return Err(CoreError::schema_rejected(
             "cannot restore: campaign.json.bak does not exist",
         ));
     }
 
-    let bak_text = io
+    let bak_text = workspace
         .fs
         .read_to_string(&paths.bak)
         .map_err(|error| CoreError::io("read-backup", &error))?;
 
-    let (restored_text, warnings) = match decide(&paths.root, &bak_text)? {
+    let (restored_text, warnings) = match classify_candidate(&paths.root, &bak_text)? {
         Candidate::Clean(text) => (text, Vec::new()),
         Candidate::Quarantined { json, warnings } => (json, warnings),
         Candidate::Failed(error) => {
@@ -283,11 +290,8 @@ pub(crate) fn restore_backup_with(
         }
     };
 
-    let corrupt = recovery_report::preserve_corrupt_live(
-        &io,
-        &paths,
-        "Backup restore started",
-        &|corrupt| {
+    let corrupt =
+        recovery_report::preserve_corrupt_live(&workspace, "Backup restore started", &|corrupt| {
             let mut lines = vec!["campaign.json will be replaced by campaign.json.bak.".to_owned()];
             for warning in &warnings {
                 lines.push(format!("Backup quarantine: {warning}"));
@@ -299,29 +303,29 @@ pub(crate) fn restore_backup_with(
                 ));
             }
             lines
-        },
-    )?;
+        })?;
     let corrupt_file = corrupt.as_deref().map(recovery_report::file_name);
 
     // Same atomic shape as a save: complete tmp, fsync, rename, fsync dir.
-    write_tmp_and_commit(&io, &paths, &restored_text, || Ok(()))?;
+    write_tmp_and_commit(&workspace, &restored_text, || Ok(()))?;
 
     recovery_report::append(
-        &io,
-        &paths,
+        &workspace,
         "Backup restored",
         &["campaign.json now matches campaign.json.bak.".to_owned()],
     )?;
 
     Ok(RestoreReceipt {
-        restored_at: rfc3339(io.now()),
+        restored_at: rfc3339(workspace.now()),
         corrupt_file,
     })
 }
 
-/// Validate one candidate and classify its integrity findings.
-fn decide(root: &Path, text: &str) -> Result<Candidate, CoreError> {
-    let mut document = match validate_campaign(root, text) {
+/// Classify one candidate file: validate it, then classify its integrity
+/// findings as clean (original text preserved), quarantined (repaired text plus
+/// a disposition line per finding) or failed (not hydratable).
+fn classify_candidate(root: &Path, text: &str) -> Result<Candidate, CoreError> {
+    let mut document = match validate_candidate(root, text) {
         Ok(document) => document,
         Err(error) => return Ok(Candidate::Failed(error.to_string())),
     };
@@ -336,15 +340,29 @@ fn decide(root: &Path, text: &str) -> Result<Candidate, CoreError> {
     if issues.is_empty() {
         return Ok(Candidate::Clean(text.to_owned()));
     }
+    quarantined_candidate(&document, &issues)
+}
 
+/// Schema + containment validation for one candidate file (rotation/load guard).
+fn validate_candidate(root: &Path, text: &str) -> Result<Value, CoreError> {
+    validate_campaign(root, text)
+}
+
+/// Render a quarantined document and its per-finding disposition lines.
+fn quarantined_candidate(
+    document: &Value,
+    issues: &[IntegrityIssue],
+) -> Result<Candidate, CoreError> {
     Ok(Candidate::Quarantined {
-        json: serialize_sanitized(&document)?,
-        warnings: describe_dispositions(&issues),
+        json: serialize_quarantined_document(document)?,
+        warnings: describe_dispositions(issues),
     })
 }
 
 /// Serialize a document after quarantine, keeping its human-readable formatting.
-fn serialize_sanitized(document: &Value) -> Result<String, CoreError> {
+/// Values and key order survive (`preserve_order`); only the formatting of the
+/// repaired document normalizes.
+fn serialize_quarantined_document(document: &Value) -> Result<String, CoreError> {
     let json = serde_json::to_string_pretty(document).map_err(|error| {
         CoreError::io(
             "serialize-sanitized",
@@ -369,44 +387,14 @@ fn describe_dispositions(issues: &[IntegrityIssue]) -> Vec<String> {
         .map(|issue| {
             format!(
                 "{} ({}) — {}; disposition: {}",
-                issue.path,
-                issue.rule,
-                issue.message,
-                disposition(&issue.rule)
+                issue.path, issue.rule, issue.message, issue.disposition
             )
         })
         .collect()
 }
 
-fn disposition(rule: &str) -> &'static str {
-    match rule {
-        "integrity:orphan-marker-map" => "Pin removed because its Map is missing",
-        "integrity:orphan-marker-panel" => "dangling panel reference removed",
-        "integrity:orphan-link-endpoint" => "Event Link removed because an endpoint is missing",
-        "integrity:orphan-route-map" => "Route removed because its Map is missing",
-        "integrity:orphan-party-map" => "reference repointed or history entry removed",
-        "integrity:duplicate-id" => "not quarantined; hard failure",
-        _ => "reference removed",
-    }
-}
-
-fn append_quarantine(
-    io: &Pipeline<'_>,
-    paths: &CampaignPaths,
-    source: &str,
-    lines: &[String],
-) -> Result<(), CoreError> {
-    recovery_report::append(
-        io,
-        paths,
-        &format!("Orphaned references quarantined ({source})"),
-        lines,
-    )
-}
-
 fn append_recovery(
-    io: &Pipeline<'_>,
-    paths: &CampaignPaths,
+    workspace: &CampaignWorkspace<'_>,
     live_error: &str,
     meta: Option<&BakMeta>,
 ) -> Result<(), CoreError> {
@@ -416,7 +404,7 @@ fn append_recovery(
         None => lines.push("Backup rotation time is unknown (.bak.meta missing).".to_owned()),
     }
     lines.push("Recovery Mode offered the backup; nothing was written yet.".to_owned());
-    recovery_report::append(io, paths, "Recovery Mode", &lines)
+    recovery_report::append(workspace, "Recovery Mode", &lines)
 }
 
 #[cfg(test)]
@@ -657,6 +645,46 @@ mod tests {
             }
             other => panic!("expected Recoverable, got {other:?}"),
         }
+    }
+
+    #[test]
+    fn ld11_unknown_fields_survive_quarantine_with_their_key_order() {
+        let (_temp, root) = campaign_dir();
+        let text = minimal_document()
+            .replacen(
+                "\"markers\"",
+                "\"x-trailing-note\":\"keep me\",\"markers\"",
+                1,
+            )
+            .replacen(
+                "\"geometry\"",
+                "\"x-marker-note\":\"nested\",\"geometry\"",
+                1,
+            )
+            .replacen(
+                "44444444-4444-4444-8444-444444444444",
+                "00000000-0000-4000-8000-000000000000",
+                1,
+            );
+        seed(&root, "campaign.json", &text);
+
+        let json = match load(&root) {
+            LoadOutcome::Loaded { json, .. } => json,
+            other => panic!("expected Loaded after quarantine, got {other:?}"),
+        };
+
+        assert!(json.contains("\"x-trailing-note\": \"keep me\""), "{json}");
+        assert!(json.contains("\"x-marker-note\": \"nested\""), "{json}");
+        assert!(
+            json.find("x-trailing-note").expect("top-level unknown")
+                < json.find("\"markers\"").expect("markers"),
+            "key order must survive quarantine: {json}"
+        );
+        assert!(
+            json.find("x-marker-note").expect("nested unknown")
+                < json.find("\"geometry\"").expect("geometry"),
+            "nested key order must survive quarantine: {json}"
+        );
     }
 
     #[test]

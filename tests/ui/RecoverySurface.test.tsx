@@ -30,6 +30,7 @@ function resetStore(): void {
       recovery: { kind: 'none' },
     },
     undo: { past: [], future: [] },
+    deletionSession: null,
   });
 }
 

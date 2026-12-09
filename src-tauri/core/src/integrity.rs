@@ -9,7 +9,7 @@
 //! TypeScript `IntegrityRule` union exactly.
 
 use serde::Serialize;
-use serde_json::{Map, Value};
+use serde_json::Value;
 
 /// How the loader must treat an integrity finding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -23,30 +23,46 @@ pub(crate) enum IntegritySeverity {
 }
 
 /// One referential-integrity finding, with enough detail for the recovery report.
+///
+/// `disposition` is fixed at the creation site, next to the repair it describes,
+/// so the report renderer never re-derives it from the `rule` string.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct IntegrityIssue {
     pub(crate) path: String,
     pub(crate) rule: String,
     pub(crate) message: String,
+    pub(crate) disposition: &'static str,
     pub(crate) severity: IntegritySeverity,
 }
 
 impl IntegrityIssue {
-    fn quarantine(path: impl Into<String>, rule: &str, message: impl Into<String>) -> Self {
+    fn quarantine(
+        path: impl Into<String>,
+        rule: &str,
+        message: impl Into<String>,
+        disposition: &'static str,
+    ) -> Self {
         Self {
             path: path.into(),
             rule: format!("integrity:{rule}"),
             message: message.into(),
+            disposition,
             severity: IntegritySeverity::Quarantine,
         }
     }
 
-    fn hard(path: impl Into<String>, rule: &str, message: impl Into<String>) -> Self {
+    fn hard(
+        path: impl Into<String>,
+        rule: &str,
+        message: impl Into<String>,
+        disposition: &'static str,
+    ) -> Self {
         Self {
             path: path.into(),
             rule: format!("integrity:{rule}"),
             message: message.into(),
+            disposition,
             severity: IntegritySeverity::Hard,
         }
     }
@@ -62,11 +78,34 @@ impl IntegrityIssue {
 pub(crate) fn sanitize(doc: &mut Value) -> Vec<IntegrityIssue> {
     let mut issues = Vec::new();
     check_duplicate_ids(doc, &mut issues);
+    check_party_current_map(doc, &mut issues);
     if has_hard_failure(&issues) {
         return issues;
     }
     issues.extend(quarantine(doc));
     issues
+}
+
+/// The party's current position must name a real Map.
+///
+/// Unlike a history entry — which can simply be removed — the current position
+/// has no coherent repair when its Map is missing: repointing it would invent a
+/// Map for the stored coordinates and the next save would persist the party on
+/// the wrong Map. The document is therefore rejected untouched and the caller
+/// falls back to `.bak` or Safe Mode, where the evidence stays on disk.
+fn check_party_current_map(doc: &Value, issues: &mut Vec<IntegrityIssue>) {
+    let Some(party) = doc.get("partyPosition") else {
+        return;
+    };
+    let valid_maps = id_set(doc, "maps");
+    if !valid_maps.contains(&string_field(party, "mapId")) {
+        issues.push(IntegrityIssue::hard(
+            "/partyPosition/mapId",
+            "orphan-party-map",
+            "party position references a missing Map",
+            "document rejected; fall back to backup or Safe Mode",
+        ));
+    }
 }
 
 /// True when the loader cannot continue in place.
@@ -111,6 +150,7 @@ fn check_duplicate_ids(doc: &Value, issues: &mut Vec<IntegrityIssue>) {
                     path,
                     "duplicate-id",
                     format!("{label} uses duplicate id \"{id}\" (already at {first_path})"),
+                    "not quarantined; hard failure",
                 ));
             } else {
                 seen.push((id.to_owned(), path));
@@ -138,6 +178,7 @@ fn quarantine_markers(
                 format!("{path}/mapId"),
                 "orphan-marker-map",
                 format!("Pin \"{marker_name}\" references a missing Map"),
+                "Pin removed because its Map is missing",
             ));
             continue;
         }
@@ -153,6 +194,7 @@ fn quarantine_markers(
                         format!("{path}/panelIds/{panel_index}"),
                         "orphan-marker-panel",
                         format!("Pin \"{marker_name}\" references a missing panel"),
+                        "dangling panel reference removed",
                     ));
                 }
             }
@@ -179,6 +221,7 @@ fn quarantine_links(doc: &mut Value, issues: &mut Vec<IntegrityIssue>) {
                 format!("{path}/fromId"),
                 "orphan-link-endpoint",
                 "Event Link references a missing source",
+                "Event Link removed because an endpoint is missing",
             ));
         }
         if !to_ok {
@@ -186,6 +229,7 @@ fn quarantine_links(doc: &mut Value, issues: &mut Vec<IntegrityIssue>) {
                 format!("{path}/toId"),
                 "orphan-link-endpoint",
                 "Event Link references a missing target",
+                "Event Link removed because an endpoint is missing",
             ));
         }
         if from_ok && to_ok {
@@ -212,6 +256,7 @@ fn quarantine_routes(doc: &mut Value, maps: &[String], issues: &mut Vec<Integrit
                     "Route \"{}\" references a missing Map",
                     string_field(&route, "name")
                 ),
+                "Route removed because its Map is missing",
             ));
         }
     }
@@ -219,19 +264,12 @@ fn quarantine_routes(doc: &mut Value, maps: &[String], issues: &mut Vec<Integrit
 }
 
 fn quarantine_party_position(doc: &mut Value, maps: &[String], issues: &mut Vec<IntegrityIssue>) {
+    // The current position is a hard check (`check_party_current_map`): quarantine
+    // only runs when it names a real Map. History entries naming a missing Map
+    // are dropped — removing a trail entry invents nothing.
     let Some(party) = doc.get_mut("partyPosition").and_then(Value::as_object_mut) else {
         return;
     };
-    if !maps.contains(&string_field_in_map(party, "mapId")) {
-        issues.push(IntegrityIssue::quarantine(
-            "/partyPosition/mapId",
-            "orphan-party-map",
-            "party position repointed to first map",
-        ));
-        if let Some(first_map) = maps.first() {
-            party.insert("mapId".to_owned(), Value::String(first_map.clone()));
-        }
-    }
 
     if let Some(history) = party.get_mut("history").and_then(Value::as_array_mut) {
         let mut kept = Vec::with_capacity(history.len());
@@ -243,6 +281,7 @@ fn quarantine_party_position(doc: &mut Value, maps: &[String], issues: &mut Vec<
                     format!("/partyPosition/history/{index}/mapId"),
                     "orphan-party-map",
                     "party position history references a missing Map",
+                    "party history entry removed because its Map is missing",
                 ));
             }
         }
@@ -272,14 +311,6 @@ fn entity_ids(doc: &Value) -> Vec<String> {
 }
 
 fn string_field(value: &Value, key: &str) -> String {
-    value
-        .get(key)
-        .and_then(Value::as_str)
-        .unwrap_or_default()
-        .to_owned()
-}
-
-fn string_field_in_map(value: &Map<String, Value>, key: &str) -> String {
     value
         .get(key)
         .and_then(Value::as_str)
@@ -341,20 +372,23 @@ mod tests {
     }
 
     #[test]
-    fn in5_orphan_party_map_repoints_to_the_first_map() {
+    fn in5_orphan_party_map_is_a_hard_failure_and_never_repointed() {
         let mut doc = document();
         doc["partyPosition"]["mapId"] = json!("00000000-0000-4000-8000-000000000000");
+        let before = doc.clone();
         let issues = sanitize(&mut doc);
-        assert_eq!(issues.len(), 1);
-        assert_eq!(doc["partyPosition"]["mapId"], doc["maps"][0]["id"]);
+        assert!(has_hard_failure(&issues), "{issues:?}");
+        assert_eq!(issues[0].rule, "integrity:orphan-party-map");
+        // Inventing a different Map would move the party; the document is untouched.
+        assert_eq!(doc, before);
     }
 
     #[test]
     fn in6_removing_an_orphan_pin_removes_links_that_referenced_it() {
         let mut doc = document();
-        doc["maps"] = json!([]);
-        // Schema validation rejects an empty maps array before integrity runs in the
-        // production pipeline; this test only exercises the quarantine order.
+        // The Pin's Map is missing (the party still names a real Map, so no hard
+        // finding): the Pin is quarantined and its Event Link cascades away.
+        doc["markers"][0]["mapId"] = json!("00000000-0000-4000-8000-000000000000");
         let issues = sanitize(&mut doc);
         assert!(issues
             .iter()
