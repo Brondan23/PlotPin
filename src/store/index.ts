@@ -252,6 +252,24 @@ export function recoveryDir(state: AppState): string | null {
   return state.status.recovery.kind === 'none' ? null : state.status.recovery.dir;
 }
 
+/**
+ * Apply a deletion-session transition to the store slices.
+ *
+ * `campaign` mirrors `session.doc`; `dirty` is the session's own flag OR-ed with
+ * the store's, so confirming (or undoing) deletions never clears an unrelated
+ * unsaved-edit flag once the command layer (pp-00019) shares `status.dirty`.
+ */
+function withSession(
+  state: AppState,
+  session: DeletionSessionState,
+): Pick<AppState, 'campaign' | 'status' | 'deletionSession'> {
+  return {
+    deletionSession: session,
+    campaign: session.doc,
+    status: { ...state.status, dirty: session.dirty || state.status.dirty },
+  };
+}
+
 export const useAppStore = create<AppState>((set, get) => ({
   ...initialState,
 
@@ -295,55 +313,47 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   requestDelete(target) {
-    const session = get().deletionSession;
-    if (session === null) return;
-    const next = requestSessionDelete(session, target);
-    set((state) => ({
-      deletionSession: next,
-      campaign: next.doc,
-      status: { ...state.status, dirty: next.dirty || state.status.dirty },
-    }));
+    set((state) =>
+      state.deletionSession === null
+        ? {}
+        : withSession(state, requestSessionDelete(state.deletionSession, target)),
+    );
   },
 
   undoDelete() {
-    const session = get().deletionSession;
-    if (session === null) return;
-    const next = undoDeletionSession(session);
-    set((state) => ({
-      deletionSession: next,
-      campaign: next.doc,
-      status: { ...state.status, dirty: next.dirty || state.status.dirty },
-    }));
+    set((state) =>
+      state.deletionSession === null
+        ? {}
+        : withSession(state, undoDeletionSession(state.deletionSession)),
+    );
   },
 
   redoDelete() {
-    const session = get().deletionSession;
-    if (session === null) return;
-    const next = redoDeletionSession(session);
-    set((state) => ({
-      deletionSession: next,
-      campaign: next.doc,
-      status: { ...state.status, dirty: next.dirty || state.status.dirty },
-    }));
+    set((state) =>
+      state.deletionSession === null
+        ? {}
+        : withSession(state, redoDeletionSession(state.deletionSession)),
+    );
   },
 
   confirmPendingDeletions() {
-    const session = get().deletionSession;
-    if (session === null) return;
-    const next = confirmSessionDeletions(session);
-    set((state) => ({
-      deletionSession: next,
-      status: { ...state.status, dirty: next.dirty },
-    }));
+    set((state) =>
+      state.deletionSession === null
+        ? {}
+        : withSession(state, confirmSessionDeletions(state.deletionSession)),
+    );
   },
 
   async saveNow(dir, storage) {
-    const state = get();
-    const session = state.deletionSession;
     const saver = createCampaignSaver({
       dir,
       storage,
-      getCampaign: () => (session !== null ? documentForSave(session) : state.campaign),
+      // Re-read at save time (never a call-time snapshot): the saver contract
+      // is "called per save so edits are never stale" (SV12).
+      getCampaign: () => {
+        const session = get().deletionSession;
+        return session !== null ? documentForSave(session) : get().campaign;
+      },
     });
     try {
       const outcome = await saver.saveNow();

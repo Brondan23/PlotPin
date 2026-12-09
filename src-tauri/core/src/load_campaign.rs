@@ -325,7 +325,7 @@ pub(crate) fn restore_backup_with(
 /// findings as clean (original text preserved), quarantined (repaired text plus
 /// a disposition line per finding) or failed (not hydratable).
 fn classify_candidate(root: &Path, text: &str) -> Result<Candidate, CoreError> {
-    let mut document = match validate_candidate(root, text) {
+    let mut document = match validate_campaign(root, text) {
         Ok(document) => document,
         Err(error) => return Ok(Candidate::Failed(error.to_string())),
     };
@@ -341,11 +341,6 @@ fn classify_candidate(root: &Path, text: &str) -> Result<Candidate, CoreError> {
         return Ok(Candidate::Clean(text.to_owned()));
     }
     quarantined_candidate(&document, &issues)
-}
-
-/// Schema + containment validation for one candidate file (rotation/load guard).
-fn validate_candidate(root: &Path, text: &str) -> Result<Value, CoreError> {
-    validate_campaign(root, text)
 }
 
 /// Render a quarantined document and its per-finding disposition lines.
