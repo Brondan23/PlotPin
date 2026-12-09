@@ -1,5 +1,5 @@
 /**
- * Campaign saver cases SV1–SV15 (docs/design/persistence-testing.md).
+ * Campaign saver cases SV1–SV17 (docs/design/persistence-testing.md).
  *
  * The saver is where INV-2 is enforced on the TypeScript side: a document that
  * fails the writer guard must never reach the storage seam.
@@ -263,13 +263,14 @@ describe('campaignSaver', () => {
     expect(storage.calls).toHaveLength(1);
   });
 
-  it('SV15 propagates the receipt values in the saved outcome', async () => {
-    const { saver } = harness();
+  it('SV15 propagates the receipt values and the written bytes in the saved outcome', async () => {
+    const { saver, storage } = harness();
     const outcome = await saver.saveNow();
 
     expect(outcome.kind).toBe('saved');
     if (outcome.kind !== 'saved') throw new Error('expected saved');
     expect(outcome.savedAt).toBe('2026-03-04T05:06:07Z');
     expect(outcome.bytes).toBeGreaterThan(0);
+    expect(outcome.json).toBe(storage.calls[0]?.json);
   });
 });

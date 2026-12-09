@@ -15,6 +15,8 @@ fn main() {
         .manage(SaveGate::new())
         .invoke_handler(tauri::generate_handler![
             commands::save_campaign::save_campaign,
+            commands::load_campaign::load_campaign,
+            commands::load_campaign::restore_campaign_backup,
             commands::lock::lock_campaign,
             commands::lock::heartbeat_campaign,
             commands::lock::unlock_campaign,

@@ -71,19 +71,27 @@ save_campaign(dir, json):
      lock guarantees no live writer owns it; a crash may leave one);
      exclusive-create dir/campaign.json.tmp; write(json); fsync(tmp)
   4  if exists(dir/campaign.json):
-       copy -> dir/campaign.json.bak      # unconditional; "if-needed" = skipped only on first save
-       write dir/campaign.json.bak.meta { rotatedAt, previousSize }   # advisory only; torn/absent meta degrades the summary, never the payload
-       # previous live, proven valid by induction
+       validate previous live (schema + containment)    # never trust the bytes blindly
+       if valid:
+         copy -> dir/campaign.json.bak
+         write dir/campaign.json.bak.meta { rotatedAt, previousSize }   # advisory only; torn/absent meta degrades the summary, never the payload
+       else:
+         append dir/campaign.recovery-report.md entry   # names the planned evidence first
+         copy live -> dir/campaign.json.corrupt-<ts>    # evidence, never deleted
+         keep the existing .bak untouched               # proven-valid file is not displaced
   5  rename(tmp -> dir/campaign.json)   # atomic, same volume; cross-volume forbidden
   6  fsync_dir(dir)                     # POSIX; Windows relies on rename atomicity + .bak
   7  return SaveReceipt { savedAt, bytes, previousBakAt }
 ```
 
-Induction for step 4: the live file at step 4 was either written by
-this pipeline (hence valid) or validated at load (hence valid). So
-`.bak` after step 4 always holds a proven-valid file, and **live and
-`.bak` are never both invalid at any instruction pointer** — the fact
-the INV-1 crash tests assert (§7).
+Rotation precondition: the previous live file is validated with the same
+schema and containment checks as the incoming document. A hand-edited or
+corrupted live file must not overwrite the last proven-valid `.bak`; it is
+preserved as `campaign.json.corrupt-<ts>` and the report records the
+disposition. Thus `.bak` after step 4 always holds a proven-valid file, and
+**live and `.bak` are never both invalid at any instruction pointer** — the
+fact the INV-1 crash tests assert (§7). Deep S3 integrity is checked on load
+(§5.1), where quarantine can report per-entity dispositions.
 
 ### 2.3 Save triggers
 
@@ -152,7 +160,9 @@ containment check, exactly like the live file.
 load_campaign(dir):
   0  note stray dir/campaign.json.tmp if present (report entry only;
      never read, never acted on — unlinked on next save, §2.2 step 3)
-  1  acquire lock (campaign.lock: pid + timestamp; §6)
+  1  inspect lock (campaign.lock: pid + timestamp; §6) and report it
+     as none | live | stale | unreadable — load never acquires, takes
+     over or deletes a lock; takeover stays an explicit command
   2  read dir/campaign.json -> parse -> JSON Schema validate
      -> containment-check every referenced path (imagePath, assetPaths);
         reject .. traversal and symlink escapes as InvalidPath
@@ -167,54 +177,62 @@ load_campaign(dir):
         treated as no .bak)
 ```
 
-Outcomes: **clean load**, **recovery load** (from `.bak` with diff
-summary), or **hard stop** with readable error. Never partial state
-flagged as loaded.
+Outcomes: **clean load** (hydrated), **Recoverable** (`.bak` fully
+validated and offered with its rotation time; nothing is written until
+the user explicitly restores), or **Safe Mode** (neither file valid; the
+raw live text is returned read-only). A broken folder or bridge is a
+typed failure. Never partial state flagged as loaded. Every recovery,
+quarantine or Safe Mode outcome appends its disposition to
+`campaign.recovery-report.md`; a clean load writes no report entry.
 
 **Quarantine vs. fallback boundary (integrity).** Integrity findings
 are either (a) *quarantine-and-continue*: orphan references
 (Pin/panel/link pointing at a missing entity — including a single
-Pin with a dangling `mapId`), unknown fields, dangling `panelIds` —
+Pin with a dangling `mapId`) and dangling `panelIds` —
 each quarantined into `campaign.recovery-report.md` (S3, §5.2) and
 the store hydrates from the live file; or (b) *hard integrity
 failure*: the store cannot hydrate coherently (e.g., duplicate IDs,
 or `maps[]` absent/empty such that no valid view exists at all) —
 treated as a live failure, triggering the `.bak` fallback (step 3)
 *and* a report entry. Case (a) never falls back; case (b) never
-hydrates in place.
+hydrates in place. Unknown fields are preserved verbatim, not
+quarantined (schema draft §9 rule 1: no user-data laundering).
 
 ### 5.2 Modes
 
 - **Recovery Mode** (`.bak` valid): banner states the live error and
   the backup's age/Δ ("Live file corrupt at …; backup from 14:32").
-  User chooses: *Restore backup* (preserve corrupt live as
-  `.corrupt-<ts>`, copy `.bak` to live, reload) or *Quit* (release
-  lock, write nothing).
+  User chooses: *Restore backup* (report entry first, preserve corrupt
+  live as `.corrupt-<ts>`, commit `.bak` to live, reload) or *Quit*
+  (close the window, write nothing).
 - **Safe Mode** (both invalid): read-only repair view with the raw
   JSON. External repair, then *Retry load*. Nothing is auto-written.
-- **Quarantine + report (INV-3):** orphans, unknown fields, and
-  integrity failures (S3, F1-style) are quarantined into
+- **Quarantine + report (INV-3):** orphans and integrity failures
+  (S3, F1-style) are quarantined into
   `campaign.recovery-report.md` with per-item reason and disposition,
   per the boundary in §5.1 (quarantine-and-continue vs. fallback) —
-  either way, nothing is dropped silently. The report is the record,
-  and it survives session restart.
+  either way, nothing is dropped silently. Unknown fields are kept
+  verbatim, never injected into the report (they are not defects).
+  The report is the record, and it survives session restart.
 
 Acceptance sentence for the whole tree: **no branch leaves the folder
 with fewer valid bytes than it found.**
 
 ## 6. Concurrency (single-writer lock)
 
-- `campaign.lock` holds PID + timestamp. A second instance is blocked
-  with a readable prompt; it never opens the folder writable.
-- **Stale detection:** timestamp older than 72 h (Architecture Doc
-  DD-4, adopted pending PM confirmation) *or* PID demonstrably dead
-  (POSIX `kill(pid, 0)` / Windows `OpenProcess` liveness probe) →
-  takeover prompt. Takeover is never silent: the user confirms, and
-  the prompt states the previous holder. DD-4 (72 h sanity for a
-  sleeping desktop) is flagged for PM in §9.
-- Lock is released on clean exit; a crash leaves a stale lock, which
-  the next launch resolves via the same prompt path — never by
-  deleting the lockfile unconditionally.
+- `campaign.lock` holds host, PID, start/heartbeat timestamps and an ownership
+  token. `core/src/lock.rs` owns create, heartbeat, takeover and release.
+- **Current load behavior (pp-00014):** load only *inspects* the lock and reports
+  `none | live | stale | unreadable`; it never acquires, takes over or deletes a
+  lock. Blocking a second writer and the takeover prompt are pp-00013 work, so
+  until then nothing prevents a second instance from writing — this document does
+  not claim otherwise.
+- **Stale detection:** same-process uses the in-memory monotonic heartbeat
+  instant (not serialized); cross-process falls back to wall-clock age beyond
+  24 h (Tech Spec §5.5). The explicit cross-process PID-liveness probe from the
+  spec is not implemented; the trade-off is recorded in ADR-005.
+- Lock is released on clean exit; a crash leaves a lock that the next launch
+  treats as stale after 24 h — never deleted unconditionally.
 
 ## 7. INV-1..INV-4 as testable conditions
 
@@ -268,7 +286,7 @@ after it — a spoiler leak is a data-loss-class event.
 | # | Item | Default in this paper |
 |---|---|---|
 | 1 | Tech Spec §5.1 rotation-after-rename ordering (§2.1) | Architecture Doc order (rotate before rename) is normative; request Tech Spec erratum. |
-| 2 | Stale-lock threshold 72 h (DD-4) | 72 h + takeover prompt, pending confirmation. |
+| 2 | Stale-lock threshold (DD-4) | Resolved by Tech Spec §5.5: 24 h dual-clock (ADR-005); DD-4's 72 h is superseded. |
 | 3 | UX copy "Nothing was lost" | Frozen until INV-1..3 green (§8). |
 | 4 | Roadmap dating FLAG (Tech Spec §12) | Unchanged; needs PM confirmation before Stage 1 scheduling locks. |
 
@@ -298,3 +316,46 @@ single public function, `save_campaign(dir, json)`. Two details worth recording:
 
 The test matrix that proves INV-1/INV-2 lives in
 [`persistence-testing.md`](./persistence-testing.md).
+
+## 12. Implementation note (pp-00014)
+
+Recovery, quarantine and the INV-4 session primitives are implemented as follows:
+
+- **Load reports, never acquires.** `load_campaign` inspects `campaign.lock` and
+  returns `LockStatus` (`none` / `live` / `stale` / `unreadable`) with the outcome;
+  the store keeps it on `status.lock` for a hydrated load and in the recovery
+  state otherwise. Read-only enforcement and the takeover prompt are pp-00013;
+  pp-00014 deliberately adds no write gate (LD8, RE6, RE7).
+- **Reader-side S3.** `core/src/integrity.rs` classifies findings into quarantine
+  (dangling Pin→Map, Pin→panel, Event Link endpoint, Route/party Map) and hard
+  failure (duplicate ids). Quarantine rewrites the in-memory document, appends one
+  disposition line per finding to `campaign.recovery-report.md`, and hydrates; a
+  hard failure falls back to `.bak` (LD4/LD5/RE4/RE9). The TypeScript loader keeps
+  its own S3 check and refuses to hydrate on a residual finding, so the two rule
+  sets cannot drift silently.
+- **Evidence before bytes.** `core/src/recovery_report.rs` owns the report and the
+  collision-safe `campaign.json.corrupt-<ts>` naming. Restore appends the report
+  entry naming the evidence, preserves the corrupt live file, then commits the
+  validated backup through the same tmp/fsync/rename shape as a save; a completion
+  entry follows the commit (RS1–RS4, RE3).
+- **Rotation is gated.** A save validates the previous live file before rotating it
+  into `.bak`; an invalid live file becomes corrupt evidence and the existing
+  backup survives (OR20, RE5).
+- **Store surfaces.** `store/campaignLoader.ts` maps the seam outcome to
+  `loaded | recoverable | safe-mode | invalid | failed`; `store/index.ts` owns the
+  session actions; `ui/RecoverySurface.tsx` renders Recovery/Safe Mode/load stops.
+  Recovery Mode shows the loss summary and offers *Restore backup* or *Quit*; Quit
+  closes the window and writes nothing. Safe Mode exposes the raw text read-only,
+  offers no save, and keeps *Retry load* for external repair.
+- **INV-4 session half.** `domain/deletion.ts` defines delete/restore with exact
+  inverses and cascades; `store/deletionSession.ts` keeps the inverses (capped at 100)
+  in two sets: `pending` (unconfirmed) and `confirmedPending` (confirmed, awaiting a
+  save). `documentForSave` restores only `pending`, so an autosave triggered by an
+  unrelated edit cannot persist an unconfirmed deletion early. `markSaveSucceeded`
+  compares the exact bytes the seam wrote with the current save view: only a match
+  hardens the confirmed set, and a save that lands while a newer deletion is
+  unconfirmed hardens just the set it wrote (DS1–DS13). UI wiring lands in pp-00021,
+  as scoped.
+
+The complete case matrix (LD, RS, IN, RR, OR20/21, TA13–22, DL, DS, CL, SS, RU, RE)
+lives in [`persistence-testing.md`](./persistence-testing.md).

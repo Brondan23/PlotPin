@@ -34,10 +34,11 @@
     PID-dead branch is **not separately implemented** — the 24 h wall-clock
     timeout serves as the fallback (a crashed process's lock stays live up to
     24 h, a documented trade-off).
-  - A second instance opens the campaign **read-only**; a live lock is not an
-    error. A stale lock offers a **takeover prompt** (in-app modal, never
-    automatic) and the lock is removed only on clean close if its token still
-    matches.
+  - Load **inspects and reports** the lock (`none | live | stale | unreadable`) and
+    never acquires, takes over or deletes it; a live lock is not an error. The
+    read-only open and the stale **takeover prompt** (in-app modal, never
+    automatic) are enforcement work tracked in pp-00013. The lock is removed only
+    on clean close if its token still matches.
   - Token-scoped clean close: `release_lock` removes the file only when the
     caller's token matches the on-disk token. A stale or wrong token is a no-op,
     not an error.

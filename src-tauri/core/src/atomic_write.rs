@@ -4,20 +4,21 @@
 //! validation, containment, rotation, fsync — is implementation detail, so there is
 //! exactly one place where the atomic pipeline can be changed.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
-use time::{format_description::well_known::Rfc3339, OffsetDateTime};
+use time::OffsetDateTime;
 
-use crate::containment::check_asset_paths;
 use crate::error::CoreError;
 use crate::fs_ops::{FsOps, StdFs};
-use crate::schema::validate_document_text;
+use crate::pipeline::{CampaignWorkspace, Pipeline};
 
-const LIVE_FILE: &str = "campaign.json";
-const TMP_FILE: &str = "campaign.json.tmp";
-const BAK_FILE: &str = "campaign.json.bak";
-const BAK_META_FILE: &str = "campaign.json.bak.meta";
+/// Re-exported so existing `crate::atomic_write::CampaignPaths` paths keep working;
+/// the type itself lives with the other folder paths in `pipeline.rs`.
+pub(crate) use crate::pipeline::CampaignPaths;
+use crate::recovery_report;
+use crate::timestamp::rfc3339;
+use crate::validation::validate_campaign;
 
 /// Proof that a save completed, plus the data the status slice needs.
 #[derive(Debug, Serialize)]
@@ -43,95 +44,140 @@ pub(crate) fn save_with(
     fs: &dyn FsOps,
     now: &dyn Fn() -> OffsetDateTime,
 ) -> Result<SaveReceipt, CoreError> {
+    let pipeline = Pipeline::new(fs, now);
+
     // Steps 1–2: nothing touches the disk before the document is proven valid and
     // every referenced asset path is contained (INV-2).
-    let document = validate_document_text(json)?;
     let paths = CampaignPaths::for_dir(dir)?;
-    check_asset_paths(&paths.root, &document)?;
+    validate_campaign(&paths.root, json)?;
+    let workspace = CampaignWorkspace::new(&pipeline, &paths);
 
-    // Step 3: fresh tmp file, written and fsynced before anything rotates.
-    fs.remove_if_present(&paths.tmp)
-        .map_err(|error| CoreError::io("remove-stale-tmp", &error))?;
-    let mut tmp = fs
-        .create_exclusive(&paths.tmp)
-        .map_err(|error| CoreError::io("create-tmp", &error))?;
-    fs.write_all(&mut tmp, json.as_bytes())
-        .map_err(|error| CoreError::io("write-tmp", &error))?;
-    fs.sync_file(&tmp)
-        .map_err(|error| CoreError::io("sync-tmp", &error))?;
-    drop(tmp);
-
-    // Step 4: rotate the previous live file into the single `.bak` slot.
-    let previous_bak_at = if fs.exists(&paths.live) {
-        let previous_size = fs
-            .copy(&paths.live, &paths.bak)
-            .map_err(|error| CoreError::io("copy-live-to-bak", &error))?;
-        let rotated_at = rfc3339(now());
-        let meta = serde_json::json!({
-            "rotatedAt": rotated_at,
-            "previousSize": previous_size,
-        });
-        // Advisory: a missing/torn `.bak.meta` degrades the recovery summary, never
-        // the payload, so it must not fail the save (paper §4).
-        let _ = fs.write_file(&paths.bak_meta, format!("{meta}\n").as_bytes());
-        Some(rotated_at)
-    } else {
-        None
-    };
-
-    // Steps 5–6: commit, then flush the directory entry.
-    fs.rename(&paths.tmp, &paths.live)
-        .map_err(|error| CoreError::io("rename-tmp-to-live", &error))?;
-    fs.sync_dir(&paths.root)
-        .map_err(|error| CoreError::io("sync-dir", &error))?;
+    let previous_bak_at =
+        write_tmp_and_commit(&workspace, json, || rotate_previous_live(&workspace))?;
 
     Ok(SaveReceipt {
-        saved_at: rfc3339(now()),
+        saved_at: rfc3339(pipeline.now()),
         bytes: json.len() as u64,
         previous_bak_at,
     })
 }
 
-/// Every path the pipeline uses, derived from one campaign folder.
+/// Write the complete tmp file, run `before_commit`, then rename and flush the folder.
 ///
-/// Callers cannot supply individual paths, so a cross-volume rename is impossible to
-/// express (Tech Spec §5.1 step 3).
-pub(crate) struct CampaignPaths {
-    root: PathBuf,
-    live: PathBuf,
-    tmp: PathBuf,
-    bak: PathBuf,
-    bak_meta: PathBuf,
+/// Both save and restore use this one shape, so the crash boundary set is identical:
+/// no caller can commit a partial file or skip the directory fsync.
+pub(crate) fn write_tmp_and_commit<T>(
+    workspace: &CampaignWorkspace<'_>,
+    text: &str,
+    before_commit: impl FnOnce() -> Result<T, CoreError>,
+) -> Result<T, CoreError> {
+    let paths = workspace.paths;
+    // Step 3: fresh tmp file, written and fsynced before anything rotates.
+    workspace
+        .fs
+        .remove_if_present(&paths.tmp)
+        .map_err(|error| CoreError::io("remove-stale-tmp", &error))?;
+    let mut tmp = workspace
+        .fs
+        .create_exclusive(&paths.tmp)
+        .map_err(|error| CoreError::io("create-tmp", &error))?;
+    workspace
+        .fs
+        .write_all(&mut tmp, text.as_bytes())
+        .map_err(|error| CoreError::io("write-tmp", &error))?;
+    workspace
+        .fs
+        .sync_file(&tmp)
+        .map_err(|error| CoreError::io("sync-tmp", &error))?;
+    drop(tmp);
+
+    let outcome = before_commit()?;
+
+    // Steps 5–6: commit, then flush the directory entry.
+    workspace
+        .fs
+        .rename(&paths.tmp, &paths.live)
+        .map_err(|error| CoreError::io("rename-tmp-to-live", &error))?;
+    workspace
+        .fs
+        .sync_dir(&paths.root)
+        .map_err(|error| CoreError::io("sync-dir", &error))?;
+    Ok(outcome)
 }
 
-impl CampaignPaths {
-    fn for_dir(dir: &Path) -> Result<Self, CoreError> {
-        let root = dir.canonicalize().map_err(|error| {
-            CoreError::invalid_path(format!(
-                "campaign folder is not usable ({}): {error}",
-                dir.display()
-            ))
-        })?;
-        if !root.is_dir() {
-            return Err(CoreError::invalid_path(format!(
-                "campaign folder is not a directory: {}",
-                root.display()
-            )));
-        }
-        Ok(Self {
-            live: root.join(LIVE_FILE),
-            tmp: root.join(TMP_FILE),
-            bak: root.join(BAK_FILE),
-            bak_meta: root.join(BAK_META_FILE),
-            root,
-        })
+/// Step 4: rotate the previous live file into the single `.bak` slot.
+///
+/// `.bak` holds the newest file *proven valid* (D15). A hand-edited or corrupted live
+/// file must never displace that proof, so it is validated first; when it fails, it is
+/// preserved as `campaign.json.corrupt-<ts>` evidence and the existing backup is left
+/// alone.
+fn rotate_previous_live(workspace: &CampaignWorkspace<'_>) -> Result<Option<String>, CoreError> {
+    let paths = workspace.paths;
+    if !workspace.fs.exists(&paths.live) {
+        return Ok(None);
     }
+
+    let live_text = workspace
+        .fs
+        .read_to_string(&paths.live)
+        .map_err(|error| CoreError::io("read-live-for-rotation", &error))?;
+    if !live_file_is_valid(&paths.root, &live_text) {
+        preserve_unrotatable_live(workspace)?;
+        return Ok(None);
+    }
+
+    let previous_size = workspace
+        .fs
+        .copy(&paths.live, &paths.bak)
+        .map_err(|error| CoreError::io("copy-live-to-bak", &error))?;
+    let rotated_at = rfc3339(workspace.now());
+    let meta = serde_json::json!({
+        "rotatedAt": rotated_at,
+        "previousSize": previous_size,
+    });
+    // Advisory: a missing/torn `.bak.meta` degrades the recovery summary, never the
+    // payload, so it must not fail the save (paper §4).
+    let _ = workspace
+        .fs
+        .write_file(&paths.bak_meta, format!("{meta}\n").as_bytes());
+    Ok(Some(rotated_at))
 }
 
-fn rfc3339(instant: OffsetDateTime) -> String {
-    instant
-        .format(&Rfc3339)
-        .unwrap_or_else(|_| instant.to_string())
+/// A live file may enter `.bak` only when it passes the rotation guard: the same
+/// schema and containment checks as an incoming save. Deep S3 is deliberately a
+/// load-time concern — the loader quarantines and reports orphans — so a schema-valid
+/// document with dangling references can still rotate (persistence design §2.2).
+fn live_file_is_valid(root: &Path, text: &str) -> bool {
+    validate_campaign(root, text).is_ok()
+}
+
+/// Preserve an invalid live file as evidence and keep the proven-valid backup.
+///
+/// The report entry is part of the evidence chain, so a report failure aborts the
+/// save before the rename: the old live file is still in place and nothing was lost.
+fn preserve_unrotatable_live(workspace: &CampaignWorkspace<'_>) -> Result<(), CoreError> {
+    let backup_disposition = if workspace.fs.exists(&workspace.paths.bak) {
+        "The existing backup is kept."
+    } else {
+        "No backup exists yet, so nothing is rotated."
+    };
+    recovery_report::preserve_corrupt_live(
+        workspace,
+        "Invalid live file kept as evidence before save",
+        &|corrupt| {
+            vec![match corrupt {
+                Some(path) => format!(
+                    "campaign.json did not validate; it will be preserved as {}. {backup_disposition}",
+                    recovery_report::file_name(path)
+                ),
+                None => format!(
+                    "campaign.json did not validate; there was no live file to preserve. \
+                     {backup_disposition}"
+                ),
+            }]
+        },
+    )?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -463,6 +509,75 @@ mod tests {
         let text = unicode_document();
         save(&root, &text, &ScriptedFs::new()).expect("save");
         assert_eq!(read(&root, "campaign.json").as_deref(), Some(text.as_str()));
+    }
+
+    #[test]
+    fn or20_an_invalid_live_is_preserved_instead_of_rotated_into_bak() {
+        let (_temp, root) = campaign_dir();
+        let bak = renamed_document("Proven");
+        fs::write(root.join("campaign.json"), b"{truncated live").expect("seed live");
+        fs::write(root.join("campaign.json.bak"), &bak).expect("seed bak");
+        let meta_before = br#"{"rotatedAt":"2026-01-01T00:00:00Z","previousSize":7}"#;
+        fs::write(root.join("campaign.json.bak.meta"), meta_before).expect("seed meta");
+
+        let fs_ops = ScriptedFs::new();
+        let receipt = save(&root, &renamed_document("Next"), &fs_ops).expect("save");
+
+        // INV-3: the report names the evidence before the corrupt copy is made.
+        let ops = fs_ops.recorded_ops();
+        let report_write = ops
+            .iter()
+            .position(|op| *op == Op::WriteReport)
+            .expect("report write recorded");
+        let evidence_copy = ops
+            .iter()
+            .position(|op| *op == Op::CopyLiveToBak)
+            .expect("evidence copy recorded");
+        assert!(report_write < evidence_copy, "{ops:?}");
+
+        // The new save still commits, but the invalid live bytes never displace the
+        // last proven-valid backup.
+        assert_eq!(
+            read(&root, "campaign.json.bak").as_deref(),
+            Some(bak.as_str())
+        );
+        assert_eq!(
+            fs::read(root.join("campaign.json.bak.meta")).expect("meta"),
+            meta_before
+        );
+        assert_eq!(receipt.previous_bak_at, None);
+
+        let corrupt = read_dir_corrupt(&root);
+        assert_eq!(corrupt.len(), 1, "exactly one corrupt copy expected");
+        assert_eq!(
+            fs::read_to_string(root.join(&corrupt[0])).expect("corrupt copy"),
+            "{truncated live"
+        );
+        let report = read(&root, "campaign.recovery-report.md").expect("report");
+        assert!(report.contains("Invalid live file kept as evidence before save"));
+        assert!(report.contains(&corrupt[0]));
+    }
+
+    #[test]
+    fn or21_a_valid_live_still_rotates_into_bak() {
+        let (_temp, root) = campaign_dir();
+        let old = minimal_document();
+        seed_live(&root, &old);
+        save(&root, &renamed_document("Second"), &ScriptedFs::new()).expect("save");
+        assert_eq!(
+            read(&root, "campaign.json.bak").as_deref(),
+            Some(old.as_str())
+        );
+        assert!(read_dir_corrupt(&root).is_empty());
+    }
+
+    fn read_dir_corrupt(root: &Path) -> Vec<String> {
+        fs::read_dir(root)
+            .expect("read dir")
+            .filter_map(|entry| entry.ok())
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| name.starts_with("campaign.json.corrupt-"))
+            .collect()
     }
 
     /// A document whose bytes differ meaningfully from the minimal one.

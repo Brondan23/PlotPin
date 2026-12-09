@@ -44,3 +44,13 @@ function describe(failure: StorageFailure): string {
       return `unknown error kind: ${failure.kind}`;
   }
 }
+
+/** Coerce an unexpected throw into the seam's typed failure. */
+export function asStorageError(error: unknown): StorageError {
+  return error instanceof StorageError
+    ? error
+    : new StorageError({
+        kind: 'Transport',
+        detail: error instanceof Error ? error.message : String(error),
+      });
+}

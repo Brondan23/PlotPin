@@ -7,17 +7,21 @@
  * storage seam. Nothing else may call `StorageClient.save`.
  *
  * Why the guard runs here and not in Rust: the TS half of INV-2 includes
- * referential integrity (S3), which the core deliberately does not duplicate.
- * A document that fails the guard never reaches the disk at all.
+ * referential integrity (S3), which the core's *writer* deliberately does not
+ * duplicate. A document that fails the guard never reaches the disk at all.
+ * The load pipeline performs its own reader-side S3 check so orphan quarantine
+ * can be reported before hydration (pp-00014).
  *
- * No store wiring lives here on purpose: `dispatch`/`tick()` integration is
- * pp-00019 and the close guard is pp-00036.
+ * This module never imports the store: `src/store/index.ts` owns the saver
+ * instance, passes `() => documentForSave(session)` as `getCampaign`, and feeds
+ * the written JSON back to `markSaveSucceeded`. The 2 s autosave `tick()` wiring
+ * and the close guard land with pp-00019/pp-00036.
  */
 import type { CampaignDoc } from '../domain/campaign.js';
 import { serializeCampaignDoc } from '../domain/serialize.js';
 import type { ValidationIssue } from '../domain/schema.js';
 import type { StorageClient } from '../storage/StorageClient.js';
-import { StorageError } from '../storage/errors.js';
+import { asStorageError, type StorageError } from '../storage/errors.js';
 import {
   createAutosaveScheduler,
   type AutosaveScheduler,
@@ -26,7 +30,13 @@ import {
 
 /** Result of one save attempt. Expected failures are outcomes, never throws. */
 export type SaveOutcome =
-  | { readonly kind: 'saved'; readonly savedAt: string; readonly bytes: number }
+  | {
+      readonly kind: 'saved';
+      readonly savedAt: string;
+      readonly bytes: number;
+      /** The exact text written, so callers can prove what reached disk. */
+      readonly json: string;
+    }
   | { readonly kind: 'invalid'; readonly issues: readonly ValidationIssue[] }
   /** The storage seam reported a failure (disk, path, schema, transport). */
   | { readonly kind: 'failed'; readonly error: StorageError }
@@ -121,7 +131,12 @@ export function createCampaignSaver(deps: CampaignSaverDeps): CampaignSaver {
 
     try {
       const receipt = await deps.storage.save(deps.dir, serialized.json);
-      return { kind: 'saved', savedAt: receipt.savedAt, bytes: receipt.bytes };
+      return {
+        kind: 'saved',
+        savedAt: receipt.savedAt,
+        bytes: receipt.bytes,
+        json: serialized.json,
+      };
     } catch (error) {
       return { kind: 'failed', error: asStorageError(error) };
     }
@@ -137,13 +152,4 @@ export function createCampaignSaver(deps: CampaignSaverDeps): CampaignSaver {
       scheduler.dispose();
     },
   };
-}
-
-function asStorageError(error: unknown): StorageError {
-  return error instanceof StorageError
-    ? error
-    : new StorageError({
-        kind: 'Transport',
-        detail: error instanceof Error ? error.message : String(error),
-      });
 }

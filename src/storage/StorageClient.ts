@@ -1,10 +1,13 @@
 /**
  * The only door to disk (Architecture Doc §5.3).
  *
- * The seam is deliberately bytes-only: `save` takes the already-serialized text
- * and returns a receipt. It knows nothing about `CampaignDoc`, validation or
- * autosave — that orchestration lives in `store/campaignSaver.ts`, which keeps
- * `storage/ → domain` limited to types.
+ * The seam is deliberately bytes-only: `save` takes the already-serialized text and
+ * returns a receipt; `load` returns campaign text plus the recovery decision the core
+ * made. It knows nothing about `CampaignDoc` or validation — that orchestration lives
+ * in `store/campaignLoader.ts`, which keeps `storage/ → domain` limited to types.
+ *
+ * `load` also reports the lock state it observed. Loading never acquires, takes over
+ * or deletes a lock; those stay explicit commands.
  */
 import type { StorageError } from './errors.js';
 
@@ -18,6 +21,64 @@ export interface SaveReceipt {
   readonly previousBakAt: string | null;
 }
 
+/** Owner details for a lock the loader found. */
+export interface LockHolder {
+  readonly host: string;
+  readonly pid: number;
+  readonly startedAt: string;
+  readonly lastHeartbeat: string;
+  readonly token: string;
+}
+
+/** What the loader saw in `campaign.lock` (mirrors `LockStatus` in the Rust core). */
+export type LockStatus =
+  | { readonly state: 'none' }
+  | ({ readonly state: 'live' } & LockHolder)
+  | ({ readonly state: 'stale' } & LockHolder)
+  | { readonly state: 'unreadable'; readonly detail: string };
+
+/** The live file loaded, possibly after orphan quarantine. */
+export interface LoadedOutcome {
+  readonly kind: 'loaded';
+  /** Sanitized campaign JSON text; the domain loader parses it. */
+  readonly json: string;
+  /** One line per quarantine event, for the status surface and report echo. */
+  readonly warnings: readonly string[];
+  readonly lock: LockStatus;
+}
+
+/** The live file failed and a fully validated backup is available. */
+export interface RecoverableOutcome {
+  readonly kind: 'recoverable';
+  readonly liveError: string;
+  /** Sanitized backup JSON text (used only after the explicit restore action). */
+  readonly bakJson: string;
+  /** `rotatedAt` from `.bak.meta`, when readable. */
+  readonly bakRotatedAt: string | null;
+  readonly warnings: readonly string[];
+  readonly lock: LockStatus;
+}
+
+/** Neither live nor backup can be loaded; nothing was written. */
+export interface SafeModeOutcome {
+  readonly kind: 'safeMode';
+  readonly liveError: string;
+  readonly bakError: string | null;
+  /** Raw live text for the read-only repair view, when it could be read. */
+  readonly rawLive: string | null;
+  readonly lock: LockStatus;
+}
+
+export type LoadOutcome = LoadedOutcome | RecoverableOutcome | SafeModeOutcome;
+
+/** Proof that `campaign.json.bak` was restored over the live file. */
+export interface RestoreReceipt {
+  /** RFC 3339 UTC instant of the restore commit. */
+  readonly restoredAt: string;
+  /** Preserved `campaign.json.corrupt-<ts>` file name, or `null`. */
+  readonly corruptFile: string | null;
+}
+
 export interface StorageClient {
   /**
    * Persist `json` as `<dir>/campaign.json`.
@@ -26,6 +87,21 @@ export interface StorageClient {
    * (S1). Rejects with `StorageError`; it never resolves on failure.
    */
   save(dir: string, json: string): Promise<SaveReceipt>;
+
+  /**
+   * Load `<dir>/campaign.json` with `.bak` fallback and Safe Mode.
+   *
+   * Rejects with `StorageError` only for a broken bridge or an unreadable folder;
+   * recovery outcomes resolve normally so the UI can offer the recovery action.
+   */
+  load(dir: string): Promise<LoadOutcome>;
+
+  /**
+   * Restore the validated `.bak` over the live file.
+   *
+   * The previous live file is preserved as `campaign.json.corrupt-<ts>` first.
+   */
+  restoreBackup(dir: string): Promise<RestoreReceipt>;
 }
 
 export type { StorageError };

@@ -147,6 +147,32 @@ describe('campaign.json schema binding (pp-00004, frozen 2026-11-30)', () => {
       expect(invalidResult(doc).some((issue) => issue.rule === 'integrity:orphan-link-endpoint')).toBe(true);
     });
 
+    it('accepts an Event Link endpoint that is a Map (mirrors the core entity set)', () => {
+      const doc = baseDoc();
+      must(doc.journalLinks[0], 'link').toId = must(doc.maps[0], 'map').id;
+      const issues = checkReferentialIntegrity(doc);
+      expect(issues.some((issue) => issue.rule === 'integrity:orphan-link-endpoint')).toBe(false);
+    });
+
+    it('classifies severity like the core: duplicate-id and party current position are hard, the rest quarantine', () => {
+      const doc = baseDoc();
+      must(doc.markers[0], 'marker').mapId = '00000000-0000-4000-8000-000000000001';
+      const ghostMap = '00000000-0000-4000-8000-000000000004';
+      doc.partyPosition.mapId = ghostMap;
+      must(doc.partyPosition.history[0], 'history entry').mapId = ghostMap;
+      doc.panels.push(structuredClone(must(doc.panels[0], 'panel')));
+
+      const issues = checkReferentialIntegrity(doc);
+      const byRuleAndPath = new Map(
+        issues.map((issue) => [`${issue.rule}@${issue.path}`, issue.severity]),
+      );
+      const duplicate = issues.find((issue) => issue.rule === 'integrity:duplicate-id');
+      expect(duplicate?.severity).toBe('hard');
+      expect(byRuleAndPath.get('integrity:orphan-party-map@/partyPosition/mapId')).toBe('hard');
+      expect(byRuleAndPath.get('integrity:orphan-party-map@/partyPosition/history/0/mapId')).toBe('quarantine');
+      expect(byRuleAndPath.get('integrity:orphan-marker-map@/markers/0/mapId')).toBe('quarantine');
+    });
+
     it('rejects an orphaned Route -> Map reference', () => {
       const doc = baseDoc();
       must(doc.routes[0], 'route').mapId = '00000000-0000-4000-8000-000000000003';
