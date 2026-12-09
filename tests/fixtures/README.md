@@ -10,7 +10,7 @@ Same seed ⇒ byte-identical output (asserted per fixture test).
 | F2 (perf gate) | `generateF2.ts` → `npm run fixture:f2` | 8000×6000 px map, 550 Pins, 320 panels, 900 Event Links, mixed `playerVisible`, 3 routes (Tech Spec v1.1 §8) |
 | F-crash (JSON cases) | `crashCases.ts` | Truncated, zero-byte, non-object, wrong-major, and missing-required JSON text for the pp-00011 load-stage tests; filesystem crash artifacts land with pp-00016 |
 
-Shared seeded helpers (PRNG, UUIDv4 stream, timestamps, serialization): `seeded.ts`.
+Shared seeded helpers (PRNG, UUIDv4 stream, timestamps, serialization): `shared.ts`.
 
 Fixture files (`F*.campaign.json`) are generated, not committed (gitignored — regenerate
 with the `npm run fixture:*` scripts). Validity is unit-tested against

@@ -10,8 +10,7 @@
  * Default output: tests/fixtures/F0.campaign.json
  */
 import type { CampaignDoc, JournalLink, Marker, MarkerCategory, Panel, Route } from '../../src/domain/campaign.js';
-import { mulberry32, must, nextUuid, pick, STAGE0_BASE_TIME_MS, serializeDoc, timestampAt } from './seeded.js';
-import { runFixtureGenerator } from './shared.js';
+import { mulberry32, must, nextUuid, pick, runFixtureGenerator, STAGE0_BASE_TIME_MS, serializeDoc, timestampAt } from './shared.js';
 
 export const F0_DEFAULT_SEED = 7;
 

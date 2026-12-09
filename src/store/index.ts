@@ -176,7 +176,7 @@ function unchangedSession(state: AppState): Pick<AppState, 'campaign' | 'ui' | '
 }
 
 /** Pure mapping from a load decision to the next store slices. */
-export function stateForLoadResult(
+function stateForLoadResult(
   state: AppState,
   dir: string,
   result: CampaignLoadResult,
@@ -257,7 +257,7 @@ export function stateForLoadResult(
 }
 
 /** The folder currently awaiting a recovery decision, if any. */
-export function recoveryDir(state: AppState): string | null {
+function recoveryDir(state: AppState): string | null {
   return state.status.recovery.kind === 'none' ? null : state.status.recovery.dir;
 }
 

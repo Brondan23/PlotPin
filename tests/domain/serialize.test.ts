@@ -4,7 +4,7 @@ import { validateCampaignDoc, type ValidationIssue } from '../../src/domain/sche
 import { serializeCampaignDoc } from '../../src/domain/serialize.js';
 import { generateF0, serializeF0 } from '../fixtures/generateF0.js';
 import { generateF1 } from '../fixtures/generateF1.js';
-import { must } from '../fixtures/seeded.js';
+import { must } from '../fixtures/shared.js';
 
 function invalidIssues(doc: unknown): readonly ValidationIssue[] {
   const result = serializeCampaignDoc(doc);

@@ -23,8 +23,8 @@ import {
   serializeDoc,
   STAGE0_BASE_TIME_MS,
   timestampAt,
-} from './seeded.js';
-import { runFixtureGenerator } from './shared.js';
+  runFixtureGenerator,
+} from './shared.js';
 
 export const F2_FIXTURE_ID = 'F2';
 export const F2_DEFAULT_SEED = 42;

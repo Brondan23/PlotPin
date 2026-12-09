@@ -21,7 +21,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../../..');
 
 /** Absolute path to the probe binary built from `src-tauri/core`. */
-export const PROBE_PATH =
+const PROBE_PATH =
   process.env['PLOTPIN_PROBE'] ??
   resolve(REPO_ROOT, 'src-tauri/target/debug/examples/probe');
 
@@ -59,7 +59,7 @@ export function seedDir(dir: string, name: string): void {
  * mistake for a slow save. The envelope matches Tauri's: resolve with `data`, throw
  * with `error`.
  */
-export const invokeViaProbe: Invoke = async (command, args) => {
+const invokeViaProbe: Invoke = async (command, args) => {
   const request = `${JSON.stringify({ cmd: command, args: args ?? {} })}\n`;
   const response = await runProbe(['serve'], request);
   const line = response.stdout.split('\n').find((candidate) => candidate.trim().length > 0);
@@ -88,7 +88,7 @@ interface ProbeRun {
 }
 
 /** Run the probe to completion, feeding `stdin` when provided. */
-export function runProbe(args: readonly string[], stdin?: string): Promise<ProbeRun> {
+function runProbe(args: readonly string[], stdin?: string): Promise<ProbeRun> {
   return new Promise((resolveRun, rejectRun) => {
     const child = spawn(PROBE_PATH, [...args], { stdio: ['pipe', 'pipe', 'pipe'] });
     let stdout = '';

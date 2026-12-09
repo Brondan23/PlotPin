@@ -1,11 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { CampaignDoc } from '../../src/domain/campaign.js';
 import { checkReferentialIntegrity, validateAgainstSchema } from '../../src/domain/schema.js';
 import { F0_DEFAULT_SEED, F0_SPEC, generateF0, serializeF0 } from './generateF0.js';
-
-function toJson(doc: CampaignDoc): unknown {
-  return JSON.parse(serializeF0(doc)) as unknown;
-}
+import { toJson } from './shared.js';
 
 describe('F0 fixture (pp-00004)', () => {
   it('meets the F0 smoke spec (Tech Spec v1.1 §8)', () => {
