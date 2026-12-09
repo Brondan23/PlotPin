@@ -68,6 +68,11 @@ export interface StatusState {
   dirty: boolean;
   saving: SaveState;
   lastSavedAt: IsoTimestamp | null;
+  /**
+   * Lock observed by the last load. Load never acquires, takes over or deletes a
+   * lock; blocking and takeover land with pp-00013, which reads this field.
+   */
+  lock: LockStatus;
   recovery: RecoveryState;
 }
 
@@ -118,6 +123,7 @@ const initialState = {
     dirty: false,
     saving: 'idle',
     lastSavedAt: null,
+    lock: { state: 'none' },
     recovery: { kind: 'none' },
   },
   undo: {
@@ -150,6 +156,7 @@ export function stateForLoadResult(
           ...state.status,
           dirty: false,
           saving: 'idle',
+          lock: result.lock,
           recovery: { kind: 'none' },
         },
         undo: { past: [], future: [] },

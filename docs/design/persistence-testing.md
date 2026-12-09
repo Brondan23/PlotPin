@@ -226,7 +226,7 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | SV12 | each save re-reads the campaign |
 | SV13 | `dispose()` prevents later autosaves |
 | SV14 | expected failures resolve as outcomes and never throw |
-| SV15 | the receipt values are propagated in the `saved` outcome |
+| SV15 | the receipt values and the exact written bytes are propagated in the `saved` outcome |
 | SV16 | an unexpected throw is reported as `error` and does not poison later saves |
 | SV17 | an explicit save during an in-flight autosave writes once |
 
@@ -300,6 +300,7 @@ be silent instead of loud.
 | RS2 | restore without a backup is rejected and writes nothing |
 | RS3 | an invalid backup is rejected and the live file is untouched |
 | RS4 | a restored backup loads cleanly through the same pipeline |
+| RS5 | restore writes the completion report only after the commit |
 
 ### 4.15 Extended TS adapter load/recovery (`tests/storage/TauriStorageLoad.test.ts`)
 
@@ -345,7 +346,7 @@ be silent instead of loud.
 | DS10 | the save view keeps unrelated edits made after the soft deletion |
 | DS11 | a save that began before confirmation cannot harden the deletion |
 | DS12 | the undo history is capped at 100 entries |
-| DS13 | a structurally identical save document still hardens the deletion |
+| DS13 | a save finalizes only the confirmed set it actually wrote |
 
 ### 4.18 Campaign loader (`tests/store/campaignLoader.test.ts`)
 
@@ -372,6 +373,7 @@ be silent instead of loud.
 | SS6 | `retryLoad` reloads the folder already on the recovery surface |
 | SS7 | `retryLoad` and `restoreBackup` are no-ops without a recovery surface |
 | SS8 | a bridge failure is surfaced as a failed load, not a hydrate |
+| SS9 | a loaded outcome keeps the observed lock without enforcing it yet |
 
 ### 4.20 Recovery surface (`tests/ui/RecoverySurface.test.tsx`)
 

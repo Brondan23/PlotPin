@@ -166,9 +166,10 @@ Any failure before step 6 leaves the old live file untouched (INV-1 by construct
 
 ```
 load_campaign(dir):
-  1  acquire lock (campaign.lock: host, pid, startedAt, lastHeartbeat, token;
-     stale when (host matches AND PID dead) OR (now − lastHeartbeat > 24 h);
-     second instance read-only; takeover prompt on stale → prompt)
+  1  inspect lock (campaign.lock: host, pid, startedAt, lastHeartbeat, token)
+     and report none | live | stale | unreadable — load never acquires, takes
+     over or deletes it; read-only enforcement and the takeover prompt are
+     explicit commands (pp-00013)
   2  read dir/campaign.json
   3  on parse/validate failure → read dir/campaign.json.bak
        → both invalid: return SafeModeOutcome (raw text, never auto-empty)

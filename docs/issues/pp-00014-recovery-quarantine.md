@@ -5,7 +5,7 @@
 Milestone M1. Completes the Storage Seam's safety net per Technical Specification v1.1 §5.2 and §5.4:
 
 - **Backup rotation (D15):** single-slot `campaign.json.bak` holding the newest file *proven valid at load or write*; rotation happens only after the new write passed validation; rotation metadata (`campaign.json.bak.meta`) records the rotated file's timestamp for Recovery Mode display.
-- **Recovery semantics:** on load failure of `campaign.json`, attempt `.bak` (fully validated); if it loads, enter **Recovery Mode** — the user sees what was lost (timestamp delta) and can restore backup or load the raw live file if human-repairable; if both fail, open **Safe Mode** (read-only repair view showing raw JSON). The app never boots an empty campaign over existing files.
+- **Recovery semantics:** on load failure of `campaign.json`, attempt `.bak` (fully validated); if it loads, enter **Recovery Mode** — the user sees what was lost (timestamp delta) and chooses **Restore backup** or **Quit** (Quit closes the window and writes nothing); if both fail, open **Safe Mode** (read-only raw-JSON view for external repair, with *Retry load*). The app never boots an empty campaign over existing files.
 - **Corrupt-evidence preservation:** a corrupted live file is moved aside as `campaign.json.corrupt-<ts>` — evidence is never deleted.
 - **Orphan quarantine (rule S3):** referential integrity check at load; orphaned entities are quarantined into `campaign.recovery-report.md`, never silently dropped.
 

@@ -22,7 +22,13 @@ function resetStore(): void {
   useAppStore.setState({
     campaign: null,
     ui: { activeMapId: null, selection: [], lookup: { open: false, query: '' } },
-    status: { dirty: false, saving: 'idle', lastSavedAt: null, recovery: { kind: 'none' } },
+    status: {
+      dirty: false,
+      saving: 'idle',
+      lastSavedAt: null,
+      lock: { state: 'none' },
+      recovery: { kind: 'none' },
+    },
     undo: { past: [], future: [] },
   });
 }
@@ -44,6 +50,7 @@ describe('RecoverySurface', () => {
         dirty: false,
         saving: 'idle',
         lastSavedAt: null,
+        lock: NO_LOCK,
         recovery: {
           kind: 'recoverable',
           dir: DIR,
@@ -74,6 +81,7 @@ describe('RecoverySurface', () => {
         dirty: false,
         saving: 'idle',
         lastSavedAt: null,
+        lock: NO_LOCK,
         recovery: {
           kind: 'recoverable',
           dir: DIR,
@@ -110,6 +118,7 @@ describe('RecoverySurface', () => {
         dirty: false,
         saving: 'idle',
         lastSavedAt: null,
+        lock: NO_LOCK,
         recovery: {
           kind: 'recoverable',
           dir: DIR,
@@ -141,6 +150,7 @@ describe('RecoverySurface', () => {
         dirty: false,
         saving: 'idle',
         lastSavedAt: null,
+        lock: NO_LOCK,
         recovery: {
           kind: 'recoverable',
           dir: DIR,
@@ -171,6 +181,7 @@ describe('RecoverySurface', () => {
         dirty: false,
         saving: 'idle',
         lastSavedAt: null,
+        lock: NO_LOCK,
         recovery: {
           kind: 'safe-mode',
           dir: DIR,
@@ -198,6 +209,7 @@ describe('RecoverySurface', () => {
         dirty: false,
         saving: 'idle',
         lastSavedAt: null,
+        lock: NO_LOCK,
         recovery: {
           kind: 'invalid',
           dir: DIR,

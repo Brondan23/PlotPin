@@ -1,11 +1,12 @@
 /**
- * Deletion session cases DS1–DS8 (docs/design/persistence-testing.md).
+ * Deletion session cases DS1–DS13 (docs/design/persistence-testing.md).
  *
  * INV-4's session half: a deletion is undoable until the user confirms it *and* a
- * save of the post-delete state succeeds. A failed save never hardens it.
+ * save of the post-delete state succeeds. A failed or stale save never hardens it,
+ * and a save finalizes only the confirmed set that was actually written.
  */
 import { describe, expect, it } from 'vitest';
-import { generateF0 } from '../fixtures/generateF0.js';
+import { serializeCampaignDoc } from '../../src/domain/serialize.js';
 import {
   confirmDeletions,
   documentForSave,
@@ -15,7 +16,9 @@ import {
   requestDelete,
   startDeletionSession,
   undo,
+  type DeletionSessionState,
 } from '../../src/store/deletionSession.js';
+import { generateF0 } from '../fixtures/generateF0.js';
 
 function session() {
   const doc = generateF0();
@@ -25,6 +28,13 @@ function session() {
   return { doc, pin, panel };
 }
 
+/** The exact text a save of the current session state would write. */
+function savedView(state: DeletionSessionState): string {
+  const result = serializeCampaignDoc(documentForSave(state));
+  if (result.kind !== 'serialized') throw new Error('expected a valid save view');
+  return result.json;
+}
+
 describe('deletion session (INV-4)', () => {
   it('DS1 a soft deletion is undoable and restores the document exactly', () => {
     const { doc, pin } = session();
@@ -32,6 +42,7 @@ describe('deletion session (INV-4)', () => {
 
     state = requestDelete(state, { entity: 'pin', id: pin.id });
     expect(state.doc).not.toEqual(doc);
+    expect(state.pending).toHaveLength(1);
     expect(state.dirty).toBe(false);
 
     state = undo(state);
@@ -46,10 +57,12 @@ describe('deletion session (INV-4)', () => {
     state = requestDelete(state, { entity: 'pin', id: pin.id });
     state = confirmDeletions(state);
     expect(state.dirty).toBe(true);
-
-    state = markSaveSucceeded(state, state.doc);
-    expect(state.dirty).toBe(false);
     expect(state.pending).toEqual([]);
+    expect(state.confirmedPending).toHaveLength(1);
+
+    state = markSaveSucceeded(state, savedView(state));
+    expect(state.dirty).toBe(false);
+    expect(state.confirmedPending).toEqual([]);
     expect(state.undo).toEqual([]);
 
     const afterUndo = undo(state);
@@ -64,6 +77,7 @@ describe('deletion session (INV-4)', () => {
     state = confirmDeletions(state);
     state = markSaveFailed(state);
     expect(state.dirty).toBe(true);
+    expect(state.confirmedPending).toHaveLength(1);
 
     state = undo(state);
     expect(state.doc).toEqual(doc);
@@ -79,9 +93,10 @@ describe('deletion session (INV-4)', () => {
 
     expect(state.doc).toEqual(doc);
     expect(state.pending).toEqual([]);
+    expect(state.confirmedPending).toEqual([]);
     expect(state.dirty).toBe(false);
 
-    state = markSaveSucceeded(state, state.doc);
+    state = markSaveSucceeded(state, savedView(state));
     expect(state.undo).toEqual([]);
   });
 
@@ -90,9 +105,10 @@ describe('deletion session (INV-4)', () => {
     let state = startDeletionSession(doc);
 
     state = requestDelete(state, { entity: 'pin', id: pin.id });
-    state = markSaveSucceeded(state, documentForSave(state));
+    state = markSaveSucceeded(state, savedView(state));
 
     expect(state.pending).toHaveLength(1);
+    expect(state.confirmedPending).toEqual([]);
     const afterUndo = undo(state);
     expect(afterUndo.doc).toEqual(doc);
   });
@@ -105,12 +121,13 @@ describe('deletion session (INV-4)', () => {
     state = confirmDeletions(state);
     state = requestDelete(state, { entity: 'panel', id: panel.id });
 
-    expect(state.confirmed).toBe(false);
-    expect(state.dirty).toBe(false);
-    expect(state.pending).toHaveLength(2);
+    expect(state.pending).toHaveLength(1);
+    expect(state.confirmedPending).toHaveLength(1);
+    expect(state.dirty).toBe(true);
 
     state = confirmDeletions(state);
-    expect(state.pending).toHaveLength(2);
+    expect(state.pending).toEqual([]);
+    expect(state.confirmedPending).toHaveLength(2);
   });
 
   it('DS7 redo re-deletes and requires confirmation again', () => {
@@ -123,7 +140,7 @@ describe('deletion session (INV-4)', () => {
     state = redo(state);
 
     expect(state.doc.markers.some((marker) => marker.id === pin.id)).toBe(false);
-    expect(state.confirmed).toBe(false);
+    expect(state.confirmedPending).toEqual([]);
     expect(state.pending).toHaveLength(1);
   });
 
@@ -133,12 +150,12 @@ describe('deletion session (INV-4)', () => {
 
     state = requestDelete(state, { entity: 'pin', id: pin.id });
     state = confirmDeletions(state);
-    state = markSaveSucceeded(state, state.doc);
+    state = markSaveSucceeded(state, savedView(state));
 
     state = requestDelete(state, { entity: 'panel', id: panel.id });
     expect(state.pending).toHaveLength(1);
     state = confirmDeletions(state);
-    state = markSaveSucceeded(state, state.doc);
+    state = markSaveSucceeded(state, savedView(state));
 
     expect(state.undo).toEqual([]);
   });
@@ -172,14 +189,14 @@ describe('deletion session (INV-4)', () => {
     let state = startDeletionSession(doc);
 
     state = requestDelete(state, { entity: 'pin', id: pin.id });
-    const preConfirmSave = documentForSave(state);
+    const preConfirmSave = savedView(state);
     state = confirmDeletions(state);
 
     state = markSaveSucceeded(state, preConfirmSave);
 
-    expect(state.pending).toHaveLength(1);
-    expect(state.confirmed).toBe(true);
+    expect(state.confirmedPending).toHaveLength(1);
     expect(state.dirty).toBe(true);
+    expect(state.undo).toHaveLength(1);
   });
 
   it('DS12 the undo history is capped at 100 entries', () => {
@@ -199,15 +216,24 @@ describe('deletion session (INV-4)', () => {
     expect(state.undo).toHaveLength(100);
   });
 
-  it('DS13 a structurally identical save document still hardens the deletion', () => {
-    const { doc, pin } = session();
+  it('DS13 a save finalizes only the confirmed set it actually wrote', () => {
+    const { doc, pin, panel } = session();
     let state = startDeletionSession(doc);
 
     state = requestDelete(state, { entity: 'pin', id: pin.id });
     state = confirmDeletions(state);
-    state = markSaveSucceeded(state, structuredClone(state.doc));
+    const inFlight = savedView(state);
 
-    expect(state.pending).toEqual([]);
-    expect(state.confirmed).toBe(false);
+    // A fresh, unconfirmed deletion arrives while that save is in flight.
+    state = requestDelete(state, { entity: 'panel', id: panel.id });
+    state = markSaveSucceeded(state, inFlight);
+
+    expect(state.confirmedPending).toEqual([]);
+    expect(state.pending).toHaveLength(1);
+    expect(state.undo).toHaveLength(1);
+
+    const view = documentForSave(state);
+    expect(view.markers.some((marker) => marker.id === pin.id)).toBe(false);
+    expect(view.panels.some((entry) => entry.id === panel.id)).toBe(true);
   });
 });

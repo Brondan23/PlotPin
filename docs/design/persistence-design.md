@@ -220,17 +220,19 @@ with fewer valid bytes than it found.**
 
 ## 6. Concurrency (single-writer lock)
 
-- `campaign.lock` holds PID + timestamp. A second instance is blocked
-  with a readable prompt; it never opens the folder writable.
-- **Stale detection:** timestamp older than 72 h (Architecture Doc
-  DD-4, adopted pending PM confirmation) *or* PID demonstrably dead
-  (POSIX `kill(pid, 0)` / Windows `OpenProcess` liveness probe) →
-  takeover prompt. Takeover is never silent: the user confirms, and
-  the prompt states the previous holder. DD-4 (72 h sanity for a
-  sleeping desktop) is flagged for PM in §9.
-- Lock is released on clean exit; a crash leaves a stale lock, which
-  the next launch resolves via the same prompt path — never by
-  deleting the lockfile unconditionally.
+- `campaign.lock` holds host, PID, start/heartbeat timestamps and an ownership
+  token. `core/src/lock.rs` owns create, heartbeat, takeover and release.
+- **Current load behavior (pp-00014):** load only *inspects* the lock and reports
+  `none | live | stale | unreadable`; it never acquires, takes over or deletes a
+  lock. Blocking a second writer and the takeover prompt are pp-00013 work, so
+  until then nothing prevents a second instance from writing — this document does
+  not claim otherwise.
+- **Stale detection:** same-process uses the in-memory monotonic heartbeat
+  instant (not serialized); cross-process falls back to wall-clock age beyond
+  24 h (Tech Spec §5.5). The explicit cross-process PID-liveness probe from the
+  spec is not implemented; the trade-off is recorded in ADR-005.
+- Lock is released on clean exit; a crash leaves a lock that the next launch
+  treats as stale after 24 h — never deleted unconditionally.
 
 ## 7. INV-1..INV-4 as testable conditions
 
@@ -284,7 +286,7 @@ after it — a spoiler leak is a data-loss-class event.
 | # | Item | Default in this paper |
 |---|---|---|
 | 1 | Tech Spec §5.1 rotation-after-rename ordering (§2.1) | Architecture Doc order (rotate before rename) is normative; request Tech Spec erratum. |
-| 2 | Stale-lock threshold 72 h (DD-4) | 72 h + takeover prompt, pending confirmation. |
+| 2 | Stale-lock threshold (DD-4) | Resolved by Tech Spec §5.5: 24 h dual-clock (ADR-005); DD-4's 72 h is superseded. |
 | 3 | UX copy "Nothing was lost" | Frozen until INV-1..3 green (§8). |
 | 4 | Roadmap dating FLAG (Tech Spec §12) | Unchanged; needs PM confirmation before Stage 1 scheduling locks. |
 
@@ -320,9 +322,10 @@ The test matrix that proves INV-1/INV-2 lives in
 Recovery, quarantine and the INV-4 session primitives are implemented as follows:
 
 - **Load reports, never acquires.** `load_campaign` inspects `campaign.lock` and
-  returns `LockStatus` (`none` / `live` / `stale` / `unreadable`) with the outcome.
-  Takeover remains an explicit command, so a second instance can open read-only
-  without mutating the owner's lock (LD8, RE6, RE7).
+  returns `LockStatus` (`none` / `live` / `stale` / `unreadable`) with the outcome;
+  the store keeps it on `status.lock` for a hydrated load and in the recovery
+  state otherwise. Read-only enforcement and the takeover prompt are pp-00013;
+  pp-00014 deliberately adds no write gate (LD8, RE6, RE7).
 - **Reader-side S3.** `core/src/integrity.rs` classifies findings into quarantine
   (dangling Pin→Map, Pin→panel, Event Link endpoint, Route/party Map) and hard
   failure (duplicate ids). Quarantine rewrites the in-memory document, appends one
@@ -346,11 +349,13 @@ Recovery, quarantine and the INV-4 session primitives are implemented as follows
   offers no save, and keeps *Retry load* for external repair.
 - **INV-4 session half.** `domain/deletion.ts` defines delete/restore with exact
   inverses and cascades; `store/deletionSession.ts` keeps the inverses (capped at 100)
-  until the user confirms *and* a save of the post-delete document succeeds.
-  `documentForSave` restores unconfirmed deletions, so an autosave triggered by an
-  unrelated edit cannot persist one early; `markSaveSucceeded(state, saved)` ignores a
-  save whose document still contained the entity (DS9–DS12). UI wiring lands in
-  pp-00021, as scoped.
+  in two sets: `pending` (unconfirmed) and `confirmedPending` (confirmed, awaiting a
+  save). `documentForSave` restores only `pending`, so an autosave triggered by an
+  unrelated edit cannot persist an unconfirmed deletion early. `markSaveSucceeded`
+  compares the exact bytes the seam wrote with the current save view: only a match
+  hardens the confirmed set, and a save that lands while a newer deletion is
+  unconfirmed hardens just the set it wrote (DS1–DS13). UI wiring lands in pp-00021,
+  as scoped.
 
 The complete case matrix (LD, RS, IN, RR, OR20/21, TA13–22, DL, DS, CL, SS, RU, RE)
 lives in [`persistence-testing.md`](./persistence-testing.md).

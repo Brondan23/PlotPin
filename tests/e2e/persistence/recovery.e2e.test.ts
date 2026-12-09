@@ -97,8 +97,13 @@ describe('storage seam recovery E2E', () => {
     if (receipt.corruptFile === null) throw new Error('expected evidence file');
     expect(readCampaignFile(dir)).toBe(bak);
     expect(readCampaignFile(dir, receipt.corruptFile)).toBe('{truncated');
-    expect(report(dir)).toContain('Backup restored');
-    expect(report(dir)).toContain(receipt.corruptFile);
+    const written = report(dir);
+    expect(written).toContain('Backup restored');
+    expect(written).toContain(receipt.corruptFile);
+    expect(written.indexOf('Backup restore started')).toBeGreaterThanOrEqual(0);
+    expect(written.indexOf('Backup restored')).toBeGreaterThan(
+      written.indexOf('Backup restore started'),
+    );
 
     const reloaded = await createProbeStorageClient().load(dir);
     expect(reloaded.kind).toBe('loaded');

@@ -19,7 +19,13 @@ function resetStore(): void {
   useAppStore.setState({
     campaign: null,
     ui: { activeMapId: null, selection: [], lookup: { open: false, query: '' } },
-    status: { dirty: false, saving: 'idle', lastSavedAt: null, recovery: { kind: 'none' } },
+    status: {
+      dirty: false,
+      saving: 'idle',
+      lastSavedAt: null,
+      lock: { state: 'none' },
+      recovery: { kind: 'none' },
+    },
     undo: { past: [], future: [] },
   });
 }
@@ -174,5 +180,24 @@ describe('session actions', () => {
     const state = useAppStore.getState();
     expect(state.campaign).toBeNull();
     expect(state.status.recovery).toMatchObject({ kind: 'failed', dir: DIR });
+  });
+
+  it('SS9 a loaded outcome keeps the observed lock without enforcing it yet', async () => {
+    const storage = createInMemoryStorageClient();
+    const lock = {
+      state: 'live',
+      host: 'gm-desk',
+      pid: 4242,
+      startedAt: '2026-03-04T05:00:00Z',
+      lastHeartbeat: '2026-03-04T05:05:00Z',
+      token: 'lock-token',
+    } as const;
+    storage.queueLoad({ kind: 'loaded', json: F0_JSON, warnings: [], lock });
+
+    await useAppStore.getState().openCampaign(DIR, storage);
+
+    expect(useAppStore.getState().status.lock).toEqual(lock);
+    // Enforcement (blocking / takeover) belongs to pp-00013; load only reports.
+    expect(useAppStore.getState().campaign).not.toBeNull();
   });
 });

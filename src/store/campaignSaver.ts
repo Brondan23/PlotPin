@@ -28,7 +28,13 @@ import {
 
 /** Result of one save attempt. Expected failures are outcomes, never throws. */
 export type SaveOutcome =
-  | { readonly kind: 'saved'; readonly savedAt: string; readonly bytes: number }
+  | {
+      readonly kind: 'saved';
+      readonly savedAt: string;
+      readonly bytes: number;
+      /** The exact text written, so callers can prove what reached disk. */
+      readonly json: string;
+    }
   | { readonly kind: 'invalid'; readonly issues: readonly ValidationIssue[] }
   /** The storage seam reported a failure (disk, path, schema, transport). */
   | { readonly kind: 'failed'; readonly error: StorageError }
@@ -123,7 +129,12 @@ export function createCampaignSaver(deps: CampaignSaverDeps): CampaignSaver {
 
     try {
       const receipt = await deps.storage.save(deps.dir, serialized.json);
-      return { kind: 'saved', savedAt: receipt.savedAt, bytes: receipt.bytes };
+      return {
+        kind: 'saved',
+        savedAt: receipt.savedAt,
+        bytes: receipt.bytes,
+        json: serialized.json,
+      };
     } catch (error) {
       return { kind: 'failed', error: asStorageError(error) };
     }

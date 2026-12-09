@@ -15,6 +15,7 @@ import {
   type DeletionCommand,
   type DeletionTarget,
 } from '../domain/deletion.js';
+import { serializeCampaignDoc } from '../domain/serialize.js';
 
 export interface DeletionSessionState {
   /** Current document with soft-deleted entities absent. */
@@ -22,10 +23,10 @@ export interface DeletionSessionState {
   /** Inverse commands, oldest first. */
   readonly undo: readonly DeletionCommand[];
   readonly redo: readonly DeletionCommand[];
-  /** Inverses of deletions that confirmation + a successful save have not finalized. */
+  /** Deleting but not yet confirmed: session-only, restored in the save view. */
   readonly pending: readonly DeletionCommand[];
-  /** The user confirmed the current pending set. */
-  readonly confirmed: boolean;
+  /** Confirmed deletions waiting for a save of the post-delete view. */
+  readonly confirmedPending: readonly DeletionCommand[];
   /** True only when a confirmed deletion is waiting for a save. */
   readonly dirty: boolean;
 }
@@ -43,7 +44,14 @@ function pushCapped(
 
 /** Start a session on the currently hydrated document. */
 export function startDeletionSession(doc: CampaignDoc): DeletionSessionState {
-  return { doc, undo: [], redo: [], pending: [], confirmed: false, dirty: false };
+  return {
+    doc,
+    undo: [],
+    redo: [],
+    pending: [],
+    confirmedPending: [],
+    dirty: false,
+  };
 }
 
 /** Soft-delete a Pin or panel; undoable until confirmation and a successful save. */
@@ -57,10 +65,9 @@ export function requestDelete(
     undo: pushCapped(state.undo, inverse),
     redo: [],
     pending: [...state.pending, inverse],
-    // A fresh soft deletion needs a fresh confirmation, even when an earlier set
-    // had already been confirmed but not yet saved.
-    confirmed: false,
-    dirty: false,
+    confirmedPending: state.confirmedPending,
+    // An earlier confirmed set is still waiting for its save.
+    dirty: state.confirmedPending.length > 0,
   };
 }
 
@@ -70,13 +77,14 @@ export function undo(state: DeletionSessionState): DeletionSessionState {
   if (command === undefined) return state;
 
   const { doc, inverse } = applyCommand(state.doc, command);
+  const confirmedPending = state.confirmedPending.filter((entry) => entry !== command);
   return {
     doc,
     undo: state.undo.slice(0, -1),
     redo: pushCapped(state.redo, inverse),
     pending: state.pending.filter((entry) => entry !== command),
-    confirmed: false,
-    dirty: false,
+    confirmedPending,
+    dirty: confirmedPending.length > 0,
   };
 }
 
@@ -91,77 +99,73 @@ export function redo(state: DeletionSessionState): DeletionSessionState {
     undo: pushCapped(state.undo, inverse),
     redo: state.redo.slice(0, -1),
     pending: [...state.pending, inverse],
-    confirmed: false,
-    dirty: false,
+    confirmedPending: state.confirmedPending,
+    dirty: state.confirmedPending.length > 0,
   };
 }
 
 /**
- * Mark the current pending deletions as confirmed.
+ * Mark every currently soft-deleted entity as confirmed.
  *
- * Only from this point on may the caller request a save: an unconfirmed deletion is
- * session-only and must never reach disk (INV-4).
+ * An earlier confirmed set stays confirmed when a later deletion arrives: only the
+ * newly pending inverses move, so one in-flight save cannot be invalidated by an
+ * unrelated fresh deletion.
  */
 export function confirmDeletions(state: DeletionSessionState): DeletionSessionState {
   if (state.pending.length === 0) return state;
-  return { ...state, confirmed: true, dirty: true };
-}
-
-/** Whether the saved document contains the confirmed post-delete state. */
-function isConfirmationDocument(saved: CampaignDoc, current: CampaignDoc): boolean {
-  // The normal path passes the exact reference returned by documentForSave.
-  // A structurally identical copy is equally safe to finalize, so accept it too
-  // rather than leaving the session dirty forever.
-  return saved === current || JSON.stringify(saved) === JSON.stringify(current);
-}
-
-/** A save of the confirmed post-delete state succeeded: the deletion is now hard. */
-export function markSaveSucceeded(
-  state: DeletionSessionState,
-  saved: CampaignDoc,
-): DeletionSessionState {
-  if (!state.confirmed) {
-    // A save triggered by unrelated edits must not harden an unconfirmed deletion.
-    return { ...state, dirty: false };
-  }
-  if (!isConfirmationDocument(saved, state.doc)) {
-    // The save began before confirmation (or before a later edit), so it wrote a
-    // document that still contained the entity. Keep the inverse: only a save of
-    // the post-delete state may harden the deletion (INV-4).
-    return { ...state, dirty: true };
-  }
-
-  const pending = new Set(state.pending);
   return {
     ...state,
-    undo: state.undo.filter((command) => !pending.has(command)),
     pending: [],
-    confirmed: false,
+    confirmedPending: [...state.confirmedPending, ...state.pending],
+    dirty: true,
+  };
+}
+
+/**
+ * A save of the confirmed post-delete view succeeded: those deletions are now hard.
+ *
+ * `savedJson` is the exact text the storage seam wrote. It is compared with the
+ * current save view on every call, so a save that began before a confirmation (or
+ * that wrote stale bytes) cannot harden an inverse it did not persist. Later,
+ * still-unconfirmed deletions stay pending and undoable.
+ */
+export function markSaveSucceeded(
+  state: DeletionSessionState,
+  savedJson: string,
+): DeletionSessionState {
+  const view = documentForSave(state);
+  const serialized = serializeCampaignDoc(view);
+  if (serialized.kind !== 'serialized' || serialized.json !== savedJson) {
+    // Cannot prove the confirmed view reached disk; keep the inverses.
+    return { ...state, dirty: state.confirmedPending.length > 0 };
+  }
+
+  const hardened = new Set(state.confirmedPending);
+  return {
+    ...state,
+    undo: state.undo.filter((command) => !hardened.has(command)),
+    confirmedPending: [],
     dirty: false,
   };
 }
 
-/** A save failed: keep every inverse, stay dirty so the save can be retried. */
+/** A save failed: keep every inverse, stay dirty while a confirmed set awaits one. */
 export function markSaveFailed(state: DeletionSessionState): DeletionSessionState {
-  if (state.pending.length === 0) return { ...state, dirty: false };
-  return { ...state, dirty: true };
+  return { ...state, dirty: state.confirmedPending.length > 0 };
 }
 
 /**
  * The document a save is allowed to write.
  *
- * A soft deletion lives in the session only until the user confirms it. An autosave
- * triggered by an unrelated edit must not persist it early, so until confirmation this
- * restores every pending inverse before returning the document (INV-4). Once
- * confirmed, the post-delete document is returned unchanged.
+ * Unconfirmed deletions are session-only: they are restored before returning the
+ * document, so an autosave triggered by an unrelated edit cannot persist one early
+ * (INV-4). Confirmed deletions stay absent — that is the view the user approved.
  *
  * The save pipeline must serialize this view, not `state.doc`. `store/campaignSaver.ts`
  * takes a `getCampaign` callback; wire it as `() => documentForSave(session)` and pass
- * the same document to `markSaveSucceeded(session, saved)` when that save succeeds.
+ * the JSON it actually wrote to `markSaveSucceeded(session, savedJson)`.
  */
 export function documentForSave(state: DeletionSessionState): CampaignDoc {
-  if (state.confirmed) return state.doc;
-
   let doc = state.doc;
   for (const command of [...state.pending].reverse()) {
     doc = applyCommand(doc, command).doc;

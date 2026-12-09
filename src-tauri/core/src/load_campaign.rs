@@ -430,7 +430,7 @@ mod tests {
 
     use super::{load_with, restore_backup_with, LoadOutcome};
     use crate::fs_ops::StdFs;
-    use crate::test_support::minimal_document;
+    use crate::test_support::{minimal_document, Op, ScriptedFs};
 
     fn campaign_dir() -> (TempDir, PathBuf) {
         let temp = TempDir::new().expect("temp dir");
@@ -675,6 +675,37 @@ mod tests {
         let report = read(&root, "campaign.recovery-report.md").expect("report");
         assert!(report.contains("Backup restored"));
         assert!(report.contains(&corrupt));
+    }
+
+    #[test]
+    fn rs5_restore_reports_completion_only_after_the_commit() {
+        let (_temp, root) = campaign_dir();
+        let bak = minimal_document();
+        seed(&root, "campaign.json", "{truncated");
+        seed(&root, "campaign.json.bak", &bak);
+        let scripted = ScriptedFs::new();
+
+        restore_backup_with(&root, &scripted, &clock()).expect("restore");
+
+        let ops = scripted.recorded_ops();
+        let started = ops
+            .iter()
+            .position(|op| *op == Op::WriteReport)
+            .expect("start report");
+        let commit = ops
+            .iter()
+            .position(|op| *op == Op::RenameTmpToLive)
+            .expect("commit");
+        let completed = ops
+            .iter()
+            .rposition(|op| *op == Op::WriteReport)
+            .expect("completion report");
+        assert!(started < commit, "{ops:?}");
+        assert!(commit < completed, "{ops:?}");
+
+        let report = fs::read_to_string(root.join("campaign.recovery-report.md")).expect("report");
+        assert!(report.contains("Backup restore started"));
+        assert!(report.contains("Backup restored"));
     }
 
     #[test]
