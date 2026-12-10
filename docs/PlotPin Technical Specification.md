@@ -221,7 +221,7 @@ Unchanged: `.bak` attempted on live failure; Recovery Mode with loss summary; Sa
 
 ### 5.4 Backup rotation (D15)
 
-Unchanged: single-slot `.bak` holding the newest file *proven valid*; rotation metadata in `campaign.json.bak.meta`; corrupted live files preserved as `campaign.json.corrupt-<ts>` — evidence is never deleted.
+Single-slot `.bak` holding the newest file *proven hydratable* (schema + containment + no hard integrity finding; quarantine-class findings may remain and are repaired on load — see `GLOSSARY.md`); rotation metadata in `campaign.json.bak.meta`; corrupted live files preserved as `campaign.json.corrupt-<ts>` — evidence is never deleted.
 
 ### 5.5 Concurrency
 

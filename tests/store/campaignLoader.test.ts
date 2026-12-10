@@ -34,9 +34,10 @@ describe('campaign loader', () => {
     });
 
     const result = await loadCampaign(DIR, storage);
-    expect(result.kind).toBe('loaded');
-    if (result.kind !== 'loaded') throw new Error('expected loaded');
+    expect(result.kind).toBe('hydrated');
+    if (result.kind !== 'hydrated') throw new Error('expected hydrated');
     expect(result.doc.markers).toHaveLength(F0.markers.length);
+    expect(result.dir).toBe(DIR);
     expect(result.lock).toEqual(NO_LOCK);
     expect(storage.loadCalls).toEqual([DIR]);
   });
@@ -59,6 +60,7 @@ describe('campaign loader', () => {
 
     expect(result.kind).toBe('invalid');
     if (result.kind !== 'invalid') throw new Error('expected invalid');
+    expect(result.dir).toBe(DIR);
     expect(result.issues[0]?.rule).toBe('integrity:orphan-marker-panel');
   });
 
@@ -93,6 +95,7 @@ describe('campaign loader', () => {
 
     expect(result).toEqual({
       kind: 'recoverable',
+      dir: DIR,
       liveError: 'campaign.json could not be parsed',
       bakRotatedAt: '2026-03-04T05:00:00Z',
       warnings: ['orphan removed'],
@@ -113,7 +116,8 @@ describe('campaign loader', () => {
     );
 
     expect(result).toMatchObject({
-      kind: 'safe-mode',
+      kind: 'safeMode',
+      dir: DIR,
       liveError: 'truncated',
       bakError: 'also broken',
       rawLive: '{truncated',
@@ -128,6 +132,7 @@ describe('campaign loader', () => {
     const result = await loadCampaign(DIR, storage);
     expect(result.kind).toBe('failed');
     if (result.kind !== 'failed') throw new Error('expected failed');
+    expect(result.dir).toBe(DIR);
     expect(result.error).toBeInstanceOf(StorageError);
     expect(result.error.failure).toEqual(failure);
   });
@@ -144,7 +149,7 @@ describe('campaign loader', () => {
     expect(result.kind).toBe('restored');
     if (result.kind !== 'restored') throw new Error('expected restored');
     expect(result.receipt.corruptFile).toBe('campaign.json.corrupt-1770000000');
-    expect(result.load.kind).toBe('loaded');
+    expect(result.load.kind).toBe('hydrated');
     expect(storage.restoreCalls).toEqual([DIR]);
     expect(storage.loadCalls).toEqual([DIR]);
   });
@@ -156,5 +161,32 @@ describe('campaign loader', () => {
     const result = await restoreCampaignBackup(DIR, storage);
     expect(result.kind).toBe('failed');
     expect(storage.loadCalls).toEqual([]);
+  });
+
+  it('CL9 every load decision names the folder it belongs to', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueLoad({ kind: 'loaded', json: F0_JSON, warnings: [], lock: NO_LOCK });
+    storage.queueLoad({
+      kind: 'recoverable',
+      liveError: 'truncated',
+      bakJson: F0_JSON,
+      bakRotatedAt: null,
+      warnings: [],
+      lock: NO_LOCK,
+    });
+    storage.queueLoad({
+      kind: 'safeMode',
+      liveError: 'truncated',
+      bakError: null,
+      rawLive: null,
+      lock: NO_LOCK,
+    });
+    storage.queueLoad({ kind: 'loaded', json: '{"schemaVersion":2}', warnings: [], lock: NO_LOCK });
+    storage.queueLoad({ kind: 'Transport', detail: 'ipc closed' });
+
+    for (let call = 0; call < 5; call += 1) {
+      const result = await loadCampaign(DIR, storage);
+      expect(result.dir).toBe(DIR);
+    }
   });
 });

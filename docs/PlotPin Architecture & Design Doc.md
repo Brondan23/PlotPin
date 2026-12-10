@@ -232,12 +232,14 @@ The single secret the Viewport Seam protects: **nothing outside `viewport/` know
 
 ### 5.4 `.bak` rotation — precise semantics (D15 hardened)
 
-Contrary to naive last-write rotation, `.bak` holds **the newest file proven valid**:
+Contrary to naive last-write rotation, `.bak` holds **the newest file proven hydratable**:
 
-- On save: step 5 copies current live → `.bak` **only after the live file passes the
-  same schema/containment checks as a save**. A live file that fails them is preserved
-  as `campaign.json.corrupt-<ts>`; the existing `.bak` is kept (OR20/RE5). A
-  schema-valid live file is still trusted here; its S3 integrity is checked on load.
+- On save: step 5 copies current live → `.bak` **only after the live file is assessed
+  as hydratable: the same schema and containment checks as a save, plus no hard
+  integrity finding** (`GLOSSARY.md`). A live file that fails is preserved as
+  `campaign.json.corrupt-<ts>`; the existing `.bak` is kept (OR20/OR22/RE5).
+  Quarantine-class findings do not block rotation; the load side repairs and reports
+  them (OR23).
 - On load-recovery: after user confirms "restore backup", the *broken* live file is preserved as `campaign.json.corrupt-<ts>` before `.bak` overwrites live — a corrupted file is evidence, never deleted by us.
 - Timestamps: rotation writes `campaign.json.bak.meta` `{ rotatedAt, previousSize }` for Recovery Mode UI.
 - Single slot, no history stack (v1; OS/user backups own deeper history — documented in README).

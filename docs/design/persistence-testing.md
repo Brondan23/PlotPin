@@ -13,8 +13,8 @@ both here and as the prefix of exactly one test name; `tests/meta/case-matrix.te
 
 | Layer | Location | Proves |
 |---|---|---|
-| L1 pure unit | `src-tauri/core/src/{schema,containment,integrity,recovery_report}.rs` | schema acceptance/rejection, path containment, quarantine classification, report/evidence naming |
-| L2 pipeline on a real temp dir | `src-tauri/core/src/{atomic_write,load_campaign}.rs` with `ScriptedFs`/`StdFs` | operation order, rotation, receipt, every failure boundary, torn writes, fallback and restore |
+| L1 pure unit | `src-tauri/core/src/{schema,containment,validation,integrity,recovery_report}.rs` | schema acceptance/rejection, path containment, hydratability, quarantine classification, report/evidence naming |
+| L2 pipeline on a real temp dir | `src-tauri/core/src/{commit,atomic_write,load_campaign}.rs` with `ScriptedFs`/`StdFs` | operation order, rotation, receipt, every failure boundary, torn writes, fallback and restore |
 | L3 real process abort | `src-tauri/core/examples/probe.rs` driven from `tests/e2e/persistence/crash.e2e.test.ts` | a killed save leaves the old *or* the new complete file |
 | L4 TS unit | `tests/storage`, `tests/store`, `tests/domain`, `tests/ui` | adapter mapping, debounce/single-flight, INV-2 refusal before IPC, deletion inverses, recovery surfaces |
 | L5 process E2E | `tests/e2e/persistence` | production adapter → real core binary → real disk → production loader |
@@ -50,11 +50,11 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 - **Single writer is in-process only.** `SaveGate` serializes saves inside one app
   process. Two instances can still interleave tmp/`.bak` handling until the cross-process
   lock lands (pp-00013), which must precede exposing saving to the UI (pp-00019).
-- **Rotation validation is structural.** `save_campaign` validates the previous live
-  file with the same schema and containment checks as a save; an invalid live file is
-  preserved as `.corrupt-<ts>` and never rotates into `.bak` (OR20). Deep S3 integrity
-  is not re-checked at rotation time — a referentially broken but schema-valid live
-  file can still rotate, and the load side quarantines it (LD4/RE4).
+- **Rotation validation is hydratability.** `save_campaign` assesses the previous live
+  file with the same rule as load: schema, containment and no hard integrity finding.
+  An unhydratable live file is preserved as `.corrupt-<ts>` and never rotates into
+  `.bak` (OR20, OR22); quarantine-class findings do not block rotation (OR23) and are
+  repaired on load (LD4/RE4).
 - **INV-2's referential half rests on the writer guard.** The core re-validates the
   schema only; S3 integrity is enforced by `serializeCampaignDoc` before IPC. The
   loader re-checks S3 after a load and refuses to hydrate on a residual finding, which
@@ -138,8 +138,10 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | OR17 | unknown fields, odd whitespace and key order survive byte-for-byte |
 | OR18 | empty `markers`/`panels` arrays are accepted and saved |
 | OR19 | unicode, emoji and CRLF inside strings survive byte-for-byte |
-| OR20 | an invalid live file is preserved as `.corrupt-<ts>` instead of rotating into `.bak`; the existing backup and its meta are kept |
-| OR21 | a valid live file still rotates into `.bak` and leaves no corrupt evidence |
+| OR20 | an unhydratable live file is preserved as `.corrupt-<ts>` instead of rotating into `.bak`; the existing backup and its meta are kept |
+| OR21 | a hydratable live file still rotates into `.bak` and leaves no corrupt evidence |
+| OR22 | a live file with a hard integrity finding (duplicate id) is preserved as `.corrupt-<ts>`; the existing backup and its meta are kept |
+| OR23 | a live file with only quarantine-class findings still rotates into `.bak` |
 
 ### 4.5 Fault injection, INV-1 (`core/src/atomic_write.rs`)
 
@@ -297,6 +299,7 @@ be silent instead of loud.
 | LD8 | a stale lock is reported and left untouched by load |
 | LD9 | an unreadable live file (I/O or encoding) falls back to the backup |
 | LD11 | unknown fields survive quarantine with their key order intact |
+| LD12 | a party position on a missing Map is a hard failure and falls back to the backup |
 | RS1 | restore preserves the corrupt live file, commits the backup and reports both |
 | RS2 | restore without a backup is rejected and writes nothing |
 | RS3 | an invalid backup is rejected and the live file is untouched |
@@ -361,6 +364,7 @@ be silent instead of loud.
 | CL6 | a storage failure is reported as `failed` with the same error |
 | CL7 | a successful restore reloads the folder |
 | CL8 | a failed restore does not reload or touch the offer |
+| CL9 | every load decision names the folder it belongs to |
 
 ### 4.19 Session actions (`tests/store/session.test.ts`)
 
@@ -377,6 +381,9 @@ be silent instead of loud.
 | SS9 | a loaded outcome keeps the observed lock without enforcing it yet |
 | SS10 | the save path restores unconfirmed deletions and hardens confirmed ones (INV-4) |
 | SS11 | saveNow refuses during a recovery surface and for a foreign folder |
+| SS12 | a recovery decision keeps its observed lock in `status.lock` |
+| SS13 | a safe-mode decision keeps its observed lock in `status.lock` |
+| SS14 | an invalid decision keeps its observed lock in `status.lock` |
 
 ### 4.20 Recovery surface (`tests/ui/RecoverySurface.test.tsx`)
 
@@ -404,3 +411,13 @@ be silent instead of loud.
 | RE8 | a stray tmp is noted and ignored by load, then removed by the next save |
 | RE9 | duplicate ids are a hard failure and fall back to the backup |
 | RE10 | a missing live file and backup enter Safe Mode with no blank Campaign |
+
+### 4.22 Hydratability (`core/src/validation.rs`)
+
+| ID | Case |
+|---|---|
+| HY1 | a clean document is hydratable |
+| HY2 | a schema-invalid document is not hydratable |
+| HY3 | a containment violation is not hydratable |
+| HY4 | a hard integrity finding is not hydratable |
+| HY5 | a quarantine-class finding stays hydratable and is repaired by the assessment |

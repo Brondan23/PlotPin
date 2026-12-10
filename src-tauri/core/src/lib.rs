@@ -14,6 +14,7 @@
 //! before hydrating. See `docs/design/persistence-testing.md` for the case matrix.
 
 mod atomic_write;
+mod commit;
 mod containment;
 mod error;
 mod fs_ops;

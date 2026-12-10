@@ -252,6 +252,22 @@ pub fn save_with_crash(
     save_with(dir, json, &fs, &OffsetDateTime::now_utc)
 }
 
+/// A schema-valid document whose Pin reuses the Map id: a hard integrity finding.
+pub fn hard_integrity_document() -> String {
+    let mut document: serde_json::Value =
+        serde_json::from_str(&minimal_document()).expect("document");
+    document["markers"][0]["id"] = document["maps"][0]["id"].clone();
+    format!("{document:#}\n")
+}
+
+/// A schema-valid document with one dangling panel reference: quarantine-class only.
+pub fn quarantine_only_document() -> String {
+    let mut document: serde_json::Value =
+        serde_json::from_str(&minimal_document()).expect("document");
+    document["markers"][0]["panelIds"] = json!(["00000000-0000-4000-8000-000000000000"]);
+    format!("{document:#}\n")
+}
+
 /// A schema-valid, integrity-clean campaign document as JSON text.
 ///
 /// Fixtures F0/F2 are generated on the TypeScript side and never committed; this

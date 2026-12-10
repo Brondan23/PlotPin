@@ -63,8 +63,14 @@
 `pub(crate)`/test-only, so the production surface keeps no test hooks.
 Crash-injection tests live in `src-tauri/core/src/lock/lock_tests.rs` (split
 out of `lock.rs` to keep each file single-purpose) and extend the INV-1
-harness from pp-00012: they fail at each atomic-write boundary
-(`create-lock-tmp`, `write-lock-tmp`, `sync-lock-tmp`,
-`rename-lock-tmp-to-live`, `sync-lock-dir`, `remove-lock`) and assert the
-invariant: the previous lock file is intact or a new complete one is present —
-never a partial lock file.
+harness from pp-00012: they inject a failure at each shared commit boundary
+(`remove-stale-tmp`, `create-tmp`, `write-tmp`, `sync-tmp`,
+`rename-tmp-to-live`, `sync-dir`) and assert the invariant: the previous lock
+file is intact or a new complete one is present — never a partial lock file.
+The token-guarded `release_lock` unlink shares the `remove-stale-tmp` boundary
+name with commit-tmp cleanup, so an injected failure at that name cannot by
+itself say which path hit it; the release round-trip, token-mismatch and
+injected-unlink tests pin the path down. Lock steps no longer carry
+lock-specific names in the crash vocabulary; lock write errors keep a `lock-`
+prefix (`lock-create-tmp`, `lock-sync-dir`, …) so they stay distinguishable
+from campaign-save failures.

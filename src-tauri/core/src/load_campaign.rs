@@ -17,7 +17,8 @@ use serde::Serialize;
 use serde_json::Value;
 use time::OffsetDateTime;
 
-use crate::atomic_write::{write_tmp_and_commit, CampaignPaths};
+use crate::atomic_write::CampaignPaths;
+use crate::commit::commit_bytes;
 use crate::error::CoreError;
 use crate::fs_ops::{FsOps, StdFs};
 use crate::integrity::{self, IntegrityIssue};
@@ -25,7 +26,7 @@ use crate::lock::{inspect_lock_with, LockStatus};
 use crate::pipeline::{CampaignWorkspace, Pipeline};
 use crate::recovery_report::{self, BakMeta};
 use crate::timestamp::rfc3339;
-use crate::validation::validate_campaign;
+use crate::validation::assess_candidate;
 
 /// The loader's classification of one candidate file.
 enum Candidate {
@@ -290,24 +291,22 @@ pub(crate) fn restore_backup_with(
         }
     };
 
-    let corrupt =
-        recovery_report::preserve_corrupt_live(&workspace, "Backup restore started", &|corrupt| {
-            let mut lines = vec!["campaign.json will be replaced by campaign.json.bak.".to_owned()];
-            for warning in &warnings {
-                lines.push(format!("Backup quarantine: {warning}"));
-            }
-            if let Some(path) = corrupt {
-                lines.push(format!(
-                    "Previous live file will be preserved as {}.",
-                    recovery_report::file_name(path)
-                ));
-            }
-            lines
-        })?;
+    // Preserve evidence inside the commit hook: the tmp file is already durable, the
+    // report names the planned evidence, and only then does the rename commit the
+    // backup. The hook owns wording; the commit owns tmp/rename/fsync.
+    let corrupt = commit_bytes(
+        workspace.fs,
+        &paths.commit_target(),
+        restored_text.as_bytes(),
+        || {
+            recovery_report::preserve_corrupt_live(
+                &workspace,
+                "Backup restore started",
+                &|corrupt| restore_report_lines(&warnings, corrupt),
+            )
+        },
+    )?;
     let corrupt_file = corrupt.as_deref().map(recovery_report::file_name);
-
-    // Same atomic shape as a save: complete tmp, fsync, rename, fsync dir.
-    write_tmp_and_commit(&workspace, &restored_text, || Ok(()))?;
 
     recovery_report::append(
         &workspace,
@@ -321,26 +320,43 @@ pub(crate) fn restore_backup_with(
     })
 }
 
-/// Classify one candidate file: validate it, then classify its integrity
-/// findings as clean (original text preserved), quarantined (repaired text plus
-/// a disposition line per finding) or failed (not hydratable).
+/// Report lines for a restore: what replaces what, one line per backup-quarantine
+/// warning, and the evidence path when the previous live file is preserved.
+fn restore_report_lines(warnings: &[String], corrupt: Option<&Path>) -> Vec<String> {
+    let mut lines = vec!["campaign.json will be replaced by campaign.json.bak.".to_owned()];
+    lines.extend(
+        warnings
+            .iter()
+            .map(|warning| format!("Backup quarantine: {warning}")),
+    );
+    if let Some(path) = corrupt {
+        lines.push(format!(
+            "Previous live file will be preserved as {}.",
+            recovery_report::file_name(path)
+        ));
+    }
+    lines
+}
+
+/// Classify one candidate file: assess it through the shared hydratability rule, then
+/// split the outcome into clean (original text preserved), quarantined (repaired text
+/// plus a disposition line per finding) or failed (not hydratable).
 fn classify_candidate(root: &Path, text: &str) -> Result<Candidate, CoreError> {
-    let mut document = match validate_campaign(root, text) {
-        Ok(document) => document,
+    let candidate = match assess_candidate(root, text) {
+        Ok(candidate) => candidate,
         Err(error) => return Ok(Candidate::Failed(error.to_string())),
     };
 
-    let issues = integrity::sanitize(&mut document);
-    if integrity::has_hard_failure(&issues) {
+    if integrity::has_hard_failure(&candidate.issues) {
         return Ok(Candidate::Failed(describe_issues(
             "campaign.json cannot be hydrated",
-            &issues,
+            &candidate.issues,
         )));
     }
-    if issues.is_empty() {
+    if candidate.issues.is_empty() {
         return Ok(Candidate::Clean(text.to_owned()));
     }
-    quarantined_candidate(&document, &issues)
+    quarantined_candidate(&candidate.document, &candidate.issues)
 }
 
 /// Render a quarantined document and its per-finding disposition lines.
@@ -683,6 +699,27 @@ mod tests {
     }
 
     #[test]
+    fn ld12_a_party_position_on_a_missing_map_falls_back_like_any_hard_finding() {
+        let (_temp, root) = campaign_dir();
+        let bak = minimal_document();
+        seed(&root, "campaign.json.bak", &bak);
+        let mut value: Value = serde_json::from_str(&minimal_document()).expect("document");
+        value["partyPosition"]["mapId"] = serde_json::json!("00000000-0000-4000-8000-000000000000");
+        seed(
+            &root,
+            "campaign.json",
+            &serde_json::to_string(&value).expect("json"),
+        );
+
+        match load(&root) {
+            LoadOutcome::Recoverable { live_error, .. } => {
+                assert!(live_error.contains("orphan-party-map"), "{live_error}");
+            }
+            other => panic!("expected Recoverable, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn rs1_restore_preserves_corrupt_live_and_restores_backup() {
         let (_temp, root) = campaign_dir();
         let bak = minimal_document();
@@ -711,6 +748,10 @@ mod tests {
         restore_backup_with(&root, &scripted, &clock()).expect("restore");
 
         let ops = scripted.recorded_ops();
+        let synced = ops
+            .iter()
+            .position(|op| *op == Op::SyncTmp)
+            .expect("tmp durable");
         let started = ops
             .iter()
             .position(|op| *op == Op::WriteReport)
@@ -723,6 +764,9 @@ mod tests {
             .iter()
             .rposition(|op| *op == Op::WriteReport)
             .expect("completion report");
+        // Evidence and the pre-commit report run in the hook: after the tmp is
+        // durable, before the rename commits the backup.
+        assert!(synced < started, "{ops:?}");
         assert!(started < commit, "{ops:?}");
         assert!(commit < completed, "{ops:?}");
 

@@ -11,6 +11,7 @@ use std::path::{Path, PathBuf};
 
 use time::OffsetDateTime;
 
+use crate::commit::{open_campaign_dir, FileCommitTarget};
 use crate::error::CoreError;
 use crate::fs_ops::FsOps;
 
@@ -51,18 +52,7 @@ pub(crate) struct CampaignPaths {
 
 impl CampaignPaths {
     pub(crate) fn for_dir(dir: &Path) -> Result<Self, CoreError> {
-        let root = dir.canonicalize().map_err(|error| {
-            CoreError::invalid_path(format!(
-                "campaign folder is not usable ({}): {error}",
-                dir.display()
-            ))
-        })?;
-        if !root.is_dir() {
-            return Err(CoreError::invalid_path(format!(
-                "campaign folder is not a directory: {}",
-                root.display()
-            )));
-        }
+        let root = open_campaign_dir(dir)?;
         Ok(Self {
             live: root.join(LIVE_FILE),
             tmp: root.join(TMP_FILE),
@@ -71,6 +61,11 @@ impl CampaignPaths {
             report: root.join(REPORT_FILE),
             root,
         })
+    }
+
+    /// The campaign document's commit target: `campaign.json.tmp` becomes the live file.
+    pub(crate) fn commit_target(&self) -> FileCommitTarget {
+        FileCommitTarget::new(&self.root, &self.live, &self.tmp)
     }
 }
 

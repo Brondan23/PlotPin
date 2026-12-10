@@ -1,12 +1,11 @@
 import { create } from 'zustand';
 import type { CampaignDoc, IsoTimestamp, Uuid } from '../domain/campaign.js';
 import type { DeletionTarget } from '../domain/deletion.js';
-import type { ValidationIssue } from '../domain/schema.js';
 import type { LockStatus, StorageClient } from '../storage/StorageClient.js';
 import {
   loadCampaign,
   restoreCampaignBackup,
-  type CampaignLoadResult,
+  type CampaignLoadDecision,
 } from './campaignLoader.js';
 import {
   confirmDeletions as confirmSessionDeletions,
@@ -42,40 +41,33 @@ export interface UiState {
 
 export type SaveState = 'idle' | 'saving' | 'failed';
 
+/** The recoverable branch: the load decision plus action-owned restore failure. */
+type RecoverableRecovery = Omit<
+  Extract<CampaignLoadDecision, { kind: 'recoverable' }>,
+  'lock'
+> & { readonly restoreError: string | null };
+type SafeModeRecovery = Omit<Extract<CampaignLoadDecision, { kind: 'safeMode' }>, 'lock'>;
+type InvalidRecovery = Omit<Extract<CampaignLoadDecision, { kind: 'invalid' }>, 'lock'>;
+/** The failed branch stores the message, not the error object. */
+type FailedRecovery = Omit<
+  Extract<CampaignLoadDecision, { kind: 'failed' }>,
+  'error'
+> & { readonly detail: string };
+
 /**
  * What the last load decided. `none` is the normal hydrated state; every other
  * kind keeps the user on a recovery surface and never hydrates a partial document.
+ *
+ * Each branch projects the load decision's own shape, so the store never re-declares
+ * the recovery protocol. The observed lock lives only in `status.lock`; only
+ * `restoreError` is session action state.
  */
 export type RecoveryState =
   | { readonly kind: 'none' }
-  | {
-      readonly kind: 'recoverable';
-      readonly dir: string;
-      readonly liveError: string;
-      readonly bakRotatedAt: string | null;
-      readonly warnings: readonly string[];
-      readonly lock: LockStatus;
-      readonly restoreError: string | null;
-    }
-  | {
-      readonly kind: 'safe-mode';
-      readonly dir: string;
-      readonly liveError: string;
-      readonly bakError: string | null;
-      readonly rawLive: string | null;
-      readonly lock: LockStatus;
-    }
-  | {
-      readonly kind: 'invalid';
-      readonly dir: string;
-      readonly detail: string;
-      readonly issues: readonly ValidationIssue[];
-    }
-  | {
-      readonly kind: 'failed';
-      readonly dir: string;
-      readonly detail: string;
-    };
+  | RecoverableRecovery
+  | SafeModeRecovery
+  | InvalidRecovery
+  | FailedRecovery;
 
 export interface StatusState {
   dirty: boolean;
@@ -110,11 +102,11 @@ export interface UndoState {
 /** Load/recovery actions. UI components call these; they never set state directly. */
 export interface SessionActions {
   /** Load a Campaign folder from disk. Returns the decision for callers/tests. */
-  openCampaign(dir: string, storage: StorageClient): Promise<CampaignLoadResult['kind']>;
+  openCampaign(dir: string, storage: StorageClient): Promise<CampaignLoadDecision['kind']>;
   /** Restore the offered backup, then reload. */
   restoreBackup(storage: StorageClient): Promise<'restored' | 'failed' | 'no-recovery'>;
   /** Retry the load for the folder currently on a recovery surface. */
-  retryLoad(storage: StorageClient): Promise<CampaignLoadResult['kind'] | 'no-recovery'>;
+  retryLoad(storage: StorageClient): Promise<CampaignLoadDecision['kind'] | 'no-recovery'>;
   /** Soft-delete a Pin or panel (INV-4: undoable until confirm + successful save). */
   requestDelete(target: DeletionTarget): void;
   /** Undo the most recent soft deletion. */
@@ -175,82 +167,60 @@ function unchangedSession(state: AppState): Pick<AppState, 'campaign' | 'ui' | '
   return { campaign: state.campaign, ui: state.ui, undo: state.undo, deletionSession: state.deletionSession };
 }
 
-/** Pure mapping from a load decision to the next store slices. */
-function stateForLoadResult(
+/** Pure projection from the load decision to the next store slices. */
+function stateForLoadDecision(
   state: AppState,
-  dir: string,
-  result: CampaignLoadResult,
+  decision: CampaignLoadDecision,
 ): Pick<AppState, 'campaign' | 'ui' | 'status' | 'undo' | 'deletionSession'> {
-  switch (result.kind) {
-    case 'loaded':
+  switch (decision.kind) {
+    case 'hydrated':
       return {
-        campaign: result.doc,
+        campaign: decision.doc,
         ui: {
           ...state.ui,
-          activeMapId: result.doc.maps[0]?.id ?? null,
+          activeMapId: decision.doc.maps[0]?.id ?? null,
           selection: [],
         },
         status: {
           ...state.status,
           dirty: false,
           saving: 'idle',
-          dir,
-          lock: result.lock,
+          dir: decision.dir,
+          lock: decision.lock,
           recovery: { kind: 'none' },
         },
         undo: { past: [], future: [] },
-        deletionSession: startDeletionSession(result.doc),
+        deletionSession: startDeletionSession(decision.doc),
       };
-    case 'recoverable':
+    case 'recoverable': {
+      const { lock, ...recovery } = decision;
       return {
         ...unchangedSession(state),
         status: {
           ...state.status,
-          recovery: {
-            kind: 'recoverable',
-            dir,
-            liveError: result.liveError,
-            bakRotatedAt: result.bakRotatedAt,
-            warnings: result.warnings,
-            lock: result.lock,
-            restoreError: null,
-          },
+          lock,
+          recovery: { ...recovery, restoreError: null },
         },
       };
-    case 'safe-mode':
+    }
+    case 'safeMode':
+    case 'invalid': {
+      const { lock, ...recovery } = decision;
       return {
         ...unchangedSession(state),
         status: {
           ...state.status,
-          recovery: {
-            kind: 'safe-mode',
-            dir,
-            liveError: result.liveError,
-            bakError: result.bakError,
-            rawLive: result.rawLive,
-            lock: result.lock,
-          },
+          lock,
+          recovery,
         },
       };
-    case 'invalid':
-      return {
-        ...unchangedSession(state),
-        status: {
-          ...state.status,
-          recovery: {
-            kind: 'invalid',
-            dir,
-            detail: result.detail,
-            issues: result.issues,
-          },
-        },
-      };
+    }
     case 'failed':
       return {
         ...unchangedSession(state),
         status: {
           ...state.status,
-          recovery: { kind: 'failed', dir, detail: result.error.message },
+          recovery: { kind: 'failed', dir: decision.dir, detail: decision.error.message },
         },
       };
   }
@@ -283,9 +253,9 @@ export const useAppStore = create<AppState>((set, get) => ({
   ...initialState,
 
   async openCampaign(dir, storage) {
-    const result = await loadCampaign(dir, storage);
-    set((state) => stateForLoadResult(state, dir, result));
-    return result.kind;
+    const decision = await loadCampaign(dir, storage);
+    set((state) => stateForLoadDecision(state, decision));
+    return decision.kind;
   },
 
   async restoreBackup(storage) {
@@ -309,16 +279,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       return 'failed';
     }
 
-    set((state) => stateForLoadResult(state, current.dir, result.load));
+    set((state) => stateForLoadDecision(state, result.load));
     return 'restored';
   },
 
   async retryLoad(storage) {
     const dir = recoveryDir(get());
     if (dir === null) return 'no-recovery';
-    const result = await loadCampaign(dir, storage);
-    set((state) => stateForLoadResult(state, dir, result));
-    return result.kind;
+    const decision = await loadCampaign(dir, storage);
+    set((state) => stateForLoadDecision(state, decision));
+    return decision.kind;
   },
 
   requestDelete(target) {

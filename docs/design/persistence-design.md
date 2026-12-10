@@ -36,7 +36,7 @@ cross IPC, so schema evolution never requires Rust changes.
 ```
 campaign folder
 ├─ campaign.json        # live file (schemaVersion: 1)
-├─ campaign.json.bak    # newest file proven valid (§4)
+├─ campaign.json.bak    # newest file proven hydratable (§4)
 ├─ campaign.json.bak.meta
 ├─ campaign.json.corrupt-<ts>   # preserved evidence, never deleted (§4)
 ├─ campaign.json.tmp    # write scratch (Step 3 only)
@@ -71,27 +71,33 @@ save_campaign(dir, json):
      lock guarantees no live writer owns it; a crash may leave one);
      exclusive-create dir/campaign.json.tmp; write(json); fsync(tmp)
   4  if exists(dir/campaign.json):
-       validate previous live (schema + containment)    # never trust the bytes blindly
-       if valid:
+       assess previous live: schema + containment + no hard integrity finding
+       if hydratable:
          copy -> dir/campaign.json.bak
          write dir/campaign.json.bak.meta { rotatedAt, previousSize }   # advisory only; torn/absent meta degrades the summary, never the payload
        else:
          append dir/campaign.recovery-report.md entry   # names the planned evidence first
          copy live -> dir/campaign.json.corrupt-<ts>    # evidence, never deleted
-         keep the existing .bak untouched               # proven-valid file is not displaced
+         keep the existing .bak untouched               # proven-hydratable file is not displaced
   5  rename(tmp -> dir/campaign.json)   # atomic, same volume; cross-volume forbidden
   6  fsync_dir(dir)                     # POSIX; Windows relies on rename atomicity + .bak
   7  return SaveReceipt { savedAt, bytes, previousBakAt }
 ```
 
-Rotation precondition: the previous live file is validated with the same
-schema and containment checks as the incoming document. A hand-edited or
-corrupted live file must not overwrite the last proven-valid `.bak`; it is
-preserved as `campaign.json.corrupt-<ts>` and the report records the
-disposition. Thus `.bak` after step 4 always holds a proven-valid file, and
-**live and `.bak` are never both invalid at any instruction pointer** — the
-fact the INV-1 crash tests assert (§7). Deep S3 integrity is checked on load
-(§5.1), where quarantine can report per-entity dispositions.
+Rotation precondition: the previous live file is **hydratable** — the same schema
+and containment checks as the incoming document, plus no hard integrity finding
+(`../GLOSSARY.md`). A hand-edited, corrupted or hard-integrity-broken live file must
+not overwrite the last proven-hydratable `.bak`; it is preserved as
+`campaign.json.corrupt-<ts>` and the report records the disposition. Thus `.bak`
+after step 4 always holds a proven-hydratable file, and **live and `.bak` are never
+both non-hydratable at any instruction pointer** — the fact the INV-1 crash tests
+assert (§7). Quarantine-class findings do not block rotation: the load side repairs
+and reports them per entity (§5.1).
+
+The save guard stays structural (`validate_campaign`: schema + containment), so a
+schema-valid document with a hard integrity finding can still be written. It will not
+hydrate on the next load, and rotation will never let it displace `.bak`: the loader
+falls back to the proven backup while the bad live file stays on disk as evidence.
 
 ### 2.3 Save triggers
 
@@ -139,9 +145,11 @@ containment check, exactly like the live file.
 
 ## 4. Backup rotation (D15)
 
-- **Single slot.** `.bak` holds the newest file proven valid
-  (§2.2). No history stack in v1 — OS/user backups own deeper
-  history (stated in README).
+- **Single slot.** `.bak` holds the newest file proven hydratable
+  (§2.2): schema + containment + no hard integrity finding;
+  quarantine-class findings may remain and are repaired on load. No
+  history stack in v1 — OS/user backups own deeper history (stated in
+  README).
 - **Metadata:** `campaign.json.bak.meta` `{ rotatedAt, previousSize }`
   feeds the Recovery Mode summary ("backup from 14:32").
 - **Corrupt evidence:** on restore, the broken live file is first
@@ -338,15 +346,18 @@ Recovery, quarantine and the INV-4 session primitives are implemented as follows
   entry naming the evidence, preserves the corrupt live file, then commits the
   validated backup through the same tmp/fsync/rename shape as a save; a completion
   entry follows the commit (RS1–RS4, RE3).
-- **Rotation is gated.** A save validates the previous live file before rotating it
-  into `.bak`; an invalid live file becomes corrupt evidence and the existing
-  backup survives (OR20, RE5).
-- **Store surfaces.** `store/campaignLoader.ts` maps the seam outcome to
-  `loaded | recoverable | safe-mode | invalid | failed`; `store/index.ts` owns the
-  session actions; `ui/RecoverySurface.tsx` renders Recovery/Safe Mode/load stops.
-  Recovery Mode shows the loss summary and offers *Restore backup* or *Quit*; Quit
-  closes the window and writes nothing. Safe Mode exposes the raw text read-only,
-  offers no save, and keeps *Retry load* for external repair.
+- **Rotation is gated.** A save assesses the previous live file through the same
+  hydratability rule as load (schema + containment + no hard integrity finding)
+  before rotating it into `.bak`; an unhydratable live file becomes corrupt evidence
+  and the existing backup survives (OR20–OR23, RE5). Quarantine-class findings do not
+  block rotation.
+- **Store surfaces.** `store/campaignLoader.ts` maps the seam outcome to one session
+  decision — `hydrated | recoverable | safeMode | invalid | failed`; `store/index.ts`
+  projects it into the session slices, and `ui/RecoverySurface.tsx` renders
+  Recovery/Safe Mode/load stops. Recovery Mode shows the loss summary and offers
+  *Restore backup* or *Quit*; Quit closes the window and writes nothing. Safe Mode
+  exposes the raw text read-only, offers no save, and keeps *Retry load* for external
+  repair.
 - **INV-4 session half.** `domain/deletion.ts` defines delete/restore with exact
   inverses and cascades; `store/deletionSession.ts` keeps the inverses (capped at 100)
   in two sets: `pending` (unconfirmed) and `confirmedPending` (confirmed, awaiting a
@@ -357,5 +368,24 @@ Recovery, quarantine and the INV-4 session primitives are implemented as follows
   unconfirmed hardens just the set it wrote (DS1–DS13). UI wiring lands in pp-00021,
   as scoped.
 
-The complete case matrix (LD, RS, IN, RR, OR20/21, TA13–22, DL, DS, CL, SS, RU, RE)
+The complete case matrix (HY, LD, RS, IN, RR, OR20–23, TA13–22, DL, DS, CL, SS, RU, RE)
 lives in [`persistence-testing.md`](./persistence-testing.md).
+
+## 13. Implementation note (architecture deepening, 2026-12-10)
+
+Three ambiguities in the persistence path now have one owner each:
+
+- **Hydratability.** `core/src/validation.rs` owns `assess_candidate` and
+  `hydration_refusal` (schema + containment + no hard integrity finding; a refusal
+  carries its reason). Rotation asks `hydration_refusal` and writes the reason into
+  the evidence report; load classification splits the same assessment into
+  clean/quarantined/failed. The save guard stays structural (schema + containment).
+  Terms are defined in `../GLOSSARY.md`.
+- **Folder commit.** `core/src/commit.rs` owns tmp → fsync → before-commit hook →
+  rename → directory fsync for any target. Save rotates in the hook, restore preserves
+  corrupt evidence in the hook, and the lock passes an empty hook. `write_lock_atomic`
+  is gone; lock crash boundaries use the shared commit-step names (ADR-005).
+- **Load decision.** `store/campaignLoader.ts` owns the single session decision
+  (`hydrated | recoverable | safeMode | invalid | failed`) and carries its folder in
+  every variant; `store/index.ts` only projects it. `StorageClient.LoadOutcome` remains
+  the seam type (ADR-001).
