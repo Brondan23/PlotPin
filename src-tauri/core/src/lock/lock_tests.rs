@@ -122,8 +122,14 @@ fn lock_crash_during_create_keeps_no_partial_lock() {
     // Crash-injection: abort during create_lock should leave no stale lock file
     let (_temp, root) = campaign_dir();
     let fs = ScriptedFs::new().failing(Op::CreateTmp);
-    create_lock_with(&root, "host1", 123, &fs, &fixed_clock())
+    let error = create_lock_with(&root, "host1", 123, &fs, &fixed_clock())
         .expect_err("lock should fail when create_tmp injected");
+    // The shared commit step is reported under the lock owner, so a lock failure
+    // never reads as a campaign-save failure.
+    assert!(
+        matches!(&error, CoreError::IoFailure { op, .. } if op == "lock-create-tmp"),
+        "{error:?}"
+    );
     // After the injected failure, the lock file must not exist or must be clean
     // (no partial lock was left behind)
     assert!(!root.join(crate::lock::LOCK_FILE).exists());
@@ -146,8 +152,12 @@ fn lock_crash_during_create_at_sync_dir_leaves_a_complete_lock() {
     // error but the new lock is already complete.
     let (_temp, root) = campaign_dir();
     let fs = ScriptedFs::new().failing(Op::SyncDir);
-    create_lock_with(&root, "host1", 123, &fs, &fixed_clock())
+    let error = create_lock_with(&root, "host1", 123, &fs, &fixed_clock())
         .expect_err("lock should report the failed directory flush");
+    assert!(
+        matches!(&error, CoreError::IoFailure { op, .. } if op == "lock-sync-dir"),
+        "{error:?}"
+    );
 
     let content = fs::read_to_string(root.join(crate::lock::LOCK_FILE)).expect("lock file");
     let json: Value = serde_json::from_str(&content).expect("lock JSON");

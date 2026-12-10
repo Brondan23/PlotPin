@@ -7,11 +7,11 @@
 //! rotation into `.bak`.
 //!
 //! Load classification and rotation share [`assess_candidate`]: rotation asks
-//! [`is_hydratable`] (its yes/no view), while the loader splits the same assessment
-//! into clean, quarantined or failed. A single assessment path means their notions of
-//! "valid enough to trust" cannot drift. The save guard deliberately stays narrower
-//! ([`validate_campaign`] = schema + containment): a writer must not reject a document
-//! the loader would hydrate.
+//! [`hydration_refusal`] (the same rule, with the reason for a refusal attached),
+//! while the loader splits the same assessment into clean, quarantined or failed. A
+//! single assessment path means their notions of "valid enough to trust" cannot
+//! drift. The save guard deliberately stays narrower ([`validate_campaign`] = schema
+//! + containment): a writer must not reject a document the loader would hydrate.
 
 use std::path::Path;
 
@@ -19,7 +19,7 @@ use serde_json::Value;
 
 use crate::containment::check_asset_paths;
 use crate::error::CoreError;
-use crate::integrity::{self, IntegrityIssue};
+use crate::integrity::{self, IntegrityIssue, IntegritySeverity};
 use crate::schema::validate_document_text;
 
 /// A candidate that passed the structural checks, with its integrity findings.
@@ -38,14 +38,26 @@ pub(crate) fn assess_candidate(root: &Path, text: &str) -> Result<AssessedCandid
     Ok(AssessedCandidate { document, issues })
 }
 
-/// The one hydratability predicate: schema + containment + no hard integrity finding.
+/// The one hydratability rule: schema + containment + no hard integrity finding.
 ///
-/// Quarantine-class findings do not block: the loader repairs them and records one
-/// disposition per finding. A file that passes this predicate may rotate into `.bak`.
-pub(crate) fn is_hydratable(root: &Path, text: &str) -> bool {
-    assess_candidate(root, text)
-        .map(|candidate| !integrity::has_hard_failure(&candidate.issues))
-        .unwrap_or(false)
+/// `Ok` means the file may hydrate, so rotation may let it displace `.bak`.
+/// `Err` carries the operator-facing reason for the refusal — the parser or
+/// containment detail, or the first hard finding — because the caller writes that
+/// reason into the evidence report. Swallowing it would leave a preserved live file
+/// with no explanation of why it was not trusted.
+///
+/// Quarantine-class findings do not refuse: the loader repairs them and records one
+/// disposition per finding.
+pub(crate) fn hydration_refusal(root: &Path, text: &str) -> Result<(), String> {
+    let candidate = assess_candidate(root, text).map_err(|error| error.to_string())?;
+    match candidate
+        .issues
+        .iter()
+        .find(|issue| issue.severity == IntegritySeverity::Hard)
+    {
+        Some(issue) => Err(format!("{} at {}", issue.message, issue.path)),
+        None => Ok(()),
+    }
 }
 
 /// Structural validity only: schema + asset-path containment. Consumed by the writer
@@ -63,7 +75,7 @@ mod tests {
     use serde_json::{json, Value};
     use tempfile::TempDir;
 
-    use super::{assess_candidate, is_hydratable};
+    use super::{assess_candidate, hydration_refusal};
     use crate::test_support::{
         hard_integrity_document, minimal_document, quarantine_only_document,
     };
@@ -83,26 +95,31 @@ mod tests {
     #[test]
     fn hy1_a_clean_document_is_hydratable() {
         let (_temp, root) = campaign_dir();
-        assert!(is_hydratable(&root, &minimal_document()));
+        assert!(hydration_refusal(&root, &minimal_document()).is_ok());
     }
 
     #[test]
     fn hy2_a_schema_invalid_document_is_not_hydratable() {
         let (_temp, root) = campaign_dir();
-        assert!(!is_hydratable(&root, "{ not json"));
+        assert!(hydration_refusal(&root, "{ not json").is_err());
     }
 
     #[test]
     fn hy3_a_containment_violation_is_not_hydratable() {
         let (_temp, root) = campaign_dir();
         let text = document_with(|value| value["maps"][0]["imagePath"] = json!("../../etc/passwd"));
-        assert!(!is_hydratable(&root, &text));
+        assert!(hydration_refusal(&root, &text).is_err());
     }
 
     #[test]
     fn hy4_a_hard_integrity_finding_is_not_hydratable() {
         let (_temp, root) = campaign_dir();
-        assert!(!is_hydratable(&root, &hard_integrity_document()));
+        let reason = hydration_refusal(&root, &hard_integrity_document())
+            .expect_err("a hard finding must refuse hydration");
+        assert!(
+            reason.contains("duplicate") && reason.contains("/markers/0"),
+            "{reason}"
+        );
     }
 
     #[test]
@@ -110,7 +127,7 @@ mod tests {
         let (_temp, root) = campaign_dir();
         let text = quarantine_only_document();
 
-        assert!(is_hydratable(&root, &text));
+        assert!(hydration_refusal(&root, &text).is_ok());
         let assessed = assess_candidate(&root, &text).expect("assessment");
         assert_eq!(assessed.issues.len(), 1);
         assert_eq!(assessed.document["markers"][0]["panelIds"], json!([]));

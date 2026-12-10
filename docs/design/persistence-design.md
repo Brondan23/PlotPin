@@ -375,9 +375,10 @@ lives in [`persistence-testing.md`](./persistence-testing.md).
 
 Three ambiguities in the persistence path now have one owner each:
 
-- **Hydratability.** `core/src/validation.rs` owns `assess_candidate` and its
-  `is_hydratable` view (schema + containment + no hard integrity finding). Rotation
-  asks `is_hydratable`; load classification splits the same assessment into
+- **Hydratability.** `core/src/validation.rs` owns `assess_candidate` and
+  `hydration_refusal` (schema + containment + no hard integrity finding; a refusal
+  carries its reason). Rotation asks `hydration_refusal` and writes the reason into
+  the evidence report; load classification splits the same assessment into
   clean/quarantined/failed. The save guard stays structural (schema + containment).
   Terms are defined in `../GLOSSARY.md`.
 - **Folder commit.** `core/src/commit.rs` owns tmp → fsync → before-commit hook →

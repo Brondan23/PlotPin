@@ -1,5 +1,5 @@
 /**
- * Session action cases SS1–SS11 (docs/design/persistence-testing.md).
+ * Session action cases SS1–SS14 (docs/design/persistence-testing.md).
  *
  * Store actions are the only place a load decision becomes hydrated state. Recovery,
  * Safe Mode and hard stops must leave `campaign` untouched: a partial or synthesized
@@ -280,5 +280,54 @@ describe('session actions', () => {
     const state = useAppStore.getState();
     expect(state.status.lock).toEqual(lock);
     expect(state.status.recovery.kind).toBe('recoverable');
+  });
+
+  it('SS13 a safe-mode decision keeps its observed lock in status.lock', async () => {
+    const storage = createInMemoryStorageClient();
+    const lock = {
+      state: 'stale',
+      host: 'gm-desk',
+      pid: 4242,
+      startedAt: '2026-03-01T00:00:00Z',
+      lastHeartbeat: '2026-03-02T00:00:00Z',
+      token: 'lock-token',
+    } as const;
+    storage.queueLoad({
+      kind: 'safeMode',
+      liveError: 'truncated',
+      bakError: 'also broken',
+      rawLive: '{truncated',
+      lock,
+    });
+
+    await useAppStore.getState().openCampaign(DIR, storage);
+
+    const state = useAppStore.getState();
+    expect(state.status.lock).toEqual(lock);
+    expect(state.status.recovery.kind).toBe('safeMode');
+  });
+
+  it('SS14 an invalid decision keeps its observed lock in status.lock', async () => {
+    const storage = createInMemoryStorageClient();
+    const lock = {
+      state: 'live',
+      host: 'gm-desk',
+      pid: 4242,
+      startedAt: '2026-03-04T05:00:00Z',
+      lastHeartbeat: '2026-03-04T05:05:00Z',
+      token: 'lock-token',
+    } as const;
+    storage.queueLoad({
+      kind: 'loaded',
+      json: JSON.stringify({ ...F0, schemaVersion: 2 }),
+      warnings: [],
+      lock,
+    });
+
+    await useAppStore.getState().openCampaign(DIR, storage);
+
+    const state = useAppStore.getState();
+    expect(state.status.lock).toEqual(lock);
+    expect(state.status.recovery.kind).toBe('invalid');
   });
 });

@@ -173,7 +173,23 @@ fn write_lock_record(
 ) -> Result<(), CoreError> {
     let json = record.to_json()?;
     let bytes = format!("{json}\n").into_bytes();
-    commit_bytes(fs, &paths.commit_target(), &bytes, || Ok(()))
+    commit_bytes(fs, &paths.commit_target(), &bytes, || Ok(())).map_err(with_lock_step_prefix)
+}
+
+/// Keep a lock write failure identifiable as a lock failure.
+///
+/// The shared commit names only the step (`create-tmp`, `sync-dir`, …). Prefixing it
+/// with the owner restores the distinction the old lock-specific step names carried,
+/// so `CoreError::IoFailure.op` still tells an operator whether the lock or the
+/// campaign file failed.
+fn with_lock_step_prefix(error: CoreError) -> CoreError {
+    match error {
+        CoreError::IoFailure { op, errno } => CoreError::IoFailure {
+            op: format!("lock-{op}"),
+            errno,
+        },
+        other => other,
+    }
 }
 
 /// Read and parse the lock record if it exists. Returns `Ok(None)` if the file is absent.

@@ -19,7 +19,7 @@ use crate::pipeline::{CampaignWorkspace, Pipeline};
 pub(crate) use crate::pipeline::CampaignPaths;
 use crate::recovery_report;
 use crate::timestamp::rfc3339;
-use crate::validation::{is_hydratable, validate_campaign};
+use crate::validation::{hydration_refusal, validate_campaign};
 
 /// Proof that a save completed, plus the data the status slice needs.
 #[derive(Debug, Serialize)]
@@ -85,8 +85,8 @@ fn rotate_previous_live(workspace: &CampaignWorkspace<'_>) -> Result<Option<Stri
         .fs
         .read_to_string(&paths.live)
         .map_err(|error| CoreError::io("read-live-for-rotation", &error))?;
-    if !is_hydratable(&paths.root, &live_text) {
-        preserve_unrotatable_live(workspace)?;
+    if let Err(reason) = hydration_refusal(&paths.root, &live_text) {
+        preserve_unrotatable_live(workspace, &reason)?;
         return Ok(None);
     }
 
@@ -109,9 +109,14 @@ fn rotate_previous_live(workspace: &CampaignWorkspace<'_>) -> Result<Option<Stri
 
 /// Preserve an unhydratable live file as evidence and keep the proven-hydratable backup.
 ///
+/// `reason` is the hydratability refusal carried into the report, so the evidence
+/// entry says *why* the live file was not trusted as a backup.
 /// The report entry is part of the evidence chain, so a report failure aborts the
 /// save before the rename: the old live file is still in place and nothing was lost.
-fn preserve_unrotatable_live(workspace: &CampaignWorkspace<'_>) -> Result<(), CoreError> {
+fn preserve_unrotatable_live(
+    workspace: &CampaignWorkspace<'_>,
+    reason: &str,
+) -> Result<(), CoreError> {
     let backup_disposition = if workspace.fs.exists(&workspace.paths.bak) {
         "The existing backup is kept."
     } else {
@@ -123,13 +128,13 @@ fn preserve_unrotatable_live(workspace: &CampaignWorkspace<'_>) -> Result<(), Co
         &|corrupt| {
             vec![match corrupt {
                 Some(path) => format!(
-                    "campaign.json could not be loaded as a valid campaign; it will be preserved \
-                     as {}. {backup_disposition}",
+                    "campaign.json could not be loaded ({reason}); it will be preserved as {}. \
+                     {backup_disposition}",
                     recovery_report::file_name(path)
                 ),
                 None => format!(
-                    "campaign.json could not be loaded as a valid campaign; there was no live \
-                     file to preserve. {backup_disposition}"
+                    "campaign.json could not be loaded ({reason}); there was no live file to \
+                     preserve. {backup_disposition}"
                 ),
             }]
         },
@@ -518,7 +523,7 @@ mod tests {
     }
 
     #[test]
-    fn or21_a_valid_live_still_rotates_into_bak() {
+    fn or21_a_hydratable_live_still_rotates_into_bak() {
         let (_temp, root) = campaign_dir();
         let old = minimal_document();
         seed_live(&root, &old);
@@ -561,6 +566,9 @@ mod tests {
         );
         let report = read(&root, "campaign.recovery-report.md").expect("report");
         assert!(report.contains(&corrupt[0]));
+        // The refusal reason travels with the evidence, so the report says why the
+        // live file was not trusted as the next backup.
+        assert!(report.contains("duplicate"), "{report}");
     }
 
     #[test]

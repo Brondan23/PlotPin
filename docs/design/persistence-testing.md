@@ -382,6 +382,8 @@ be silent instead of loud.
 | SS10 | the save path restores unconfirmed deletions and hardens confirmed ones (INV-4) |
 | SS11 | saveNow refuses during a recovery surface and for a foreign folder |
 | SS12 | a recovery decision keeps its observed lock in `status.lock` |
+| SS13 | a safe-mode decision keeps its observed lock in `status.lock` |
+| SS14 | an invalid decision keeps its observed lock in `status.lock` |
 
 ### 4.20 Recovery surface (`tests/ui/RecoverySurface.test.tsx`)
 

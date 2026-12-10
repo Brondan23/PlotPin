@@ -6,7 +6,7 @@ Stage 0 spike deliverable. "Data loss = zero" is a decision, not a measurement �
 
 - Atomic write procedure: serialize to `campaign.json.tmp`, fsync file, rename to `campaign.json` (same volume; cross-volume moves forbidden), rotate previous live file into the `.bak` slot, directory fsync (POSIX). Save triggers: explicit save, 2s idle debounce, app close.
 - Recovery semantics: on live-file failure attempt `.bak` (fully validated); Recovery Mode with loss summary; Safe Mode (read-only repair view) if both fail; the app never boots an empty campaign over existing files.
-- Backup rotation (D15): single-slot `.bak` holding the newest file proven valid; rotation metadata in `campaign.json.bak.meta`; corrupted live files preserved as `campaign.json.corrupt-<ts>` — evidence is never deleted.
+- Backup rotation (D15): single-slot `.bak` holding the newest file *proven hydratable* (schema + containment + no hard integrity finding; see `docs/GLOSSARY.md`); rotation metadata in `campaign.json.bak.meta`; corrupted live files preserved as `campaign.json.corrupt-<ts>` — evidence is never deleted.
 - Invariants INV-1..INV-4 (crash at any instruction leaves old or new complete valid file; invalid state can never be written; no silent recovery data drop; deletion soft in session, hard only after confirmation + successful save).
 - Outline of the **INV-5/INV-6 verification strategy** (player-projection property tests, rapid-toggle fuzzing, export/share leak tests) so the leak guarantees are designed alongside persistence, not after it.
 
