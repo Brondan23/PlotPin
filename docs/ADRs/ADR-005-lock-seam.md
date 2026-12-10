@@ -24,8 +24,9 @@
 - Consequences:
   - INV-1 (crash safety) extends to lock paths: a crash at any point in
     `create_lock`, `refresh_heartbeat`, `release_lock`, or `takeover` leaves the
-    previous lock file or a new valid one — never a partial write. The atomic
-    rewrite uses tmp → rename + fsync (same discipline as the save pipeline).
+    previous lock file or a new valid one — never a partial write. The lock rewrite
+    uses the same shared atomic folder commit as the save pipeline
+    (`core/src/commit.rs`: tmp → fsync → rename → dir fsync).
   - Staleness is dual-clock: **monotonic** `Instant` for same-process checks
     (protects against suspend/resume false staleness) and **wall-clock**
     `now − lastHeartbeat > 24 h` for cross-process checks (the only option when
@@ -63,8 +64,12 @@
 `pub(crate)`/test-only, so the production surface keeps no test hooks.
 Crash-injection tests live in `src-tauri/core/src/lock/lock_tests.rs` (split
 out of `lock.rs` to keep each file single-purpose) and extend the INV-1
-harness from pp-00012: they fail at each atomic-write boundary
-(`create-lock-tmp`, `write-lock-tmp`, `sync-lock-tmp`,
-`rename-lock-tmp-to-live`, `sync-lock-dir`, `remove-lock`) and assert the
-invariant: the previous lock file is intact or a new complete one is present —
-never a partial lock file.
+harness from pp-00012: they inject a failure at each shared commit boundary
+(`remove-stale-tmp`, `create-tmp`, `write-tmp`, `sync-tmp`,
+`rename-tmp-to-live`, `sync-dir`) and assert the invariant: the previous lock
+file is intact or a new complete one is present — never a partial lock file.
+`release_lock`'s token-guarded unlink is a separate path that shares the
+`remove-stale-tmp` boundary name, so that one injection point covers both the
+commit tmp removal and the release unlink. Lock tests no longer carry
+lock-specific step names; the commit vocabulary is shared with saves and
+restores.

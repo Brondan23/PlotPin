@@ -34,6 +34,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use time::{format_description::well_known::Rfc3339, OffsetDateTime};
 
+use crate::commit::{commit_bytes, open_campaign_dir, FileCommitTarget};
 use crate::error::CoreError;
 use crate::fs_ops::{FsOps, StdFs};
 use crate::timestamp::rfc3339;
@@ -148,50 +149,31 @@ struct LockPaths {
 impl LockPaths {
     /// Canonicalize `dir` and derive the lock file paths. Rejects non-directories.
     fn for_dir(dir: &Path) -> Result<Self, CoreError> {
-        let root = dir.canonicalize().map_err(|error| {
-            CoreError::invalid_path(format!(
-                "campaign folder is not usable ({}): {error}",
-                dir.display()
-            ))
-        })?;
-        if !root.is_dir() {
-            return Err(CoreError::invalid_path(format!(
-                "campaign folder is not a directory: {}",
-                root.display()
-            )));
-        }
+        let root = open_campaign_dir(dir)?;
         Ok(Self {
             live: root.join(LOCK_FILE),
             tmp: root.join(LOCK_TMP),
             root,
         })
     }
+
+    /// The lock file's commit target: `campaign.lock.tmp` becomes `campaign.lock`.
+    fn commit_target(&self) -> FileCommitTarget {
+        FileCommitTarget::new(&self.root, &self.live, &self.tmp)
+    }
 }
 
-/// Write `record` to `tmp` and atomically rename to `live`. Fsyncs both file and dir.
-fn write_lock_atomic(
+/// Serialize `record` and commit it through the shared atomic folder commit.
+///
+/// Crash safety is the commit module's; this function only owns the lock's payload.
+fn write_lock_record(
     paths: &LockPaths,
     record: &LockRecord,
     fs: &dyn FsOps,
 ) -> Result<(), CoreError> {
     let json = record.to_json()?;
     let bytes = format!("{json}\n").into_bytes();
-
-    fs.remove_if_present(&paths.tmp)
-        .map_err(|e| CoreError::io("remove-stale-lock-tmp", &e))?;
-    let mut file = fs
-        .create_exclusive(&paths.tmp)
-        .map_err(|e| CoreError::io("create-lock-tmp", &e))?;
-    fs.write_all(&mut file, &bytes)
-        .map_err(|e| CoreError::io("write-lock-tmp", &e))?;
-    fs.sync_file(&file)
-        .map_err(|e| CoreError::io("sync-lock-tmp", &e))?;
-    drop(file);
-
-    fs.rename(&paths.tmp, &paths.live)
-        .map_err(|e| CoreError::io("rename-lock-tmp-to-live", &e))?;
-    fs.sync_dir(&paths.root)
-        .map_err(|e| CoreError::io("sync-lock-dir", &e))
+    commit_bytes(fs, &paths.commit_target(), &bytes, || Ok(()))
 }
 
 /// Read and parse the lock record if it exists. Returns `Ok(None)` if the file is absent.
@@ -252,7 +234,7 @@ pub(crate) fn create_lock_with(
         // No lock: create fresh
         None => {
             let record = LockRecord::new(host, pid, &token, now);
-            write_lock_atomic(&paths, &record, fs)?;
+            write_lock_record(&paths, &record, fs)?;
             Ok(LockOwnership { token, fresh: true })
         }
         // Live lock: block
@@ -265,7 +247,7 @@ pub(crate) fn create_lock_with(
         // Stale lock: take over atomically
         Some(_) => {
             let record = LockRecord::new(host, pid, &token, now);
-            write_lock_atomic(&paths, &record, fs)?;
+            write_lock_record(&paths, &record, fs)?;
             Ok(LockOwnership {
                 token,
                 fresh: false,
@@ -350,7 +332,7 @@ pub(crate) fn refresh_heartbeat_with(
     }
 
     record.update_heartbeat(now);
-    write_lock_atomic(&paths, &record, fs)
+    write_lock_record(&paths, &record, fs)
 }
 
 /// Take over the lock assuming the caller has already inspected it and confirmed it is stale.
@@ -392,7 +374,7 @@ pub(crate) fn takeover_with(
 
     // Replace atomically with a new token
     let new_record = LockRecord::new(host, pid, uuid::Uuid::new_v4().to_string(), now);
-    write_lock_atomic(&paths, &new_record, fs)
+    write_lock_record(&paths, &new_record, fs)
 }
 
 /// Release the lock only if the token matches.

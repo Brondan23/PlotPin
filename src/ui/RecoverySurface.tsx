@@ -67,7 +67,7 @@ export function RecoverySurface({
     );
   }
 
-  if (recovery.kind === 'safe-mode') {
+  if (recovery.kind === 'safeMode') {
     return (
       <section className="recovery-surface" aria-labelledby="safe-mode-heading">
         <h2 id="safe-mode-heading">Safe Mode</h2>

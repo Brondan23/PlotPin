@@ -2,9 +2,9 @@
 //!
 //! Run with: `cargo test -p plotpin-core lock_tests::*`
 //!
-//! Extends the INV-1 harness from pp-00012 with property tests at each
-//! atomic-write boundary (create/heartbeat/takeover/release) and standard
-//! round-trip, stale-lock, and fresh-lock assertions.
+//! Extends the INV-1 harness from pp-00012 with property tests at each shared
+//! commit boundary (create/heartbeat/takeover/release) and standard round-trip,
+//! stale-lock, and fresh-lock assertions.
 
 use super::*;
 use crate::test_support::{Op, ScriptedFs};
@@ -64,7 +64,7 @@ fn stale_lock_can_be_taken_over() {
     let fs = StdFs;
     let paths = LockPaths::for_dir(&root).expect("paths");
     let record = LockRecord::new("old-host", 999, "old-token", &|| old);
-    write_lock_atomic(&paths, &record, &fs).expect("seed stale lock");
+    write_lock_record(&paths, &record, &fs).expect("seed stale lock");
 
     // Now try to create with current time (fixed_clock -> 2026), should succeed as stale
     let ownership =
@@ -102,7 +102,7 @@ fn takeover_aborts_if_token_changed() {
     let fs = StdFs;
     let paths = LockPaths::for_dir(&root).expect("paths");
     let record = LockRecord::new("old-host", 999, "old-token", &|| old);
-    write_lock_atomic(&paths, &record, &fs).expect("seed stale lock");
+    write_lock_record(&paths, &record, &fs).expect("seed stale lock");
 
     // Takeover with wrong expected token should fail
     let err = takeover_with(
@@ -118,7 +118,7 @@ fn takeover_aborts_if_token_changed() {
 }
 
 #[test]
-fn lock_crash_during_create_is_atomic() {
+fn lock_crash_during_create_keeps_no_partial_lock() {
     // Crash-injection: abort during create_lock should leave no stale lock file
     let (_temp, root) = campaign_dir();
     let fs = ScriptedFs::new().failing(Op::CreateTmp);
@@ -127,6 +127,32 @@ fn lock_crash_during_create_is_atomic() {
     // After the injected failure, the lock file must not exist or must be clean
     // (no partial lock was left behind)
     assert!(!root.join(crate::lock::LOCK_FILE).exists());
+}
+
+#[test]
+fn lock_crash_during_create_at_write_tmp_keeps_no_live_lock() {
+    // A torn tmp write must not publish a partial lock file.
+    let (_temp, root) = campaign_dir();
+    let fs = ScriptedFs::new().failing(Op::WriteTmp);
+    create_lock_with(&root, "host1", 123, &fs, &fixed_clock())
+        .expect_err("lock should fail when write-tmp injected");
+    assert!(fs.recorded_ops().contains(&Op::WriteTmp));
+    assert!(!root.join(crate::lock::LOCK_FILE).exists());
+}
+
+#[test]
+fn lock_crash_during_create_at_sync_dir_leaves_a_complete_lock() {
+    // The rename commits before the directory flush; a failed flush reports the
+    // error but the new lock is already complete.
+    let (_temp, root) = campaign_dir();
+    let fs = ScriptedFs::new().failing(Op::SyncDir);
+    create_lock_with(&root, "host1", 123, &fs, &fixed_clock())
+        .expect_err("lock should report the failed directory flush");
+
+    let content = fs::read_to_string(root.join(crate::lock::LOCK_FILE)).expect("lock file");
+    let json: Value = serde_json::from_str(&content).expect("lock JSON");
+    assert_eq!(json["host"].as_str(), Some("host1"));
+    assert!(fs.recorded_ops().contains(&Op::SyncDir));
 }
 
 #[test]
@@ -155,7 +181,7 @@ fn lock_crash_during_takeover_is_atomic() {
     let old = instant("2025-01-01T00:00:00Z");
     let paths = LockPaths::for_dir(&root).expect("paths");
     let record = LockRecord::new("old-host", 999, "old-token", &|| old);
-    write_lock_atomic(&paths, &record, &StdFs).expect("seed stale lock");
+    write_lock_record(&paths, &record, &StdFs).expect("seed stale lock");
 
     // Attempt takeover with injected abort
     takeover_with(

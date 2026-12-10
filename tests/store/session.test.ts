@@ -45,7 +45,7 @@ describe('session actions', () => {
     const storage = storageWith();
     const kind = await useAppStore.getState().openCampaign(DIR, storage);
 
-    expect(kind).toBe('loaded');
+    expect(kind).toBe('hydrated');
     const state = useAppStore.getState();
     expect(state.campaign?.meta.id).toBe(F0.meta.id);
     expect(state.ui.activeMapId).toBe(F0.maps[0]?.id);
@@ -94,7 +94,7 @@ describe('session actions', () => {
     const state = useAppStore.getState();
     expect(state.campaign).toBeNull();
     expect(state.status.recovery).toMatchObject({
-      kind: 'safe-mode',
+      kind: 'safeMode',
       dir: DIR,
       rawLive: '{truncated',
     });
@@ -159,7 +159,7 @@ describe('session actions', () => {
     storage.queueLoad({ kind: 'loaded', json: F0_JSON, warnings: [], lock: NO_LOCK });
     const kind = await useAppStore.getState().retryLoad(storage);
 
-    expect(kind).toBe('loaded');
+    expect(kind).toBe('hydrated');
     expect(storage.loadCalls).toEqual([DIR, DIR]);
     expect(useAppStore.getState().campaign).not.toBeNull();
   });
@@ -254,5 +254,31 @@ describe('session actions', () => {
     expect(useAppStore.getState().status.recovery.kind).toBe('recoverable');
     expect(await useAppStore.getState().saveNow(DIR, storage)).toBe('skipped');
     expect(storage.calls).toEqual([]);
+  });
+
+  it('SS12 a recovery decision keeps its observed lock in status.lock', async () => {
+    const storage = createInMemoryStorageClient();
+    const lock = {
+      state: 'stale',
+      host: 'gm-desk',
+      pid: 4242,
+      startedAt: '2026-03-01T00:00:00Z',
+      lastHeartbeat: '2026-03-02T00:00:00Z',
+      token: 'lock-token',
+    } as const;
+    storage.queueLoad({
+      kind: 'recoverable',
+      liveError: 'truncated',
+      bakJson: F0_JSON,
+      bakRotatedAt: null,
+      warnings: [],
+      lock,
+    });
+
+    await useAppStore.getState().openCampaign(DIR, storage);
+
+    const state = useAppStore.getState();
+    expect(state.status.lock).toEqual(lock);
+    expect(state.status.recovery.kind).toBe('recoverable');
   });
 });
