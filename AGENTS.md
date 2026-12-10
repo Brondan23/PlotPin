@@ -47,9 +47,12 @@ Load at the start of the matching phase. Trivial Fast-tier changes need none of 
 
 | Phase | Skills |
 |-------|--------|
-| Planning, seams, architecture decisions | `plotpin-guardrails`, `codebase-design` (add `dev-team` when a decision is contested) |
-| Implementation | `clean-code`, `tdd` (add `frontend-design` for UI work) |
-| Documentation and PR | `writing-for-agents`, `writing-docs`; `code-review` per the tier table above |
+| Planning, seams, architecture decisions | `plotpin-guardrails`, `codebase-design`, `frontend-design` (for UI design), `dev-team` (when a decision is contested) |
+| Implementation | `clean-code`, `tdd`, `codebase-design`, add `frontend-design` (for UI work) |
+| Documentation | `writing-for-agents`, `writing-docs` per the tier table above |
+| Reviewing | `code-review`, `clean-code`, `codebase-design` |
+| Pull Request | `pr`|
+
 
 ## Documentation contract
 
