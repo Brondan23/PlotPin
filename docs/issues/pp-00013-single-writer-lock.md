@@ -14,16 +14,16 @@ Epic: persistence. Depends on [pp-00012] (lock lifecycle hangs on the same save/
 
 ## Acceptance Criteria
 
-- [ ] Opening a campaign while another live instance holds the lock is blocked with a readable message naming the blocking PID and start time.
-- [ ] Stale locks (dead PID or exceeded staleness threshold) are detected and lead to a takeover prompt; the threshold value is a documented constant.
-- [ ] Takeover rewrites the lock atomically and is journaled (lock content update, not deletion-and-recreate race).
-- [ ] Clean close removes the lock; crash recovery in [pp-00014]'s load path copes with a leftover lock file correctly (tested with F-crash stale-lock fixture).
-- [ ] No code path deletes a lock file it did not verify as stale.
+- [x] Opening a campaign while another live instance holds the lock is blocked with a readable message naming the blocking PID and start time.
+- [x] Stale locks (dead PID or exceeded staleness threshold) are detected and lead to a takeover prompt; the threshold value is a documented constant.
+- [x] Takeover rewrites the lock atomically and is journaled (lock content update, not deletion-and-recreate race).
+- [x] Clean close removes the lock; crash recovery in [pp-00014]'s load path copes with a leftover lock file correctly (tested with F-crash stale-lock fixture).
+- [x] No code path deletes a lock file it did not verify as stale.
 
 ## Definition of Done
 
-- [ ] All acceptance criteria met.
-- [ ] Integration tests cover: clean acquire, blocked second instance, stale takeover, crash leftover.
-- [ ] Build green; related documentation/index updated (if the repo keeps one).
+- [x] All acceptance criteria met.
+- [x] Integration tests cover: clean acquire, blocked second instance, stale takeover, crash leftover.
+- [x] Build green; related documentation/index updated (if the repo keeps one).
 
 *Source: Technical Specification v1.1 §5.5; Breakdown PP-013.*
