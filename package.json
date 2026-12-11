@@ -23,6 +23,7 @@
     "bench:g4": "tsx tests/perf/run.ts",
     "build:probe": "cargo build -p plotpin-core --example probe --features test-support --manifest-path src-tauri/Cargo.toml",
     "test:core": "cargo test -p plotpin-core --manifest-path src-tauri/Cargo.toml",
+    "test:leak": "vitest run tests/domain/playerProjection.test.ts tests/domain/playerProjection.types.test.ts tests/meta/player-boundary-lint.test.ts",
     "pretest:persistence": "npm run build:probe",
     "test:persistence": "vitest run --config vitest.persistence.config.ts"
   },

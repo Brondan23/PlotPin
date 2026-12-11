@@ -2,6 +2,17 @@
 
 Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `AGENTS.md` outrank anything written here.
 
+## 2026-12-11 — PlayerProjection INV-5/INV-6 boundary (pp-00015, M1)
+
+- Added `src/domain/playerProjection.ts`: the single `projectPlayerView(doc)` boundary, including player-visible Pins/Routes, union-derived panels, Event-Link endpoint filtering, referenced Maps and `partyPosition`. `GhostPreview` is a typed INV-6 exception (unique-symbol brand) that cannot enter a projection.
+- Added the identity-keyed projection cache (`createPlayerProjectionCache`, `getPlayerProjection`) plus shallow freeze depth: projection-owned objects, copied Pins and each Pin's `panelIds`/`geometry`/`journalEntryIds` freeze; doc-owned panels/routes/partyPosition stay mutable.
+- Replaced the spoofable `store.campaign` selector with the local `plotpin/no-gm-store-read` ESLint rule: in every player-named module (including viewport overlays and capitalised directory trees) reads of `campaign`, `deletionSession` and `undo` fail on any object, as do destructuring, constant-foldable computed keys, dynamic computed access (fail-closed) and reflective whole-state reads (`getState`, `Reflect.get`, `Object.entries`, …).
+- Branded the projected Pin (`ProjectedMarker`) separately from `GhostPreview`, so a ghost Marker cannot be laundered into a PlayerPin; LK11 proves the container, element and brand-required assertions.
+- Added the F-leak adversarial generator (`tests/fixtures/leakCases.ts`) and the deterministic 50-document property sweep; pp-00016 will serialise it into committed fixture files.
+- Added `docs/design/leak-testing.md` (LK1–LK16) and extended MT1 to guard both matrices; `npm run test:leak` is the named release gate CI now runs.
+- Amended Tech Spec §5.6/§5.7 and ADR-003 to include linked maps, the panel union rule, Event Link inclusion and the GM-only slice scope.
+- Follow-up: the additive panel visibility override is tracked in <https://github.com/Brondan23/PlotPin/issues/71>.
+
 ## 2026-12-04 — Storage Seam atomic write pipeline (pp-00012, M1)
 
 - Added the GUI-free `plotpin-core` crate (`src-tauri/core`, workspace member) implementing Tech Spec v1.1 §5.1 as one deep function, `save_campaign(dir, json)`: schema validation → asset-path containment → stale-tmp cleanup → exclusive tmp write + fsync → `.bak` rotation (with advisory `.bak.meta`) → atomic rename → directory fsync.

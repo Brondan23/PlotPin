@@ -20,6 +20,6 @@
     "paths": { "@/*": ["src/*"] },
     "types": ["vitest/globals", "vite/client"]
   },
-  "include": ["src", "tests", "schemas"],
+  "include": ["src", "tests", "schemas", "tools"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }
