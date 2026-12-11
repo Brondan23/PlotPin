@@ -251,10 +251,10 @@ timeout serves as the practical fallback. This is a documented design decision.
 
 > Corresponds to **INV-V** in the frozen Design Handoff. Renumbered here to fit the invariant register.
 
-- **INV-5 (single boundary):** Player Mode renders exclusively from `projectPlayerView(doc: CampaignDoc): PlayerProjection` — a pure function in `src/domain/playerProjection.ts`. It includes only: pins with `playerVisible === true`, routes with `playerVisible === true`, `partyPosition`, visited badges (`visitedAt`), and panel bodies of player-visible pins. No UI component in Player Mode may read `store.campaign` directly; lint-enforced. Filtering happens at this one point — never in the renderer, never via CSS opacity/display, never by component branching on the flag.
+- **INV-5 (single boundary):** Player Mode renders exclusively from `projectPlayerView(doc: CampaignDoc): PlayerProjection` — a pure function in `src/domain/playerProjection.ts`. It includes only: pins with `playerVisible === true`, routes with `playerVisible === true`, `partyPosition`, visited badges (`visitedAt`), panel bodies of player-visible pins (a panel is included iff at least one Pin referencing it is player-visible — the v1 schema has no panel visibility flag), Event Links whose two endpoints are both included, and the maps referenced by those included pins, routes, or the party position (current + history). A map with no included content is excluded — map names can spoil. No UI component in Player Mode may read `store.campaign` — or the `deletionSession` / `undo` slices, which also carry the GM document or entities embedded in inverses — directly; lint-enforced. Filtering happens at this one point — never in the renderer, never via CSS opacity/display, never by component branching on the flag. *(Amended 2026-12-11, pp-00015: linked maps and the GM-only slice scope added; see the ADR-003 amendment.)*
 - **INV-6 (ghost containment):** The Ghost Preview (FR-8) is a *declared exception* to INV-5, existing only in GM Mode, wired to its global kill-switch. Its exception status must be documented at the projection boundary itself (code comment + type distinction), because an undocumented exception is a bug waiting for an owner.
 - **Verification (all release-blocking, not bug-triage):**
-  1. Property test: for randomized campaign docs, `PlayerProjection` contains zero entities with `playerVisible === false` (including nested panel bodies and journal-link targets).
+  1. Property test: for randomized campaign docs, `PlayerProjection` contains zero entities with `playerVisible === false` (including nested panel bodies, journal-link targets, and unreferenced maps).
   2. CI **rapid-toggle fuzzing**: hammering the GM↔Player toggle must never surface a GM-only frame (assertion via projection snapshots per rendered frame).
   3. Export/share paths (screenshot function, image export, any clipboard payload) must operate on `PlayerProjection` when Player Mode is active — GM-only pins and ghost previews must never reach them. Test class: same severity as INV-1.
   4. The UX copy string "Nothing was lost" stays frozen-conditional: it may ship only once the `.bak` invariant tests (INV-1..3) are green — coupling truth claims to proof, per UX-Copy Spec.
@@ -265,12 +265,22 @@ timeout serves as the practical fallback. This is a documented design decision.
 interface PlayerProjection {
   pins: Array<{ pin: Marker; pinCardReadonly: true }>;   // playerVisible only
   routes: Route[];                                       // playerVisible only
+  panels: Panel[];                                       // referenced by a visible Pin only (union rule)
+  journalLinks: JournalLink[];                           // both endpoints included only
+  maps: CampaignMap[];                                   // referenced by included content/partyPosition only
   partyPosition: PartyPosition;
   // GM-only panel bodies are structurally absent — not flagged, absent.
 }
 ```
 
-Computed once per mode entry and per `dispatch` delta; memoized; never re-derived per frame (frame-path discipline, §6 of the design doc).
+Panel inclusion is derived, not flagged: schema v1 has no `panel.playerVisible`. Maps are
+filtered to those referenced by an included Pin or Route, or by `partyPosition` (current +
+history); an unreferenced map is excluded. `journalEntryIds` on a projected Pin are filtered
+to included entity ids (Pins, Routes, panels, Maps), fail-closed. Their referential semantics
+remain open under DD-1; until it resolves, an id that is not an included entity is dropped
+rather than passed through, and if DD-1 defines a journal-entry collection the projection
+and its leak case (LK7) must be extended together. Computed once per mode entry and per `dispatch` delta; memoized by document
+identity; never re-derived per frame (frame-path discipline, §6 of the design doc).
 
 ---
 

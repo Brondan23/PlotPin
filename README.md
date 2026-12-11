@@ -85,12 +85,29 @@ write paths. Domain I/O: `src/domain/load.ts` (load stage 1) and
 `src/domain/serialize.ts` (writer guard, INV-2). Freeze review:
 `docs/design/schema-freeze-review.md`.
 
+## Player Mode boundary (INV-5/INV-6, pp-00015)
+
+`src/domain/playerProjection.ts` is the single boundary: `projectPlayerView(doc)` returns
+only player-visible Pins and routes, panels referenced by a player-visible Pin (union
+rule), Event Links whose endpoints are both included, maps referenced by included content
+or `partyPosition`, and `partyPosition` itself. Ghost Preview is a typed INV-6 exception
+that GM Mode owns and Player Mode can never receive. The lint rule
+`plotpin/no-gm-store-read` rejects `campaign` / `deletionSession` / `undo` reads in every
+player-named module.
+
+```bash
+npm run test:leak            # INV-5/INV-6 domain, property, type and lint suite
+```
+
+Matrix and release-gate notes: [`docs/design/leak-testing.md`](docs/design/leak-testing.md)
+(LK1–LK16).
+
 ## Layout
 
-`src/domain/` · `src/storage/` · `src/viewport/` · `src/ui/` · `src/store/` · `src-tauri/` · `schemas/` · `tests/fixtures/` (F0–F4, F-crash, F-leak).
+`src/domain/` · `src/storage/` · `src/viewport/` · `src/ui/` · `src/store/` · `src-tauri/` · `schemas/` · `tests/fixtures/` (F0–F4, F-crash, F-leak generator).
 
 ## Compliance notes for agents
 
 - UI copy: **Pin / Map / Campaign / Event** (code type `marker` never user-facing; links shown as **Event Links**).
-- Player Mode renders only from `projectPlayerView()`; `playerVisible` defaults to `false`.
+- Player Mode renders only from `projectPlayerView()`; `playerVisible` defaults to `false`; player-named modules may not read `campaign`, `deletionSession` or `undo` (lint-enforced).
 - Rust core owns writes (tmp → fsync → `.bak` → rename → fsync dir). Single-slot `.bak` (newest proven-hydratable file — schema + containment + no hard integrity finding; see `docs/GLOSSARY.md`; no history stack in v1 — OS/user backups own deeper history). Zero network (lint-enforced).

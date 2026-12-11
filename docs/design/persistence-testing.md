@@ -261,7 +261,8 @@ be silent instead of loud.
 
 | ID | Case |
 |---|---|
-| MT1 | every id in this matrix has a test, and every test id exists in this matrix |
+| MT1 | every documented id in the guarded matrices has exactly one test, and every test id is documented in one of them |
+| MT2 | every guarded matrix is populated, and no case id appears in more than one matrix |
 
 ### 4.12 Integrity classification (`core/src/integrity.rs`)
 

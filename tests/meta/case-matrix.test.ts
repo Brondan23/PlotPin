@@ -11,9 +11,45 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 const REPO_ROOT = fileURLToPath(new URL('../..', import.meta.url));
-const MATRIX_DOC = join(REPO_ROOT, 'docs/design/persistence-testing.md');
 const RUST_ROOT = join(REPO_ROOT, 'src-tauri/core/src');
 const TS_ROOT = join(REPO_ROOT, 'tests');
+
+interface MatrixDoc {
+  readonly path: string;
+  readonly label: string;
+  /** Exclusive lower bound on the number of documented ids. */
+  readonly minimum: number;
+}
+
+const LEAK_MATRIX = join(REPO_ROOT, 'docs/design/leak-testing.md');
+
+/**
+ * Exclusive population floor for the leak matrix, derived from the range the
+ * matrix itself declares (`LK1–LK16` in docs/design/leak-testing.md §3) so the
+ * bound tracks the document instead of duplicating a magic number: deleting a
+ * case row together with its test drops the count to the floor and fails MT2.
+ */
+function leakMatrixFloor(): number {
+  const range = /LK1\s*[–-]\s*LK(\d+)/.exec(readFileSync(LEAK_MATRIX, 'utf8'));
+  if (range?.[1] === undefined) {
+    throw new Error('leak matrix must declare its LK1–LKn range');
+  }
+  return Number(range[1]) - 1;
+}
+
+/** Every traceability matrix MT1 guards. Add a row here when a new matrix lands. */
+const MATRIX_DOCS: readonly MatrixDoc[] = [
+  {
+    path: join(REPO_ROOT, 'docs/design/persistence-testing.md'),
+    label: 'persistence',
+    minimum: 100,
+  },
+  {
+    path: LEAK_MATRIX,
+    label: 'leak',
+    minimum: leakMatrixFloor(),
+  },
+];
 
 const MATRIX_ROW = /^\|\s*([A-Z]{2}\d{1,3})\s*\|/;
 const RUST_TEST = /\bfn\s+([a-z]{2}\d{1,3})_/;
@@ -31,8 +67,8 @@ function filesUnder(root: string, extension: string): string[] {
   return found;
 }
 
-function documentedIds(): string[] {
-  return readFileSync(MATRIX_DOC, 'utf8')
+function documentedIds(matrixPath: string): string[] {
+  return readFileSync(matrixPath, 'utf8')
     .split('\n')
     .map((line) => MATRIX_ROW.exec(line)?.[1])
     .filter((id): id is string => id !== undefined);
@@ -67,23 +103,36 @@ function testIds(): TestId[] {
   return ids;
 }
 
-describe('persistence case matrix', () => {
+describe('case matrices', () => {
   it('MT1 every documented case has a test and every test id is documented', () => {
-    const documented = documentedIds();
+    const documented = MATRIX_DOCS.flatMap((matrix) => documentedIds(matrix.path));
     const tests = testIds();
     const tested = new Set(tests.map((entry) => entry.id));
     const documentedSet = new Set(documented);
 
     const missing = [...documentedSet].filter((id) => !tested.has(id)).sort();
     const undocumented = [...tested].filter((id) => !documentedSet.has(id)).sort();
-    const duplicated = documented.filter((id, index) => documented.indexOf(id) !== index);
 
     expect(missing, 'documented cases with no test').toEqual([]);
     expect(undocumented, 'tests with an id missing from the matrix').toEqual([]);
-    expect(duplicated, 'case ids listed twice in the matrix').toEqual([]);
+
+    const duplicateTests = tests.filter(
+      (entry, index) => tests.findIndex((other) => other.id === entry.id) !== index,
+    );
+    expect(
+      duplicateTests.map((entry) => `${entry.id} (${entry.file})`),
+      'test ids used more than once',
+    ).toEqual([]);
   });
 
-  it('MT1 the matrix is not empty', () => {
-    expect(documentedIds().length).toBeGreaterThan(100);
+  it('MT2 every matrix is populated and no case id appears in more than one matrix', () => {
+    const all: string[] = [];
+    for (const matrix of MATRIX_DOCS) {
+      const ids = documentedIds(matrix.path);
+      expect(ids.length, matrix.label).toBeGreaterThan(matrix.minimum);
+      all.push(...ids);
+    }
+    const duplicated = all.filter((id, index) => all.indexOf(id) !== index);
+    expect(duplicated, 'case ids listed more than once').toEqual([]);
   });
 });

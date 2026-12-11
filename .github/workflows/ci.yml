@@ -36,6 +36,8 @@ jobs:
       - run: npm run lint
       - run: npm run schema:check
       - run: npm run test
+      # pp-00015: INV-5/INV-6 boundary suite is the named leak release gate.
+      - run: npm run test:leak
       # pp-00012: process-level persistence E2E (real core binary, real disk).
       - run: npm run test:persistence
       - run: npm run frontend:build

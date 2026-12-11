@@ -1,5 +1,6 @@
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
+import plotpinRules from './tools/eslint-rules/index.js';
 
 export default defineConfig([
   // spike/** is the quarantined disposable prototype (pp-00002) — outside
@@ -70,16 +71,22 @@ export default defineConfig([
     },
   },
   {
-    // Player Mode boundary INV-5: Player components never read the GM store directly.
-    files: ['src/ui/**/*[Pp]layer*.{ts,tsx}', 'src/ui/**/player/**/*.{ts,tsx}'],
+    // Player Mode boundary INV-5 (pp-00015): player-named modules render only from
+    // projectPlayerView(doc). The local rule bans reads of campaign, deletionSession
+    // and undo on ANY object (fail-closed) plus destructuring of those names — the
+    // deletion session holds a second full GM document and undo embeds entities.
+    // The globs cover viewport overlays too (C16/C17 live under src/viewport). The
+    // directory form is case-insensitive so a future `src/ui/Player/` tree cannot
+    // silently escape the rule; files outside a player-named path are a review
+    // responsibility (see docs/design/leak-testing.md §3).
+    files: [
+      'src/**/*[Pp]layer*.{ts,tsx}',
+      'src/**/[Pp]layer/**/*.{ts,tsx}',
+    ],
+    plugins: { plotpin: plotpinRules },
     rules: {
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector: "MemberExpression[object.name='store'][property.name='campaign']",
-          message: 'INV-5: Player Mode renders only from PlayerProjection — never read store.campaign directly.',
-        },
-      ],
+      // The rule's own default is the single source of the banned-slice list.
+      'plotpin/no-gm-store-read': 'error',
     },
   },
 ]);
