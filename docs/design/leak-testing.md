@@ -58,16 +58,24 @@ deliberately separate from `npm test` so the release gate can name its proof.
   `F-leak.campaign.json` plus a manifest. Until then the property sweep validates
   each generated document in-process, so the corpus is deterministic and reviewed
   even though the JSON file does not exist.
-- **Panel visibility override is impossible in schema v1.** A Panel is included iff a
-  referencing Pin is player-visible (union rule). A GM-only panel attached to a
-  visible Pin cannot be expressed; this is a product limitation tracked by the
-  follow-up schema issue, not a projection bug. Do not "fix" it by hiding shared
-  panels — that drops legitimate player content and inverts the rule.
+- **Panel visibility is derived with an S9 override.** A Panel is included iff at
+  least one referencing Pin is player-visible (union rule) and the panel is not
+  force-hidden (`(panel.playerVisible === undefined || panel.playerVisible === true)`). Absent derives; `false` force-hides even on a visible Pin; `true` is a no-op and never widens visibility. Per-panel
+  granularity cannot express different visibility for the same panel on different
+  Pins; do not "fix" that by hiding shared panels — it drops legitimate player
+  content and inverts the rule. A per-Pin override would be additive, not a change
+  to the `panelIds` shape.
+- **Included-body cross-references are not redacted.** The boundary filters entities,
+  not GM-authored prose. A visible panel body that quotes a hidden Pin or panel title is
+  included verbatim; spoiler hygiene inside an included body is the GM's responsibility.
+  This is not an S9 regression — the force-hidden panel itself never enters the
+  projection. A content-scanning rule would be a separate decision, not a widening of
+  the entity filter.
 - **Ghost Preview runtime containment is not built yet.** LK11 locks the type-level
   exclusion (container brand + element brand); opacity, non-interactivity,
   hit-testing exclusion and the kill-switch arrive with pp-00029 and need their own
   render tests there.
-- **`journalEntryIds` semantics await DD-1.** D4 filters the field against included
+- **`journalEntryIds` semantics await DD-1.** rule 4 filters the field against included
   entity ids, fail-closed. If DD-1 defines journal entries as a separate collection,
   the projection must include that collection and LK7 extended; until then a genuine
   entry id (one that is not an included Pin/Route/panel/Map) is deliberately dropped
@@ -86,18 +94,18 @@ deliberately separate from `npm test` so the release gate can name its proof.
 | ID | Case | Test |
 |---|---|---|
 | LK1 | hidden Pin excluded (flag absent, `false`, or field deleted); projection is pure | `tests/domain/playerProjection.test.ts` |
-| LK2 | GM-only panel (referenced only by hidden Pins) structurally absent, not flagged | same |
-| LK3 | shared panel included when at least one referencing Pin is visible | same |
+| LK2 | GM-only panel (hidden-only or force-hidden on a visible Pin) structurally absent, not flagged; its id is absent from projected Pin `panelIds` | same |
+| LK3 | shared panel included when at least one referencing Pin is visible; `playerVisible: true` is a no-op and cannot widen a hidden-only panel | same |
 | LK4 | hidden Route excluded / visible Route included | same |
 | LK5 | Event Link included only when both endpoints are included | same |
-| LK6 | link to an unreferenced Map excluded; link to an included Map included | same |
-| LK7 | `journalEntryIds` filtered to included entity ids (D4 fail-closed; DD-1 referent open) | same |
+| LK6 | link to an unreferenced Map or force-hidden panel excluded; link to an included Map/true-override panel included | same |
+| LK7 | `journalEntryIds` filtered to included entity ids (rule 4 fail-closed; DD-1 referent open) | same |
 | LK8 | `partyPosition` and visited badges project unchanged | same |
 | LK9 | randomized adversarial sweep: zero hidden id/name/body in the serialised projection | same |
 | LK10 | cache: identity hit, recompute for a structurally-equal new document | same |
 | LK11 | INV-6: `GhostPreview` is not assignable to `PlayerProjection`; boundary keys are fixed | `tests/domain/playerProjection.types.test.ts` |
 | LK12 | lint: player-module store reads fail (literal, constant-folded, store-derived dynamic and reflective shapes, whole-state acquisition); local indexed/reflective code and GM-only reads pass; rule wired at severity 2 | `tests/meta/player-boundary-lint.test.ts` |
-| LK13 | maps included iff referenced by included content or the party position; unreferenced maps absent | `tests/domain/playerProjection.test.ts` |
+| LK13 | maps included iff referenced by included content or the party position; panel flags never alter map inclusion; unreferenced maps absent | `tests/domain/playerProjection.test.ts` |
 | LK14 | freeze depth: projection/arrays/copied Pins (including `panelIds` and `geometry`) frozen; doc-owned Panels/Routes/partyPosition not | same |
 | LK15 | cache API: factory isolation vs module-singleton identity hit | same |
 | LK16 | lint glob scope: player-named viewport overlay and capitalised directory enforced; GM-only `src/ui` file spared; every real player-named module covered | `tests/meta/player-boundary-lint.test.ts` |

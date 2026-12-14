@@ -337,6 +337,15 @@ mod tests {
 
         value["markers"][0]["playerVisible"] = json!(false);
         assert!(validate_document_text(&value.to_string()).is_ok());
+
+        // S9: panels accept the tri-state (absent stays absent), and the key is typed.
+        let mut value = document();
+        value["panels"][0]["playerVisible"] = json!(false);
+        assert!(validate_document_text(&value.to_string()).is_ok());
+        value["panels"][0]["playerVisible"] = json!(true);
+        assert!(validate_document_text(&value.to_string()).is_ok());
+        value["panels"][0]["playerVisible"] = json!("false");
+        assert_rejected(&value);
     }
 
     #[test]

@@ -15,7 +15,8 @@
 - Consequences: Spoiler leaks are a data-loss-class defect, verified by
   property sweep (zero `playerVisible === false` in any projection),
   rapid-toggle fuzzing, and export/screenshot/clipboard tests running
-  against the projection. `playerVisible` defaults to `false`.
+  against the projection. Pin/route `playerVisible` defaults to `false`;
+  panels use the S9 tri-state (amendment below).
 - Verification: F-leak adversarial fixtures (nested GM-only panels linked
   from visible Pins, ghost-enabled docs); ≤150 ms projection build on F2.
 
@@ -33,7 +34,7 @@ the sketch above where the two differ.
 interface PlayerProjection {
   readonly pins: readonly PlayerPin[];            // { pin, pinCardReadonly: true }; playerVisible only
   readonly routes: readonly Route[];              // playerVisible only
-  readonly panels: readonly Panel[];              // union rule (see §2)
+  readonly panels: readonly Panel[];              // S9 tri-state (see §2)
   readonly journalLinks: readonly JournalLink[];  // both endpoints included only
   readonly maps: readonly CampaignMap[];          // referenced by included content/partyPosition only
   readonly partyPosition: PartyPosition;
@@ -56,17 +57,20 @@ interface GhostPreview {
 1. **Pin/Route inclusion** is `playerVisible === true` via `isPlayerVisible()`; absent,
    `false`, or a deleted field hides (S7). The fail-safe is never re-implemented at a
    call site.
-2. **Panel inclusion is derived (union rule).** A Panel is in the projection iff at least
-   one Pin referencing it is player-visible. Schema v1 has no `panel.playerVisible`, so a
-   panel shared by a visible and a hidden Pin is included. The limitation — a GM cannot
-   keep a panel hidden while attaching it to a visible Pin — is tracked by
-   [GitHub #71](https://github.com/Brondan23/PlotPin/issues/71), not worked around in the
-   projection.
+2. **Panel inclusion is derived with an S9 override.** A Panel is in the projection iff at
+   least one Pin referencing it is player-visible and `(panel.playerVisible === undefined || panel.playerVisible === true)`.
+   Absent derives (the union rule: a panel shared by a visible and a hidden Pin is
+   included); `false` force-hides even when a visible Pin references it; `true` is a
+   no-op and never widens visibility. A projected Pin's `panelIds` are filtered to
+   included panels, so a force-hidden panel id never reaches the player boundary. The
+   per-panel flag cannot express different visibility for the same panel on different
+   Pins; that limitation is accepted for pp-00043 (see the amendment below), and a future
+   per-Pin override would be additive, not a change to the `panelIds` shape.
 3. **Event Links** are included iff both `fromId` and `toId` are in the projection (Pins,
    Panels, included Maps; Route ids are tolerated if S3 ever admits them as endpoints). A
    link to an unreferenced Map is excluded, fail-closed.
 4. **`journalEntryIds`** on projected Pins are filtered to included entity ids
-   (Pins, Routes, panels, Maps), fail-closed per D4. The field's referential semantics
+   (Pins, Routes, panels, Maps), fail-closed. The field's referential semantics
    stay deferred to DD-1; until that resolves, an id that is not an included entity is
    dropped rather than passed through. If DD-1 introduces a journal-entry collection,
    extend the projection and LK7 rather than widening the filter silently.
@@ -125,7 +129,43 @@ wall clock.
 ### Deferred
 
 - Panel visibility override: [GitHub #71](https://github.com/Brondan23/PlotPin/issues/71).
-  The projection predicate stays centralised, so the change is one function.
+  **Resolved by pp-00043** (see the amendment below). The projection predicate stayed
+  centralised; the change is the panel filter plus the projected `panelIds` filter.
 - Render-frame toggle fuzzing (pp-00028), export/screenshot containment (pp-00030), Ghost
   Preview runtime (pp-00029) and P-6 timing (pp-00033) add tests on top of this matrix;
   none may weaken LK1–LK16.
+
+## Amendment — 2026-12-14 (pp-00043)
+
+**Status:** Accepted · **Implementation:** `src/domain/playerProjection.ts` · **Release gate:** `npm run test:leak`
+
+Adds the S9 panel visibility override, closing
+[GitHub #71](https://github.com/Brondan23/PlotPin/issues/71). The grammar gains optional
+`panels[].playerVisible?: boolean`; no `schemaVersion` bump, no migration, no Rust logic.
+
+PM decisions:
+
+1. **Tri-state:** absent derives from referencing Pins (current union rule), `false`
+   force-hides, `true` is a no-op.
+2. **Per-panel granularity** for this slice. Per-attachment visibility is deferred; a
+   per-panel flag cannot express different visibility for the same panel on different
+   Pins. A future per-Pin override must be additive, not a change to `panelIds`' shape.
+3. **`true` is accepted as a documented no-op.** A panel can never widen visibility by
+   itself.
+
+Projection rules:
+
+- A Panel is included iff at least one referencing Pin is player-visible **and**
+  `(panel.playerVisible === undefined || panel.playerVisible === true)`
+  (fail-closed: only an absent field or `true` counts).
+- A projected Pin's `panelIds` are filtered to included panels, so a force-hidden panel id
+  never reaches the player boundary through a visible Pin.
+- Event Links whose endpoint is a force-hidden panel are excluded; `journalEntryIds`
+  continue to drop it under rule 4's fail-closed filter.
+- `true` on a panel referenced only by hidden Pins leaves it hidden — the no-op is tested.
+- Included-body cross-references are not redacted: the boundary filters entities, not
+  GM-authored prose. A visible panel body that quotes a hidden title is GM responsibility
+  (see the known limits in [`../design/leak-testing.md`](../design/leak-testing.md)).
+
+Verification: [leak matrix](../design/leak-testing.md) LK2/LK3/LK6/LK9/LK13, TS schema and
+writer round-trip tests, and Rust `sc14` for the embedded grammar (panel tri-state).

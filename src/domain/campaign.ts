@@ -4,8 +4,9 @@
  * This module is pure: it imports nothing (AGENTS.md dependency rules).
  * Code types use `marker`; user-facing copy says "Pin" (terminology contract).
  *
- * S7: `playerVisible` defaults to `false`. An unset field reads as `false`
- * (hidden from Player Mode) — never `true`.
+ * S7: Pin/Route `playerVisible` defaults to `false`. An unset field reads as
+ * `false` (hidden from Player Mode) — never `true`. Panels are the S9
+ * exception: absent derives from referencing Pins (see `Panel.playerVisible`).
  */
 
 export type Uuid = string;
@@ -55,6 +56,14 @@ export interface Panel {
   title: string;
   bodyMarkdown: string;
   assetPaths: string[];
+  /**
+   * S9 additive override. Absent derives from referencing Pins: included iff at
+   * least one referencing Pin is player-visible. `false` force-hides even when a
+   * referencing Pin is player-visible. `true` is a no-op — a panel never widens
+   * visibility by itself. Do not read this with `isPlayerVisible()`: its S7
+   * "absent = false" semantics are wrong for panels.
+   */
+  playerVisible?: boolean;
   createdAt: IsoTimestamp;
   updatedAt: IsoTimestamp;
 }

@@ -16,7 +16,7 @@ Local-first single-user campaign mapper. Tauri 2 + React 18 + TypeScript strict 
 - **Terminology:** UI/docs say Pin / Map / Campaign / Event. `marker` is code-types only. `journalLinks` renders as "Event Links".
 - **Mutations:** every mutation goes through `dispatch(command)` in `src/domain/` (apply → inverse → dirty → `AutosaveScheduler.tick()`, 2s idle debounce). No direct store mutation from components.
 - **Seams:** only `storage/` (persistence) and `viewport/` (raster, coord transforms, overlays). Dependency rules: `ui → store → domain → (nothing)`; `ui → viewport` bridge only; `storage/`, `viewport/ → domain` types only; `domain/` imports nothing above it.
-- **Player boundary:** `projectPlayerView(doc)` in `src/domain/playerProjection.ts` is the single boundary. Player Mode renders only from the projection. `playerVisible` defaults to `false`. Ghost Preview is 15% opacity, non-interactive, GM-only, behind its kill-switch.
+- **Player boundary:** `projectPlayerView(doc)` in `src/domain/playerProjection.ts` is the single boundary. Player Mode renders only from the projection. Pin/route `playerVisible` defaults to `false`; panels use the S9 tri-state (absent derives, `false` force-hides, `true` no-op). Ghost Preview is 15% opacity, non-interactive, GM-only, behind its kill-switch.
 - **Frame path:** zero React reconciliation during pan/zoom. `CoordMapper` owns all zoom arithmetic.
 - **Persistence:** Rust owns writes (tmp → fsync → `.bak` → rename → fsync dir). TS validates, Rust re-validates. Corrupt files become `campaign.json.corrupt-<ts>`, never deleted.
 - **Zero network:** `fetch`/sockets fail lint.

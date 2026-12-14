@@ -218,6 +218,31 @@ describe('campaign.json schema binding (pp-00004, frozen 2026-11-30)', () => {
     });
   });
 
+  describe('S9 — panel visibility override (pp-00043)', () => {
+    it('accepts absent, false, and true on panels (tri-state, no default)', () => {
+      for (const value of [undefined, false, true] as const) {
+        const doc = baseDoc();
+        const panel = must(doc.panels[0], 'panel');
+        if (value === undefined) delete panel.playerVisible;
+        else panel.playerVisible = value;
+        expect(validateCampaignDoc(doc).kind, String(value)).toBe('valid');
+      }
+    });
+
+    it('rejects a non-boolean panel playerVisible', () => {
+      const doc = baseDoc();
+      must(doc.panels[0], 'panel').playerVisible = 'false' as unknown as boolean;
+      const issues = validateAgainstSchema(doc);
+      expect(firstIssue(issues).path).toBe('/panels/0/playerVisible');
+    });
+
+    it('keeps panel playerVisible out of the required list', () => {
+      const doc = baseDoc();
+      delete must(doc.panels[0], 'panel').playerVisible;
+      expect(validateCampaignDoc(doc).kind).toBe('valid');
+    });
+  });
+
   describe('round-trip (S6: validation on load AND write)', () => {
     it('validates a serialized-valid document identically (load -> write -> load)', () => {
       const doc = baseDoc();
@@ -227,6 +252,22 @@ describe('campaign.json schema binding (pp-00004, frozen 2026-11-30)', () => {
       const twice = validateCampaignDoc(serialized);
       if (twice.kind !== 'valid') throw new Error('round-trip must stay valid');
       expect(JSON.stringify(twice.doc)).toBe(JSON.stringify(once.doc));
+    });
+
+    it('round-trips the panel tri-state without materializing a default (S9)', () => {
+      const doc = baseDoc();
+      must(doc.panels[0], 'panel').playerVisible = false;
+      must(doc.panels[1], 'panel').playerVisible = true;
+      delete must(doc.panels[2], 'panel').playerVisible;
+
+      const once = validateCampaignDoc(doc);
+      if (once.kind !== 'valid') throw new Error('panel tri-state must be valid');
+      const twice = validateCampaignDoc(JSON.parse(JSON.stringify(once.doc)) as unknown);
+      if (twice.kind !== 'valid') throw new Error('panel round-trip must stay valid');
+
+      expect(must(twice.doc.panels[0], 'panel').playerVisible).toBe(false);
+      expect(must(twice.doc.panels[1], 'panel').playerVisible).toBe(true);
+      expect('playerVisible' in must(twice.doc.panels[2], 'panel')).toBe(false);
     });
   });
 });

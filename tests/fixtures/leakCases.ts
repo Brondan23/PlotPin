@@ -10,6 +10,9 @@
  *   only by hidden content;
  * - a GM-only panel referenced only by hidden Pins, a panel shared between hidden
  *   and visible Pins, a visible-only panel and an unreferenced panel;
+ * - a force-hidden panel (`playerVisible: false`) attached to a visible Pin, a
+ *   `playerVisible: true` no-op panel attached to a visible Pin, and a true panel
+ *   referenced only by hidden Pins (true never widens visibility);
  * - maps referenced only by a visible Route, only by the party position (current
  *   and history), only by hidden content, or by nothing at all;
  * - Event Links across every included/excluded endpoint combination;
@@ -94,6 +97,9 @@ export function generateLeakDoc(seed: number = LEAK_DEFAULT_SEED): CampaignDoc {
   const panelSharedId = id();
   const panelVisibleOnlyId = id();
   const panelUnreferencedId = id();
+  const panelOverrideHiddenId = id();
+  const panelOverrideTrueId = id();
+  const panelHiddenTrueId = id();
 
   const pinVisibleId = id();
   const pinVisibleSecondId = id();
@@ -147,6 +153,36 @@ export function generateLeakDoc(seed: number = LEAK_DEFAULT_SEED): CampaignDoc {
       createdAt: timestamp(13),
       updatedAt: timestamp(13),
     },
+    {
+      // S9: explicit false hides the panel even though a visible Pin references it.
+      id: panelOverrideHiddenId,
+      title: `HIDDEN-PANEL-OVERRIDE-FALSE-${suffix}`,
+      bodyMarkdown: `HIDDEN-PANEL-BODY-OVERRIDE-FALSE-${suffix}`,
+      assetPaths: [],
+      playerVisible: false,
+      createdAt: timestamp(14),
+      updatedAt: timestamp(14),
+    },
+    {
+      // S9: true is a no-op; the panel is included because a visible Pin references it.
+      id: panelOverrideTrueId,
+      title: `VISIBLE-PANEL-OVERRIDE-TRUE-${suffix}`,
+      bodyMarkdown: `VISIBLE-PANEL-BODY-OVERRIDE-TRUE-${suffix}`,
+      assetPaths: [],
+      playerVisible: true,
+      createdAt: timestamp(15),
+      updatedAt: timestamp(15),
+    },
+    {
+      // S9: true cannot widen visibility; only hidden Pins reference this panel.
+      id: panelHiddenTrueId,
+      title: `HIDDEN-PANEL-TRUE-ONLY-${suffix}`,
+      bodyMarkdown: `HIDDEN-PANEL-BODY-TRUE-ONLY-${suffix}`,
+      assetPaths: [],
+      playerVisible: true,
+      createdAt: timestamp(16),
+      updatedAt: timestamp(16),
+    },
   ];
 
   const markers: Marker[] = [
@@ -158,11 +194,24 @@ export function generateLeakDoc(seed: number = LEAK_DEFAULT_SEED): CampaignDoc {
       geometry: { type: 'point', x: coordinate(seed, 1, width), y: coordinate(seed, 2, height) },
       playerVisible: true,
       visitedAt: timestamp(100),
-      panelIds: [panelSharedId, panelVisibleOnlyId],
-      // D4 (fail-closed): `journalEntryIds` is filtered against included entity ids.
-      // DD-1 leaves the field's referent open, so the fixture deliberately mixes an
-      // included panel, an excluded panel, an excluded map and an id in no collection.
-      journalEntryIds: [panelSharedId, panelHiddenOnlyId, mapHiddenId, unknownJournalEntryId],
+      panelIds: [
+        panelSharedId,
+        panelVisibleOnlyId,
+        panelOverrideHiddenId,
+        panelOverrideTrueId,
+      ],
+      // rule 4 (fail-closed): `journalEntryIds` is filtered against included entity ids.
+      // DD-1 leaves the field's referent open, so the fixture deliberately mixes
+      // included panels, an S9 force-hidden panel, an excluded map and an id in no
+      // collection.
+      journalEntryIds: [
+        panelSharedId,
+        panelHiddenOnlyId,
+        panelOverrideHiddenId,
+        panelOverrideTrueId,
+        mapHiddenId,
+        unknownJournalEntryId,
+      ],
       createdAt: timestamp(20),
       updatedAt: timestamp(20),
     },
@@ -187,7 +236,7 @@ export function generateLeakDoc(seed: number = LEAK_DEFAULT_SEED): CampaignDoc {
       category: must(CATEGORIES[(seed + 2) % CATEGORIES.length], 'category'),
       geometry: { type: 'point', x: coordinate(seed, 5, width), y: coordinate(seed, 6, height) },
       visitedAt: timestamp(101),
-      panelIds: [panelHiddenOnlyId, panelSharedId],
+      panelIds: [panelHiddenOnlyId, panelSharedId, panelHiddenTrueId],
       journalEntryIds: [panelHiddenOnlyId],
       createdAt: timestamp(22),
       updatedAt: timestamp(22),
@@ -272,6 +321,20 @@ export function generateLeakDoc(seed: number = LEAK_DEFAULT_SEED): CampaignDoc {
       label: `VISIBLE-LINK-PANEL-${suffix}`,
     },
     {
+      // S9: the endpoint panel is force-hidden, so the link must be excluded.
+      id: id(),
+      fromId: pinVisibleId,
+      toId: panelOverrideHiddenId,
+      label: `HIDDEN-LINK-OVERRIDE-PANEL-${suffix}`,
+    },
+    {
+      // S9: true is a no-op, so this panel is included and the link survives.
+      id: id(),
+      fromId: pinVisibleId,
+      toId: panelOverrideTrueId,
+      label: `VISIBLE-LINK-OVERRIDE-TRUE-PANEL-${suffix}`,
+    },
+    {
       id: id(),
       fromId: pinVisibleId,
       toId: mapUnreferencedId,
@@ -347,15 +410,24 @@ export interface LeakExpectation {
  * Independent oracle for LK5/LK7/LK9: derives the expected boundary from the source
  * document and `playerVisible` flags, never from `projectPlayerView`'s output. It
  * mirrors the contract deliberately — the test would be circular if it asked the
- * projection which entities are legal.
+ * projection which entities are legal. The S9 panel predicate is mirrored too; LK2/LK3
+ * additionally pin the named force-hidden and true-no-op cases so a regression cannot
+ * hide by changing both sides together.
  */
+/** Mirror of the S9 panel-flag read in playerProjection.ts (fail-closed). */
+function panelFlagAllowsInclusion(panel: Panel): boolean {
+  const flag: unknown = panel.playerVisible;
+  return flag === undefined || flag === true;
+}
+
 export function expectedProjection(doc: CampaignDoc): LeakExpectation {
   const visiblePins = doc.markers.filter(isPlayerVisible);
   const visibleRoutes = doc.routes.filter(isPlayerVisible);
 
   const referencedPanelIds = new Set(visiblePins.flatMap((pin) => pin.panelIds));
+  // S9: absent derives from the union rule; false force-hides; true cannot widen.
   const panelIds = doc.panels
-    .filter((panel) => referencedPanelIds.has(panel.id))
+    .filter((panel) => panelFlagAllowsInclusion(panel) && referencedPanelIds.has(panel.id))
     .map((panel) => panel.id);
 
   const referencedMapIds = new Set<string>([

@@ -2,6 +2,13 @@
 
 Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `AGENTS.md` outrank anything written here.
 
+## 2026-12-14 — Additive panel visibility override (pp-00043, S9)
+
+- Added optional `panels[].playerVisible` as an S1-additive S9 tri-state: absent derives from referencing Pins (union rule), `false` force-hides even on a player-visible Pin, `true` is a documented no-op and never widens visibility. No `schemaVersion` bump, no migration, no Rust logic change.
+- `projectPlayerView` now includes a panel only when a referencing Pin is player-visible and the panel is not force-hidden; projected Pin `panelIds` are filtered to included panels so a hidden panel id cannot leak.
+- Extended the leak matrix LK2/LK3/LK6/LK9/LK13 and the F-leak fixture with force-hidden and true-no-op panels; added TS schema/writer round-trip tests, a PE16 atomic-write round-trip, and Rust `sc14` (panel tri-state). The panel predicate is fail-closed (`playerVisible === undefined || playerVisible === true`), matching S7's posture.
+- Amended Tech Spec §4.2/§5.6/§5.7, ADR-003 and the schema freeze-review amendment.
+
 ## 2026-12-11 — PlayerProjection INV-5/INV-6 boundary (pp-00015, M1)
 
 - Added `src/domain/playerProjection.ts`: the single `projectPlayerView(doc)` boundary, including player-visible Pins/Routes, union-derived panels, Event-Link endpoint filtering, referenced Maps and `partyPosition`. `GhostPreview` is a typed INV-6 exception (unique-symbol brand) that cannot enter a projection.

@@ -58,7 +58,9 @@ export interface PlayerPin {
  * Everything Player Mode may render. GM-only entities are absent, not flagged.
  *
  * - `panels` is derived: a panel is included iff at least one referencing Pin is
- *   player-visible (the union rule; schema v1 has no panel visibility flag).
+ *   player-visible AND the panel is not force-hidden
+ *   (`playerVisible === undefined || playerVisible === true`).
+ *   Absent derives (union rule); `true` is a no-op and never widens visibility.
  * - `journalLinks` (UI: "Event Links") is included only when both endpoints are
  *   themselves included.
  * - `maps` is filtered to maps referenced by an included Pin, an included Route,
@@ -101,6 +103,19 @@ function includedMapIds(
 }
 
 /**
+ * S9 panel-flag read, fail-closed at runtime. Absent (`undefined`) derives from
+ * referencing Pins and `true` is a no-op — both pass. `false` force-hides. The
+ * value is widened to `unknown` deliberately: this boundary is INV-5's last
+ * line of defence, so a malformed non-boolean that somehow bypassed schema
+ * validation must hide, never leak. Validated documents only ever carry a
+ * boolean here (see `Panel.playerVisible` in campaign.ts).
+ */
+function panelFlagAllowsInclusion(panel: Panel): boolean {
+  const flag: unknown = panel.playerVisible;
+  return flag === undefined || flag === true;
+}
+
+/**
  * The one INV-5 filter point: pure, synchronous, no I/O and no store dependency.
  *
  * Order follows the document, so a projection is deterministic for a given doc.
@@ -113,7 +128,12 @@ export function projectPlayerView(doc: CampaignDoc): PlayerProjection {
   for (const pin of visiblePins) {
     for (const panelId of pin.panelIds) referencedPanelIds.add(panelId);
   }
-  const panels = doc.panels.filter((panel) => referencedPanelIds.has(panel.id));
+  // S9: a panel can force itself hidden from a visible Pin, but can never widen
+  // visibility by itself. Absent derives from the referencing Pins (union rule).
+  const panels = doc.panels.filter(
+    (panel) => panelFlagAllowsInclusion(panel) && referencedPanelIds.has(panel.id),
+  );
+  const includedPanelIds = new Set(panels.map((panel) => panel.id));
 
   const mapIds = includedMapIds(visiblePins, visibleRoutes, doc.partyPosition);
   const maps = doc.maps.filter((map) => mapIds.has(map.id));
@@ -138,7 +158,9 @@ export function projectPlayerView(doc: CampaignDoc): PlayerProjection {
     // surface from writing into the live document through the shared Pin.
     const projectedPin = Object.freeze({
       ...pin,
-      panelIds: Object.freeze([...pin.panelIds]),
+      // Filter to included panels: a force-hidden panel id must not reach the
+      // player boundary through a visible Pin (INV-5 / LK9).
+      panelIds: Object.freeze(pin.panelIds.filter((id) => includedPanelIds.has(id))),
       geometry: Object.freeze({ ...pin.geometry }),
       journalEntryIds,
     }) as ProjectedMarker;

@@ -79,7 +79,7 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | SC11 | rejects invalid geometry (area, missing `x`, string `x`) |
 | SC12 | rejects duplicate `panelIds` entries (`uniqueItems`) |
 | SC13 | rejects a non-v4 UUID and a malformed timestamp |
-| SC14 | accepts absent `playerVisible`; rejects a string (S7) |
+| SC14 | accepts absent `playerVisible`; rejects a string (S7); accepts the panel tri-state and rejects a non-boolean (S9) |
 | SC15 | accepts `visitedAt: null` and an ISO `visitedAt` |
 | SC16 | rejection detail names the failing path and rule |
 | SC17 | a schema rejection performs zero filesystem operations (INV-2) |
@@ -256,6 +256,7 @@ be silent instead of loud.
 | PE13 | a normal save succeeds after a crash and leaves no stale tmp |
 | PE14 | an F2-scale save and reload is clean (smoke, no perf gate) |
 | PE15 | unicode, emoji and markdown bodies round-trip byte-for-byte |
+| PE16 | S9 panel tri-state (`false` / `true` / absent) survives the atomic write and reload verbatim |
 
 ### 4.11 Traceability (`tests/meta/case-matrix.test.ts`)
 

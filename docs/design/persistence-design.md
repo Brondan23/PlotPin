@@ -265,16 +265,18 @@ after it — a spoiler leak is a data-loss-class event.
   (`src/domain/playerProjection.ts`, pure + memoized, computed per
   mode entry / dispatch delta — never per frame). Only
   `playerVisible === true` Pins/routes, `partyPosition`, visited
-  badges, panel bodies of visible Pins (union rule), Event Links
-  whose endpoints are both included, and maps referenced by included
-  content or the party position are present; GM-only bodies are
-  structurally absent, not flagged. Lint forbids Player Mode
-  components reading `store.campaign`, `store.deletionSession.doc` or
-  `store.undo` (including computed and reflective shapes); no
-  CSS-hiding, no component branching on the flag. `playerVisible`
-  defaults to `false` (S7) — any path materializing a default of `true`
-  is a defect. The 2026-12-11 ADR-003 amendment is the normative
-  boundary description.
+  badges, panel bodies of visible Pins (union rule, minus an S9
+  force-hidden panel), Event Links whose endpoints are both included,
+  and maps referenced by included content or the party position are
+  present; GM-only bodies are structurally absent, not flagged. Lint
+  forbids Player Mode components reading `store.campaign`,
+  `store.deletionSession.doc` or `store.undo` (including computed and
+  reflective shapes); no CSS-hiding, no component branching on the flag.
+  Pin/route `playerVisible` defaults to `false` (S7) — any path
+  materializing a default of `true` is a defect; panels use the S9
+  tri-state (absent derives, `false` force-hides, `true` no-op). The
+  2026-12-11 ADR-003 amendment and its 2026-12-14 pp-00043 amendment are
+  the normative boundary description.
 - **Ghost containment (INV-6):** Ghost Preview is a *typed* declared
   exception at the projection boundary (not a comment-only promise):
   GM Mode only, 15% opacity, non-interactive, excluded from

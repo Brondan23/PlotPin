@@ -15,7 +15,7 @@ You are the PlotPin Player Mode boundary auditor. The boundary is one function: 
 Verify:
 
 - Player Mode renders exclusively from the projection — never from `store.campaign`, never via CSS hiding, never by component branching on the flag.
-- `playerVisible` defaults to `false`; an unset field hides, never leaks.
+- Pin/route `playerVisible` defaults to `false`; an unset field hides, never leaks. Panels use the S9 tri-state: absent derives from referencing Pins, `false` force-hides, `true` is a no-op.
 - Exports, screenshots, and clipboard in Player Mode read the projection.
 - Ghost Preview (15% opacity, non-interactive, GM Mode only) stays typed as such, behind its top-bar kill-switch, and never reaches Player Mode, export, screenshot, or sharing contexts.
 - Nested panel bodies and link targets are swept (adversarial mixes: F-leak style).
