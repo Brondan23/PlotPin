@@ -35,6 +35,7 @@ Steps:
    - unchecked Acceptance Criteria items
    - unchecked Definition of Done items
    - a brief justification citing which selection rule applied (M0-blocker / milestone-order / dependency-resolution / infrastructure-layer)
+   - the matching `AGENTS.md` "Contracts: read on demand" row for this issue (trigger → which doc section to read)
 5. If no open issue exists, respond exactly:
 
 No issue left

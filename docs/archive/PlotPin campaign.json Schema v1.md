@@ -1,6 +1,19 @@
-# PlotPin — `campaign.json` Schema v1 (Draft for OQ3)
+# PlotPin — `campaign.json` Schema v1 (Draft for OQ3) — **ARCHIVED**
 
-**Status:** Draft for PM review — closes Open Question OQ3
+> **⛔ ARCHIVED — DO NOT USE AS A CONTRACT.** This was an early OQ3 draft that was
+> superseded by the ratified schema before Stage 0 exit. It uses field names and an
+> ID scheme that disagree with the frozen contract (e.g. `schema_version` vs
+> `schemaVersion`, **UUIDv7** vs UUID v4, `title`/`status`/`color` vs `name`/`category`,
+> and it has no Player Mode fields).
+>
+> **Normative sources:**
+> - `schemas/campaign.schema.v1.json` — the grammar.
+> - Technical Specification §4.2 — the field contract (wins on any conflict).
+>
+> Retained for historical context only (the still-useful design principles in §1 and
+> versioning rules in §9 were folded into the frozen contract). Not auto-loaded.
+
+**Status:** Draft for PM review — closes Open Question OQ3 (superseded)
 **Author:** Dev Team
 **Date:** 2026-11-28
 **Scope:** Stage 0 exit blocker. Defines the on-disk persistence format for a campaign folder. Intentionally minimal; extension points are marked.

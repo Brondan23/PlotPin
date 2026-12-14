@@ -48,7 +48,7 @@ updater.
 - `docs/PlotPin Technical Specification.md` — build rules, INV-1..6, FR-1..8
 - `docs/PlotPin Architecture & Design Doc.md` — seam interfaces, pipelines, store shape
 - `schemas/campaign.schema.v1.json` — **FROZEN 2026-11-30** (pp-00004): normative `campaign.json` grammar v1; validation runs on load AND write (S6) via the binding in `src/domain/schema.ts`
-- `docs/PlotPin campaign.json Schema v1.md` — dev draft (superseded by the frozen grammar where they conflict; word-for-word freeze review: `docs/design/schema-freeze-review.md`)
+- `docs/archive/PlotPin campaign.json Schema v1.md` — archived OQ3 draft (superseded; **not a contract** — the frozen grammar above and Tech Spec §4.2 are normative; word-for-word freeze review: `docs/design/schema-freeze-review.md`)
 - `docs/PlotPin Visual UX Wireframes.html` — Iteration 4 frozen layout + tokens
 - `docs/design/persistence-design.md` — persistence design spec (Stage 0, pp-00003)
 - `docs/ADRs/` — seam + PlayerProjection decisions (DoD)

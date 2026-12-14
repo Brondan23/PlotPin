@@ -13,6 +13,12 @@ Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `
 - Amended Tech Spec §5.6/§5.7 and ADR-003 to include linked maps, the panel union rule, Event Link inclusion and the GM-only slice scope.
 - Follow-up: the additive panel visibility override is tracked in <https://github.com/Brondan23/PlotPin/issues/71>.
 
+## 2026-12-05 — Stage 0 closed (spike window 1.–5. Dec 2026)
+
+Stage 0 exit artifacts recorded: G4 measurement report (`docs/spike/G4-REPORT.md`, Go/Kill/Pivot per red path), persistence design spec, frozen `campaign.json` schema v1, and the OQ6 Step 1 decision (no georeferencing). The Tech Spec §10 section is now a closed anchor and carries no forward-looking requirements.
+
+Scope guard (PM directive, still binding in spirit): no Player-Mode implementation may displace spike work; Stage 0 measured the GM core flow and additionally carried the canvas keyboard-focus investigation (verdict in `docs/spike/canvas-keyboard-focus.md`). Design-side parallel track (coordination, not a dev deliverable): motion values stay Draft until spike data replaces them; Iteration 5 backlog = measured motion values, canvas-focus verdict, pin-overlap rule (DD-7), route-recording interaction (DD-6), ghost-preview finalization per Q19 equipment.
+
 ## 2026-12-04 — Storage Seam atomic write pipeline (pp-00012, M1)
 
 - Added the GUI-free `plotpin-core` crate (`src-tauri/core`, workspace member) implementing Tech Spec v1.1 §5.1 as one deep function, `save_campaign(dir, json)`: schema validation → asset-path containment → stale-tmp cleanup → exclusive tmp write + fsync → `.bak` rotation (with advisory `.bak.meta`) → atomic rename → directory fsync.
@@ -46,3 +52,17 @@ Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `
 - Word-for-word freeze review against the dev schema draft recorded in `docs/design/schema-freeze-review.md` (discrepancies resolved or explicitly deferred; Tech Spec §4.2 normative on conflicts).
 - Fixtures F0 (smoke) and F1 (referential stress) added as deterministic seeded generators; F2 generator refactored onto shared helpers **byte-identically** (sha256 `d57a7b91…` unchanged).
 - Tag: `schema-v1-frozen`.
+
+## 2026-11-28 — Technical Specification ratified at v1.1 (D17 Player View, Q19 Ghost Preview)
+
+Moved here from the Tech Spec header (the spec now states only the current contract):
+
+1. Non-goal "player-facing view" replaced by "remote/networked player view"; local **Player Mode** is in scope (FR-7) — D17 ratification.
+2. Schema v1 extended: `marker.playerVisible`, `marker.visitedAt`, top-level `routes[]`, `partyPosition`.
+3. New release-blocking invariants INV-5 (spoiler-leak boundary) and INV-6 (ghost-preview containment).
+4. New functional requirements FR-7 (Player Mode) and FR-8 (Ghost Preview with kill-switch).
+5. Terminology contract added (UI: Pin/Map/Campaign/Event; code: marker).
+6. Stage 0 scope-guard codified; canvas keyboard-focus added to spike agenda.
+7. Stage 1 scope extended by Player Mode components C15–C18.
+8. Open questions refreshed (DD-1 still open; roadmap date discrepancy flagged).
+9. OQ6 Step 1 decided: no georeferencing in v1 — see `docs/ADRs/ADR-004-no-georeferencing-in-v1.md`.

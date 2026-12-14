@@ -4,20 +4,7 @@
 **Base documents:** Product Spec Rev. 3 + PM ratifications (D13–D17), Roadmap v1.1, Design Handoff Rev. 0.4 (frozen), Wireframe Iteration 4 (frozen), UX-Copy Spec (frozen, conditional item)
 **Owner:** Dev Team PlotPin · **Approver:** Brondan (CEO) / PM
 **Scope note:** Defines *how* to build PlotPin. Issue/Milestone slicing follows separately.
-
-### Change log v1.0 → v1.1
-
-| # | Change | Trigger |
-|---|---|---|
-| 1 | Non-goal "player-facing view" replaced by "remote/networked player view"; local **Player Mode** is now in scope (FR-7) | D17 ratification |
-| 2 | Schema v1 extended: `marker.playerVisible`, `marker.visitedAt`, top-level `routes[]`, `partyPosition` | D17; visibility flag pre-provisioned in data model v1 |
-| 3 | New invariants INV-5 (spoiler-leak boundary) and INV-6 (ghost-preview containment), release-blocking | PM decision on INV-V and Q19 |
-| 4 | New functional requirements FR-7 (Player Mode) and FR-8 (Ghost Preview with kill-switch) | Design Handoff Rev. 0.3/0.4 |
-| 5 | Terminology contract added (UI: Pin/Map/Campaign/Event; code: marker) | UX-Copy Spec §2 |
-| 6 | Stage 0 scope-guard codified; canvas keyboard-focus added to spike agenda | PM directive |
-| 7 | Stage 1 scope extended by Player Mode components C15–C18 | D17 |
-| 8 | Open questions refreshed (DD-1 still open; roadmap date discrepancy flagged) | this revision |
-| 9 | OQ6 Step 1 decided: no georeferencing in v1 (Non-Goal 6) — recorded in `docs/ADRs/ADR-004-no-georeferencing-in-v1.md` | PM |
+**Change history:** the v1.0 → v1.1 change log now lives in `CHANGELOG.md` (dated entries). This document states only the current contract.
 
 ---
 
@@ -367,16 +354,10 @@ Unchanged from v1.0 (actionable errors, honest dirty state, typed-confirmation q
 
 ## 10. Stage 0 Deliverables (Spike Window, 1.–5. Dec 2026)
 
-Four exit artifacts, unchanged — plus the scope guard:
-
-1. **G4 measurement report** (p95 per interaction class, F2 gate, thermal protocol) → Go/Kill/Pivot per red path.
-2. **Persistence design specification** accepted (now covering INV-5/6 verification strategy in outline).
-3. **Frozen `campaign.json` schema v1** — including D17 additions (§4.2), word-for-word freeze review.
-4. **OQ6 Step 1 decision** recorded at kickoff (default: no georeferencing).
-
-**Scope guard (PM directive, binding):** No Player-Mode implementation may displace spike work. Stage 0 measures the **GM core flow**; the Spike agenda additionally carries the **canvas keyboard-focus investigation** (accessibility finding from the design review; verdict feeds Design Handoff Rev. 2/Iteration 5).
-
-**Design-side parallel track (for coordination, not dev deliverable):** Motion values remain Draft until spike data replaces them (post-5.12 Freeze-Addendum); Iteration 5 backlog = measured motion values, canvas-focus verdict, pin-overlap rule, route-recording interaction in GM Mode, ghost-preview finalization per Q19 equipment.
+**Status: closed.** The Stage 0 window ended 2026-12-05 and its four exit artifacts
+(G4 report, persistence design spec, frozen schema v1, OQ6 decision) are recorded in
+`CHANGELOG.md` and `docs/spike/G4-REPORT.md`. This section is retained as an anchor
+for numbering; it carries no forward-looking requirements.
 
 ---
 

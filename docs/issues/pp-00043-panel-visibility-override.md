@@ -14,7 +14,7 @@ pp-00015 records it and deliberately does not paper over it by hiding all shared
 
 `panels[]` nodes have `additionalProperties: true`, so the key already validates and
 survives rewrite at `schemaVersion: 1`; the change is additive (S1). It still needs the
-full freeze ceremony: schema + Schema doc + Tech Spec §4.2 + types + type-drift test +
+full freeze ceremony: schema + Tech Spec §4.2 + types + type-drift test +
 freeze-review amendment + PM sign-off.
 
 Proposal — add `panels[].playerVisible?: boolean` as a tri-state:
@@ -39,7 +39,7 @@ Pin Card). Best resolved before those UI slices freeze their panel affordances.
 ## Acceptance Criteria
 
 - [ ] `panels[].playerVisible` tri-state semantics decided by PM (see open decisions below) and recorded in ADR-003 + Tech Spec §5.6.
-- [ ] Schema: `schemas/campaign.schema.v1.json` gains optional `panels[].playerVisible` boolean; Schema doc and Tech Spec §4.2 amended in the same change.
+- [ ] Schema: `schemas/campaign.schema.v1.json` gains optional `panels[].playerVisible` boolean; Tech Spec §4.2 amended in the same change.
 - [ ] Types: `Panel.playerVisible?: boolean` in `src/domain/campaign.ts`; type-drift test covers the new key.
 - [ ] Projection: one predicate change in `src/domain/playerProjection.ts` panel filter (`false` forces hidden; absent derives; `true` is a no-op unless PM decides rejection).
 - [ ] Leak matrix bump: LK2/LK3/LK6/LK13 updated in `docs/design/leak-testing.md` and `tests/domain/playerProjection.test.ts` for the override semantics.

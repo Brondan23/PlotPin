@@ -5,7 +5,7 @@
 
 - Frozen grammar: [`schemas/campaign.schema.v1.json`](../../schemas/campaign.schema.v1.json)
 - Normative source: `docs/PlotPin Technical Specification.md` v1.1 §4.2 (rules S1–S8)
-- Dev schema draft (word-for-word basis): `docs/PlotPin campaign.json Schema v1.md` (OQ3 draft, 2026-11-28)
+- Dev schema draft (word-for-word basis): `docs/archive/PlotPin campaign.json Schema v1.md` (OQ3 draft, 2026-11-28; archived — not a contract)
 
 **Precedence (AGENTS.md, binding):** the Technical Specification §4.2 is normative on any
 conflict with the dev draft. This review is the agreed word-for-word mechanics check: every
