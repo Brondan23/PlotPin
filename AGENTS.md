@@ -2,7 +2,7 @@
 
 Local-first single-user campaign mapper. Tauri 2 + React 18 + TypeScript strict + Leaflet 1.9 (`CRS.Simple`). No database, no network, no telemetry.
 
-This file governs agent behaviour. Frozen product contracts in `docs/` outrank it and any issue text. Precedence on conflict: Technical Specification, then Architecture & Design Doc, then Schema doc (draft; Spec §4.2 wins).
+This file governs agent behaviour. Frozen product contracts in `docs/` outrank it and any issue text. Precedence on conflict: Technical Specification, then Architecture & Design Doc. (`schemas/campaign.schema.v1.json` is the normative schema grammar; the old Schema v1 draft is archived under `docs/archive/` and is not a contract.)
 
 ## Working model
 
@@ -12,7 +12,7 @@ Branch for every change. Never commit to `main`. Branch format: `<type>/<slug>`,
 |------|-----------|--------|--------|
 | Fast | README, typos, prose docs. No contract text, no `src/`, `src-tauri/`, `schemas/`, no lint or build config | Run typecheck/lint only when the change touches files those commands read (lint config, tsconfig, `package.json`). Record the checks done. | Self-check. No `code-review` loop. |
 | Standard | `src/` changes that do not touch INV-1..6, plus lint or build config changes | `npm run typecheck`, `npm run lint`, targeted tests for the touched area | One `code-review` pass. Fix blockers, re-check, then PR-ready. |
-| Heavy | Touches INV-1..6, Rust core, `playerProjection.ts`, schema JSON, or contract text in Technical Specification §4–5 or the Schema doc | Standard, plus INV-1..6 tests for the touched invariant and schema round-trip | Review loop until zero findings. CI green before PR opens. |
+| Heavy | Touches INV-1..6, Rust core, `playerProjection.ts`, schema JSON, or contract text in Technical Specification §4–5 | Standard, plus INV-1..6 tests for the touched invariant and schema round-trip | Review loop until zero findings. CI green before PR opens. |
 
 Build in dependency order when starting a layer from scratch: `domain/` → Rust core + `storage/` → `viewport/` → React shell + store → panels/lookup/links/recovery → Playwright E2E. Each layer compiles and tests green before the next.
 
@@ -33,7 +33,7 @@ Load the doc your change touches before editing code that implements it.
 
 | Trigger | Read |
 |---------|------|
-| Any schema, persistence, or lock change | Technical Specification §4–5 and the Schema v1 doc; `schemas/campaign.schema.v1.json` is the normative grammar |
+| Any schema, persistence, or lock change | Technical Specification §4–5; `schemas/campaign.schema.v1.json` is the normative grammar |
 | Player Mode, Ghost Preview, visibility, export/share | Technical Specification §5.6–5.7, §6 FR-7/FR-8 |
 | Seam interface, store shape, command flow | Architecture & Design Doc |
 | Layout, tokens, visible UI structure | Visual UX Wireframes (Iteration 4) |
@@ -56,7 +56,7 @@ Load at the start of the matching phase. Trivial Fast-tier changes need none of 
 
 ## Documentation contract
 
-Update the doc in the same change when your change alters a documented contract: schema → Schema doc + JSON schema; seam interface → Architecture Doc; build rule, invariant, or terminology → Technical Specification + this file; new contract or boundary → new file under `docs/`. Change no doc for a change that alters no contract.
+Update the doc in the same change when your change alters a documented contract: schema → `schemas/campaign.schema.v1.json` + Technical Specification §4.2; seam interface → Architecture Doc; build rule, invariant, or terminology → Technical Specification + this file; new contract or boundary → new file under `docs/`. Change no doc for a change that alters no contract.
 
 ## Open questions
 

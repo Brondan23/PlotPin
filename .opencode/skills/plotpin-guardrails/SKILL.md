@@ -9,7 +9,7 @@ Local-first single-user campaign mapper. Tauri 2 + React 18 + TypeScript strict 
 
 ## Load first
 
-`AGENTS.md` (canonical), then the frozen contracts in `docs/`: Technical Specification v1.1 (INV-1..6, FR-1..8, DoD §13), Architecture & Design Doc (seams, pipelines, store shape), campaign.json Schema v1 (Tech Spec §4.2 wins on conflict).
+`AGENTS.md` (canonical), then the frozen contracts in `docs/`: Technical Specification v1.1 (INV-1..6, FR-1..8, DoD §13), Architecture & Design Doc (seams, pipelines, store shape). The schema grammar is `schemas/campaign.schema.v1.json`; Tech Spec §4.2 wins on field conflicts. Read sections on demand per the AGENTS.md table — they are not auto-loaded.
 
 ## Non-negotiables
 

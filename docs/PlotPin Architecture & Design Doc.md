@@ -30,54 +30,25 @@ PlotPin is a local-first, single-user Tauri 2 application: a Leaflet-based map v
 
 ### 2.3 Non-Goals (do not design for these)
 
-Multi-user, VTT features, cloud sync, player view, georeferencing (OQ6 default: no), plugins, mobile, arbitrary HTML in panels.
+Multi-user, VTT features, cloud sync, remote player view (local Player Mode is in scope), georeferencing (OQ6 default: no), plugins, mobile, arbitrary HTML in panels. The binding non-goal register lives in **Technical Specification §11**; this list is a convenience summary, not a second source of truth.
 
 ---
 
 ## 3. Options Considered
 
-Four architectural forks needed resolution. Everything else had a single viable path.
+Four architectural forks were resolved before implementation. The full option/risk
+tables live in the decision records; this section keeps only the outcomes so the
+always-relevant design reads without them.
 
-### 3.1 Fork A — Who owns the filesystem?
+| Fork | Decision | Record |
+|---|---|---|
+| **A — Who owns the filesystem?** | **Rust core owns writes** (A1): Tauri commands implement the atomic pipeline; the TS `StorageClient` is the only door and carries bytes + paths only. Rejected: TS via `tauri-plugin-fs` (no fsync guarantee — INV-1 unverifiable) and hybrid split (two owners, races). | ADR-001 |
+| **B — Marker rendering** | **Canvas layer** (B2) with rbush hit-testing, one draw path from day one. Rejected: DOM/SVG markers (perf at F2) and WebGL/PixiJS (dependency weight). | ADR-002 |
+| **C — React ↔ Leaflet** | **Imperative bridge** (C2), one owning component via `ref`, zero React reconciliation in the frame path. Rejected: `react-leaflet` (reconciliation inside the hot path). | ADR-002 |
+| **D — Undo model** | **Command pattern with inverses** (D2), coalesced text edits (500 ms). Rejected: snapshot undo (memory/coarseness) and no-undo (violates INV-4). | store shape §5.5 |
 
-The atomic-write pipeline (tmp → fsync → rename → rotate `.bak` → fsync dir) is the most correctness-critical code in the app.
-
-| Option | Description | Cost | Risk |
-|---|---|---|---|
-| **A1: Rust core owns writes** | Tauri commands (`load_campaign`, `save_campaign`) implemented in Rust; fsync/rename/lock in one place; WebView gets a typed RPC client | Moderate: small Rust surface (~300 lines), bridge error mapping | Team must maintain two languages — mitigated: Rust layer is deliberately dumb (I/O only, zero domain logic) |
-| **A2: TS via `tauri-plugin-fs`** | Storage seam written purely in TypeScript using the FS plugin | Low initially | Plugin offers rename/write but **no fsync guarantee** and no directory-fsync; crash semantics differ per OS; INV-1 becomes unverifiable. Fatal flaw |
-| **A3: Hybrid (TS writes, Rust fsyncs)** | Split pipeline across the boundary | Highest | Two owners for one atomic operation = race conditions and blame ambiguity. Rejected outright |
-
-**Decision: A1.** Data durability semantics are OS-sensitive; centralizing them in Rust makes INV-1..3 testable with native crash injection (kill -9 at syscall boundaries) and keeps the TS storage seam a thin, mockable async client.
-
-### 3.2 Fork B — Marker rendering strategy
-
-| Option | Description | Cost | Risk |
-|---|---|---|---|
-| **B1: DOM/SVG markers** (Leaflet default) | Each marker = DOM node, browser handles hit-testing | Lowest code | 500+ DOM nodes with CSS transitions + transform churn measurably degrades pan/zoom at F2 scale; G4 risk concentrated in exactly the interaction classes we must pass |
-| **B2: Canvas layer** (`Leaflet.Canvas-Markers` pattern, first-party) | Markers drawn into one canvas overlay; hit-testing via spatial index (rbush) | Moderate: own hit-test + hover/click logic | Accessibility loss (no DOM nodes) — mitigated via keyboard-driven marker list and lookup bar |
-| **B3: WebGL overlay** (PixiJS) | GPU rendering, thousands of markers free | High | Overkill for 500 markers; dependency weight contradicts solo-maintainability; debugging opacity. Rejected |
-
-**Decision: B2.** Single draw path from day one (no DOM/canvas threshold switch = one code path to test), predictable perf at F2, and — critically — the Stage 0 spike measures this exact configuration, so the G4 gate is measured on the chosen architecture, not a proxy. WebGL remains a documented escape hatch only if F2 adversarial variants (10k markers) ever become a real requirement — none exists today.
-
-### 3.3 Fork C — React ↔ Leaflet integration
-
-| Option | Description | Cost | Risk |
-|---|---|---|---|
-| **C1: `react-leaflet`** declarative components | Markers/view state as React elements; library syncs to map | Low upfront | React re-render cycle sits between input and frame for every pan/zoom; virtualization of high-frequency viewport events requires fighting the library; a second dependency in the hottest path |
-| **C2: Imperative bridge** | Leaflet instance owned by one `MapViewport` component via `ref`; React never touches the map imperatively during gestures; a subscribe/notify ring keeps Leaflet state and store eventually-consistent | Moderate: hand-written bridge (~150 lines) | Bridge drift bugs — mitigated by typed events and one-directional flow (React → commands for authoring, Leaflet → events for viewport) |
-
-**Decision: C2.** The frame path must contain zero React reconciliation (tech spec §6 FR-1); react-leaflet puts reconciliation *inside* the frame path by design. The bridge is small, explicit, and testable without a DOM via the seam interface.
-
-### 3.4 Fork D — Undo model
-
-| Option | Description | Cost | Risk |
-|---|---|---|---|
-| **D1: Snapshot undo** | Push deep-cloned store state before each mutation; undo = restore | Trivial to implement | Panels contain arbitrary markdown; F2 = 500 markers → snapshot-per-keystroke is memory-heavy and coarse (undo granularity unusable in editors) |
-| **D2: Command pattern with inverses** | Every domain mutation returns its inverse; undo pops and applies | Higher: every command needs an inverse (but the mutation set is small: add/remove/update/move/link) | Inverse bugs corrupt state silently — mitigated: every undo round-trip is property-tested (apply ∘ inverse = identity) |
-| **D3: No undo; rely on `.bak`** | Cheapest | Lowest | Violates the product's interaction promise ("delete is undoable in session", tech spec §5.5/INV-4). Rejected |
-
-**Decision: D2**, with **coalescing** for high-frequency text edits (debounced 500 ms inside panel editors so undo steps are words/phrases, not keystrokes).
+Full tables and consequences: `docs/ADRs/ADR-001-storage-seam.md`,
+`docs/ADRs/ADR-002-viewport-seam.md`, and §5.5 below.
 
 ---
 
@@ -232,17 +203,10 @@ The single secret the Viewport Seam protects: **nothing outside `viewport/` know
 
 ### 5.4 `.bak` rotation — precise semantics (D15 hardened)
 
-Contrary to naive last-write rotation, `.bak` holds **the newest file proven hydratable**:
-
-- On save: step 5 copies current live → `.bak` **only after the live file is assessed
-  as hydratable: the same schema and containment checks as a save, plus no hard
-  integrity finding** (`GLOSSARY.md`). A live file that fails is preserved as
-  `campaign.json.corrupt-<ts>`; the existing `.bak` is kept (OR20/OR22/RE5).
-  Quarantine-class findings do not block rotation; the load side repairs and reports
-  them (OR23).
-- On load-recovery: after user confirms "restore backup", the *broken* live file is preserved as `campaign.json.corrupt-<ts>` before `.bak` overwrites live — a corrupted file is evidence, never deleted by us.
-- Timestamps: rotation writes `campaign.json.bak.meta` `{ rotatedAt, previousSize }` for Recovery Mode UI.
-- Single slot, no history stack (v1; OS/user backups own deeper history — documented in README).
+Rotation semantics are normative in **Technical Specification §5.4**. Implementation
+note: rotation writes `campaign.json.bak.meta` `{ rotatedAt, previousSize }` for the
+Recovery Mode banner; single slot, no history stack (v1 — OS/user backups own deeper
+history, documented in the README).
 
 ### 5.5 Store shape & data flow
 
@@ -407,12 +371,8 @@ Dependency-cruiser enforces this in CI; violations fail the build.
 
 ## 8. Open Questions
 
-| ID | Question | Needed by |
-|---|---|---|
-| DD-1 | `journalLinks` as derived projection (recommended) vs author-editable — affects schema freeze wording | Stage 0 freeze review |
-| DD-2 | German-first or English-first UI for internal milestone (strings are i18n-ready; pick default locale for Feb usability target) | Early Stage 1 |
-| DD-3 | Do we ship `Ctrl+K` fuzzy scoring weights as config (for self-tuning after dogfood weeks) or freeze them? | Post-dogfood, non-blocking |
-| DD-4 | Stale-lock threshold (72h proposed) — sane for a desktop box that sleeps? | Before first alpha |
+The binding open-question register (DD-1..7, OQ1/4/6, and the roadmap dating FLAG)
+lives in **Technical Specification §12**. Do not decide any of them unilaterally.
 
 ---
 
