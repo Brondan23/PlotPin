@@ -38,23 +38,27 @@ Pin Card). Best resolved before those UI slices freeze their panel affordances.
 
 ## Acceptance Criteria
 
-- [ ] `panels[].playerVisible` tri-state semantics decided by PM (see open decisions below) and recorded in ADR-003 + Tech Spec §5.6.
-- [ ] Schema: `schemas/campaign.schema.v1.json` gains optional `panels[].playerVisible` boolean; Tech Spec §4.2 amended in the same change.
-- [ ] Types: `Panel.playerVisible?: boolean` in `src/domain/campaign.ts`; type-drift test covers the new key.
-- [ ] Projection: one predicate change in `src/domain/playerProjection.ts` panel filter (`false` forces hidden; absent derives; `true` is a no-op unless PM decides rejection).
-- [ ] Leak matrix bump: LK2/LK3/LK6/LK13 updated in `docs/design/leak-testing.md` and `tests/domain/playerProjection.test.ts` for the override semantics.
-- [ ] Freeze-review amendment in `docs/design/schema-freeze-review.md`; PM sign-off recorded.
-- [ ] Schema round-trip green (no Rust logic change: Rust picks the schema up via `include_str!`).
+- [x] `panels[].playerVisible` tri-state semantics decided by PM (see open decisions below) and recorded in ADR-003 + Tech Spec §5.6.
+- [x] Schema: `schemas/campaign.schema.v1.json` gains optional `panels[].playerVisible` boolean; Tech Spec §4.2 amended in the same change.
+- [x] Types: `Panel.playerVisible?: boolean` in `src/domain/campaign.ts`; type-drift test covers the new key.
+- [x] Projection: panel filter in `src/domain/playerProjection.ts` (`false` forces hidden; absent derives; `true` is a no-op) plus projected Pin `panelIds` filtering so a force-hidden id never reaches the boundary.
+- [x] Leak matrix bump: LK2/LK3/LK6/LK13 updated in `docs/design/leak-testing.md` and `tests/domain/playerProjection.test.ts` for the override semantics.
+- [x] Freeze-review amendment in `docs/design/schema-freeze-review.md`; PM sign-off recorded.
+- [x] Schema round-trip green (no Rust logic change: Rust picks the schema up via `include_str!`).
 
 ## Definition of Done
 
-- [ ] All acceptance criteria met.
-- [ ] Heavy-tier verify green (schema round-trip + leak suite); docs match the contract change in the same commit.
+- [x] All acceptance criteria met.
+- [x] Heavy-tier verify green (schema round-trip + leak suite); docs match the contract change in the same commit.
 
-## PM decisions needed
+## Decisions (recorded 2026-12-14)
 
-1. Tri-state (`absent = derive`, `false = force hidden`) vs a materialised default.
-2. Per-attachment visibility (`panelIds` entry becomes `{ panelId, playerVisible }`) instead of a per-panel flag — a per-panel flag cannot express "same panel visible on one Pin, hidden on another".
-3. Whether `true` should be rejected instead of accepted as a no-op.
+1. **Tri-state accepted:** `absent` derives from referencing Pins (current union rule), `false` force-hides, `true` is a no-op. No materialised default, no migration.
+2. **Per-panel flag for pp-00043;** per-attachment visibility deferred. A per-panel flag cannot express different visibility for the same panel on different Pins; a future per-Pin override must be additive and must not change the `panelIds` shape.
+3. **`true` accepted as a documented no-op,** not rejected. A panel can never widen visibility by itself.
+
+Recorded in ADR-003 and Tech Spec §4.2/§5.6/§5.7; the schema freeze-review amendment is recorded in `docs/design/schema-freeze-review.md`.
+
+> **Contract path note:** the issue's `docs/PlotPin campaign.json Schema v1.md` reference is stale. The draft is archived at `docs/archive/` and is not a contract; the live grammar is `schemas/campaign.schema.v1.json` plus Tech Spec §4.2.
 
 *Source: GitHub #71.*

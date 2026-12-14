@@ -144,7 +144,9 @@ Top level: `meta`, `maps` (**array**, D13), `markers`, `panels`, `journalLinks`,
     }
   ],
   "panels": [
-    { "id": "uuid", "title": "…", "bodyMarkdown": "…", "assetPaths": ["…"], "createdAt": "…", "updatedAt": "…" }
+    { "id": "uuid", "title": "…", "bodyMarkdown": "…", "assetPaths": ["…"],
+      "playerVisible": false,           // NEW (S9). Optional tri-state: absent = derive from Pins (union rule), false = force hidden, true = no-op. No default; absent stays absent.
+      "createdAt": "…", "updatedAt": "…" }
   ],
   "journalLinks": [                     // see DD-1: candidate for derived projection
     { "id": "uuid", "fromId": "uuid", "toId": "uuid", "label": "foreshadows" }
@@ -170,6 +172,7 @@ Schema rules (binding):
 - **S6** JSON Schema (`schemas/campaign.schema.v1.json`) is the normative grammar; validation on load **and** write.
 - **S7** *(new)* `playerVisible` defaults to `false` on every pin and route. Any code path that materializes a default of `true` is a defect. Deletion of the field reads as `false`.
 - **S8** *(new)* The Freeze-Review caveat stands: the D17 additions above integrate the ratified decisions (Option B, D17, party/route from the domain model) — final word-for-word mechanics check against the dev schema draft remains part of the freeze protocol, exactly as agreed.
+- **S9** *(new, pp-00043)* `panels[].playerVisible` is an optional override with **no default**: absent derives from referencing Pins (a panel is included iff at least one referencing Pin is player-visible); `false` forces the panel hidden even when a referencing Pin is player-visible; `true` is a no-op and never widens visibility by itself. The projection applies this rule at the single boundary; renderers never branch on the flag. Additive under S1 — `schemaVersion` stays 1 and no migration is required.
 
 ### 4.3 Load pipeline
 
@@ -238,7 +241,7 @@ timeout serves as the practical fallback. This is a documented design decision.
 
 > Corresponds to **INV-V** in the frozen Design Handoff. Renumbered here to fit the invariant register.
 
-- **INV-5 (single boundary):** Player Mode renders exclusively from `projectPlayerView(doc: CampaignDoc): PlayerProjection` — a pure function in `src/domain/playerProjection.ts`. It includes only: pins with `playerVisible === true`, routes with `playerVisible === true`, `partyPosition`, visited badges (`visitedAt`), panel bodies of player-visible pins (a panel is included iff at least one Pin referencing it is player-visible — the v1 schema has no panel visibility flag), Event Links whose two endpoints are both included, and the maps referenced by those included pins, routes, or the party position (current + history). A map with no included content is excluded — map names can spoil. No UI component in Player Mode may read `store.campaign` — or the `deletionSession` / `undo` slices, which also carry the GM document or entities embedded in inverses — directly; lint-enforced. Filtering happens at this one point — never in the renderer, never via CSS opacity/display, never by component branching on the flag. *(Amended 2026-12-11, pp-00015: linked maps and the GM-only slice scope added; see the ADR-003 amendment.)*
+- **INV-5 (single boundary):** Player Mode renders exclusively from `projectPlayerView(doc: CampaignDoc): PlayerProjection` — a pure function in `src/domain/playerProjection.ts`. It includes only: pins with `playerVisible === true`, routes with `playerVisible === true`, `partyPosition`, visited badges (`visitedAt`), panel bodies of player-visible pins (a panel is included iff at least one Pin referencing it is player-visible and the panel is not force-hidden via `panels[].playerVisible === false`; absent derives, `true` is a no-op — S9), Event Links whose two endpoints are both included, and the maps referenced by those included pins, routes, or the party position (current + history). A map with no included content is excluded — map names can spoil. No UI component in Player Mode may read `store.campaign` — or the `deletionSession` / `undo` slices, which also carry the GM document or entities embedded in inverses — directly; lint-enforced. Filtering happens at this one point — never in the renderer, never via CSS opacity/display, never by component branching on the flag. *(Amended 2026-12-11, pp-00015: linked maps and the GM-only slice scope added; amended 2026-12-14, pp-00043: S9 panel visibility override and projected `panelIds` filtering added; see the ADR-003 amendments.)*
 - **INV-6 (ghost containment):** The Ghost Preview (FR-8) is a *declared exception* to INV-5, existing only in GM Mode, wired to its global kill-switch. Its exception status must be documented at the projection boundary itself (code comment + type distinction), because an undocumented exception is a bug waiting for an owner.
 - **Verification (all release-blocking, not bug-triage):**
   1. Property test: for randomized campaign docs, `PlayerProjection` contains zero entities with `playerVisible === false` (including nested panel bodies, journal-link targets, and unreferenced maps).
@@ -252,7 +255,7 @@ timeout serves as the practical fallback. This is a documented design decision.
 interface PlayerProjection {
   pins: Array<{ pin: Marker; pinCardReadonly: true }>;   // playerVisible only
   routes: Route[];                                       // playerVisible only
-  panels: Panel[];                                       // referenced by a visible Pin only (union rule)
+  panels: Panel[];                                       // referenced by a visible Pin and not force-hidden (S9 tri-state)
   journalLinks: JournalLink[];                           // both endpoints included only
   maps: CampaignMap[];                                   // referenced by included content/partyPosition only
   partyPosition: PartyPosition;
@@ -260,7 +263,9 @@ interface PlayerProjection {
 }
 ```
 
-Panel inclusion is derived, not flagged: schema v1 has no `panel.playerVisible`. Maps are
+Panel inclusion is derived with an S9 tri-state override: absent derives from referencing
+Pins, `false` force-hides, `true` is a no-op. A projected Pin's `panelIds` are filtered to
+included panels, so a force-hidden panel id never reaches the player boundary. Maps are
 filtered to those referenced by an included Pin or Route, or by `partyPosition` (current +
 history); an unreferenced map is excluded. `journalEntryIds` on a projected Pin are filtered
 to included entity ids (Pins, Routes, panels, Maps), fail-closed. Their referential semantics

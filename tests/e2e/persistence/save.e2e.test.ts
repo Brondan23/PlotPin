@@ -1,5 +1,5 @@
 /**
- * Process-level E2E cases PE1–PE10, PE14–PE15 (docs/design/persistence-testing.md).
+ * Process-level E2E cases PE1–PE10, PE14–PE16 (docs/design/persistence-testing.md).
  *
  * Path under test: production `TauriStorageClient` → real `plotpin-core` binary →
  * real disk → production loader (`parseCampaignJson`). Only the Tauri IPC
@@ -200,5 +200,32 @@ describe('storage seam E2E', () => {
     await createProbeStorageClient().save(dir, result.json);
     expect(readCampaignFile(dir)).toBe(result.json);
     expectLoadable(readCampaignFile(dir));
+  });
+
+  it('PE16 preserves the S9 panel tri-state through the atomic write path', async () => {
+    const dir = makeCampaignDir();
+    const doc = generateF0();
+    // F0 panels carry no flag (absent). Force one false, mark one true, leave
+    // the rest absent — the write path must keep all three states verbatim.
+    const panels = doc.panels.map((panel, index) => {
+      if (index === 0) return { ...panel, playerVisible: false };
+      if (index === 1) return { ...panel, playerVisible: true };
+      return panel;
+    });
+    const result = serializeCampaignDoc({ ...doc, panels });
+    if (result.kind !== 'serialized') throw new Error('expected the document to serialize');
+
+    await createProbeStorageClient().save(dir, result.json);
+    expect(readCampaignFile(dir)).toBe(result.json);
+
+    const written = readCampaignFile(dir);
+    if (written === null) throw new Error('expected campaign.json to exist');
+    const parsed = parseCampaignJson(written);
+    if (parsed.kind !== 'parsed') throw new Error('written campaign.json must load');
+
+    const [first, second, third] = parsed.doc.panels;
+    expect(first?.playerVisible).toBe(false);
+    expect(second?.playerVisible).toBe(true);
+    expect(third !== undefined && 'playerVisible' in third).toBe(false);
   });
 });

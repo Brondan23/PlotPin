@@ -4,7 +4,7 @@
 **Reviewed artifacts:**
 
 - Frozen grammar: [`schemas/campaign.schema.v1.json`](../../schemas/campaign.schema.v1.json)
-- Normative source: `docs/PlotPin Technical Specification.md` v1.1 §4.2 (rules S1–S8)
+- Normative source: `docs/PlotPin Technical Specification.md` v1.1 §4.2 (rules S1–S9)
 - Dev schema draft (word-for-word basis): `docs/archive/PlotPin campaign.json Schema v1.md` (OQ3 draft, 2026-11-28; archived — not a contract)
 
 **Precedence (AGENTS.md, binding):** the Technical Specification §4.2 is normative on any
@@ -37,7 +37,7 @@ or explicitly deferred below. Nothing was resolved silently.
 Every §4.2 field was transcribed into the grammar and re-read against the spec text:
 
 - Top level: `schemaVersion`, `meta`, `maps` (array), `markers`, `panels`, `journalLinks`, `routes`, `partyPosition` — all required; collections may be empty (except `maps`, minItems 1 — a Campaign without a Map has no coordinate space).
-- `playerVisible`: optional on `markers` and `routes`; **no `default` keyword anywhere** — S7 forbids a materialized default of `true`, and the binding never injects one (absent stays absent; verified by test).
+- `playerVisible`: optional on `markers` and `routes` (S7 fail-safe: absent reads as `false`); optional on `panels` as an S9 tri-state override (absent derives from referencing Pins, `false` force-hides, `true` is a no-op). **No `default` keyword anywhere** — the binding never injects one (absent stays absent; verified by test).
 - `visitedAt`: ISO timestamp or `null` (not-visited badge semantics per D17).
 - `geometry`: `oneOf` over `pointGeometry` (`type: "point"`, `x`, `y`); `area`/`path` reserved (S4), rejected in v1 with the failure pointing at the geometry node.
 - `routes[].points`: array, minItems 2 (a journey needs a start and an end).
@@ -70,3 +70,19 @@ Every §4.2 field was transcribed into the grammar and re-read against the spec 
 ## 5. Freeze declaration
 
 `schemas/campaign.schema.v1.json` is **frozen as of 2026-11-30** (annotated in the file's `$comment`, declared in `CHANGELOG.md`, tagged `schema-v1-frozen`). Additive changes stay at `schemaVersion: 1` under S1; breaking changes require a new major and a migration decision — neither may happen quietly.
+
+## 6. Amendment — 2026-12-14 (pp-00043 / GitHub #71)
+
+**Status:** Accepted · **Change class:** additive S1 · **schemaVersion:** stays 1 · **Migration:** none
+
+Adds optional `panels[].playerVisible` as an S9 tri-state override. PM decisions recorded:
+
+1. **Tri-state** (`absent` derives from referencing Pins, `false` force-hides, `true` no-op) over a materialised default — preserves current behaviour with zero migration.
+2. **Per-panel flag** for this slice; per-attachment visibility is deferred. A per-panel flag cannot express different visibility for the same panel on different Pins; a future per-Pin override would be additive and must not change the `panelIds` shape.
+3. **`true` accepted as a documented no-op**, not rejected. A panel can never widen visibility by itself.
+
+The grammar change is additive: `panels` already has `additionalProperties: true`, so pre-pp-00043 files remain valid and absent derives the existing union rule. The `panels` required list is unchanged and no `default` is added. The projection includes a panel iff a referencing Pin is player-visible and `(panel.playerVisible === undefined || panel.playerVisible === true)`; it also filters a projected Pin's `panelIds` to included panels so a force-hidden id never reaches the boundary. Rust picks the grammar up through `include_str!` (`src-tauri/core/src/schema.rs`); no Rust logic change.
+
+Verification: TS schema tests (`tests/schema/schema.test.ts`, `tests/schema/type-drift.test.ts`), writer round-trip (`tests/domain/serialize.test.ts`), leak matrix LK2/LK3/LK6/LK9/LK13, and Rust `sc14` for the embedded grammar (panel tri-state).
+
+**Freeze declaration update:** frozen 2026-11-30; additive pp-00043 amendment recorded 2026-12-14 under S1. Still `schemaVersion: 1`.

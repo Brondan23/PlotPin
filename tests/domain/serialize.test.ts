@@ -97,6 +97,29 @@ describe('campaign writer guard (pp-00011)', () => {
     expect(isPlayerVisible(marker)).toBe(false);
   });
 
+  it('preserves explicit panel playerVisible false and true (S9, no default)', () => {
+    const doc = generateF0();
+    must(doc.panels[0], 'panel').playerVisible = false;
+    must(doc.panels[1], 'panel').playerVisible = true;
+
+    const result = serializeCampaignDoc(doc);
+    if (result.kind !== 'serialized') throw new Error('panel playerVisible is valid');
+    const output = JSON.parse(result.json) as { panels: Array<Record<string, unknown>> };
+    expect(must(output.panels[0], 'serialized panel').playerVisible).toBe(false);
+    expect(must(output.panels[1], 'serialized panel').playerVisible).toBe(true);
+  });
+
+  it('does not materialize a panel playerVisible default (S9)', () => {
+    const doc = generateF0();
+    delete must(doc.panels[0], 'panel').playerVisible;
+
+    const result = serializeCampaignDoc(doc);
+    if (result.kind !== 'serialized') throw new Error('absent panel playerVisible is valid');
+    const output = JSON.parse(result.json) as { panels: Array<Record<string, unknown>> };
+    const panel = must(output.panels[0], 'serialized panel');
+    expect('playerVisible' in panel).toBe(false);
+  });
+
   it('does not mutate the input document', () => {
     const doc = generateF0();
     const before = JSON.stringify(doc);

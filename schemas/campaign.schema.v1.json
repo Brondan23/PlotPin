@@ -2,8 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://plotpin.local/schemas/campaign.schema.v1.json",
   "title": "PlotPin campaign.json v1",
-  "$comment": "FROZEN 2026-11-30 (Stage 0 exit artifact, pp-00004). Word-for-word freeze review against the dev schema draft is recorded in docs/design/schema-freeze-review.md. Technical Specification v1.1 §4.2 (S1-S8) is normative on any conflict with the draft.",
-  "description": "Normative grammar for campaign.json (Tech Spec v1.1 §4.2, rules S1-S8). Unknown fields are accepted and preserved on rewrite (S1 forward compatibility); known fields are strictly typed. NOTE (S7): playerVisible is deliberately NOT required and carries NO default — an unset or deleted field reads as false (hidden from Player Mode), never as true.",
+  "$comment": "FROZEN 2026-11-30 (Stage 0 exit artifact, pp-00004). Word-for-word freeze review against the dev schema draft is recorded in docs/design/schema-freeze-review.md. Technical Specification v1.1 §4.2 (S1-S9) is normative on any conflict with the draft. Additive S9 panel visibility override recorded in the freeze-review amendment (pp-00043, 2026-12-14).",
+  "description": "Normative grammar for campaign.json (Tech Spec v1.1 §4.2, rules S1-S9). Unknown fields are accepted and preserved on rewrite (S1 forward compatibility); known fields are strictly typed. NOTE (S7): marker/route playerVisible is deliberately NOT required and carries NO default — an unset or deleted field reads as false (hidden from Player Mode), never as true. NOTE (S9): panels[].playerVisible is optional with NO default — absent derives from referencing Pins (union rule), false force-hides even when a referencing Pin is player-visible, true is a no-op and never widens visibility.",
   "type": "object",
   "required": ["schemaVersion", "meta", "maps", "markers", "panels", "journalLinks", "routes", "partyPosition"],
   "additionalProperties": true,
@@ -107,6 +107,10 @@
             "type": "array",
             "items": { "type": "string", "minLength": 1 },
             "description": "Paths into the campaign folder (assets/); containment is enforced by the storage seam, not the grammar."
+          },
+          "playerVisible": {
+            "type": "boolean",
+            "description": "S9 additive override. Absent: derive from referencing Pins (included iff at least one referencing Pin is player-visible). false: force hidden even when a referencing Pin is player-visible. true: accepted as a no-op; a panel never widens visibility by itself. No default is injected; absent stays absent."
           },
           "createdAt": { "$ref": "#/$defs/isoTimestamp" },
           "updatedAt": { "$ref": "#/$defs/isoTimestamp" }

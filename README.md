@@ -79,7 +79,7 @@ npm run fixture:f1           # referential stress: planted orphans, unknown fiel
 npm run schema:check         # validates F0/F1/F2 against the frozen grammar + binding tests
 ```
 
-Grammar: `schemas/campaign.schema.v1.json` (S1–S8). Binding: `src/domain/schema.ts` —
+Grammar: `schemas/campaign.schema.v1.json` (S1–S9). Binding: `src/domain/schema.ts` —
 structural validation (JSON Schema) + referential integrity (S3) for the load and
 write paths. Domain I/O: `src/domain/load.ts` (load stage 1) and
 `src/domain/serialize.ts` (writer guard, INV-2). Freeze review:
@@ -109,5 +109,5 @@ Matrix and release-gate notes: [`docs/design/leak-testing.md`](docs/design/leak-
 ## Compliance notes for agents
 
 - UI copy: **Pin / Map / Campaign / Event** (code type `marker` never user-facing; links shown as **Event Links**).
-- Player Mode renders only from `projectPlayerView()`; `playerVisible` defaults to `false`; player-named modules may not read `campaign`, `deletionSession` or `undo` (lint-enforced).
+- Player Mode renders only from `projectPlayerView()`; pin/route `playerVisible` defaults to `false`, while panels use the S9 tri-state (absent derives, `false` force-hides, `true` no-op); player-named modules may not read `campaign`, `deletionSession` or `undo` (lint-enforced).
 - Rust core owns writes (tmp → fsync → `.bak` → rename → fsync dir). Single-slot `.bak` (newest proven-hydratable file — schema + containment + no hard integrity finding; see `docs/GLOSSARY.md`; no history stack in v1 — OS/user backups own deeper history). Zero network (lint-enforced).

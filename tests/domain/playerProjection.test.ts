@@ -65,17 +65,24 @@ describe('player projection boundary', () => {
 
   it('LK2 a GM-only panel is structurally absent, not present-but-flagged', () => {
     const doc = generateLeakDoc();
-    const hiddenPanel = doc.panels.find((panel) => panel.title.startsWith('HIDDEN-PANEL-GM-'));
-    expect(hiddenPanel).toBeDefined();
-    if (hiddenPanel === undefined) throw new Error('fixture panel missing');
+    const hiddenPanels = doc.panels.filter(
+      (panel) =>
+        panel.title.startsWith('HIDDEN-PANEL-GM-') ||
+        panel.title.startsWith('HIDDEN-PANEL-OVERRIDE-FALSE-'),
+    );
+    expect(hiddenPanels).toHaveLength(2);
 
     const projection = projectPlayerView(doc);
-    expect(projection.panels.some((panel) => panel.id === hiddenPanel.id)).toBe(false);
-
     const serialized = JSON.stringify(projection);
-    expect(serialized).not.toContain(hiddenPanel.id);
-    expect(serialized).not.toContain(hiddenPanel.title);
-    expect(serialized).not.toContain(hiddenPanel.bodyMarkdown);
+    for (const hiddenPanel of hiddenPanels) {
+      expect(projection.panels.some((panel) => panel.id === hiddenPanel.id)).toBe(false);
+      expect(serialized).not.toContain(hiddenPanel.id);
+      expect(serialized).not.toContain(hiddenPanel.title);
+      expect(serialized).not.toContain(hiddenPanel.bodyMarkdown);
+      for (const entry of projection.pins) {
+        expect(entry.pin.panelIds).not.toContain(hiddenPanel.id);
+      }
+    }
 
     const referenced = new Set(projection.pins.flatMap((entry) => entry.pin.panelIds));
     for (const panel of projection.panels) expect(referenced.has(panel.id)).toBe(true);
@@ -84,12 +91,36 @@ describe('player projection boundary', () => {
   it('LK3 a shared panel is included when at least one referencing Pin is visible', () => {
     const doc = generateLeakDoc();
     const shared = doc.panels.find((panel) => panel.title.startsWith('VISIBLE-PANEL-SHARED-'));
+    const trueOverride = doc.panels.find((panel) =>
+      panel.title.startsWith('VISIBLE-PANEL-OVERRIDE-TRUE-'),
+    );
+    const trueOnHiddenOnly = doc.panels.find((panel) =>
+      panel.title.startsWith('HIDDEN-PANEL-TRUE-ONLY-'),
+    );
     expect(shared).toBeDefined();
-    if (shared === undefined) throw new Error('fixture panel missing');
+    expect(trueOverride).toBeDefined();
+    expect(trueOnHiddenOnly).toBeDefined();
+    if (
+      shared === undefined ||
+      trueOverride === undefined ||
+      trueOnHiddenOnly === undefined
+    ) {
+      throw new Error('fixture panel missing');
+    }
 
     const projection = projectPlayerView(doc);
-    expect(projection.panels.map((panel) => panel.id)).toContain(shared.id);
-    expect(JSON.stringify(projection)).toContain(shared.bodyMarkdown);
+    const panelIds = projection.panels.map((panel) => panel.id);
+    expect(panelIds).toContain(shared.id);
+    expect(panelIds).toContain(trueOverride.id);
+
+    // S9: true is a no-op — it cannot widen visibility for a hidden-only panel.
+    expect(panelIds).not.toContain(trueOnHiddenOnly.id);
+    const serialized = JSON.stringify(projection);
+    expect(serialized).toContain(shared.bodyMarkdown);
+    expect(serialized).toContain(trueOverride.bodyMarkdown);
+    expect(serialized).not.toContain(trueOnHiddenOnly.id);
+    expect(serialized).not.toContain(trueOnHiddenOnly.title);
+    expect(serialized).not.toContain(trueOnHiddenOnly.bodyMarkdown);
   });
 
   it('LK4 hidden Routes are excluded and visible Routes are included', () => {
@@ -128,7 +159,7 @@ describe('player projection boundary', () => {
     expect(labels.some((label) => label.startsWith('VISIBLE-LINK-MAP'))).toBe(true);
   });
 
-  it('LK6 a link to an unreferenced Map is excluded; a link to an included Map survives', () => {
+  it('LK6 links to unreferenced Maps and force-hidden panels are excluded; included endpoints survive', () => {
     const doc = generateLeakDoc();
     const projection = projectPlayerView(doc);
     const labels = projection.journalLinks.map((link) => link.label);
@@ -136,6 +167,12 @@ describe('player projection boundary', () => {
     expect(labels.some((label) => label.includes('UNREFERENCED-MAP'))).toBe(false);
     expect(labels.some((label) => label.startsWith('VISIBLE-LINK-MAP'))).toBe(true);
     expect(labels.some((label) => label.startsWith('HIDDEN-LINK-HIDDEN-TO-MAP'))).toBe(false);
+
+    // S9: a force-hidden panel endpoint excludes the link; a true no-op endpoint survives.
+    expect(labels.some((label) => label.startsWith('HIDDEN-LINK-OVERRIDE-PANEL'))).toBe(false);
+    expect(labels.some((label) => label.startsWith('VISIBLE-LINK-OVERRIDE-TRUE-PANEL'))).toBe(
+      true,
+    );
 
     const unreferenced = doc.maps.find((map) => map.name.startsWith('HIDDEN-MAP-UNREFERENCED-'));
     expect(unreferenced).toBeDefined();
@@ -165,7 +202,7 @@ describe('player projection boundary', () => {
     expect(projected.pin.journalEntryIds.length).toBeLessThan(source.journalEntryIds.length);
     expect(projected.pin.journalEntryIds).toEqual(expectedEntryIds);
 
-    // D4 is fail-closed: an id that is not an included entity — including an id in
+    // rule 4 is fail-closed: an id that is not an included entity — including an id in
     // no collection at all — never reaches the player boundary.
     for (const id of source.journalEntryIds) {
       if (!expected.entityIds.has(id)) expect(projected.pin.journalEntryIds).not.toContain(id);
@@ -195,6 +232,15 @@ describe('player projection boundary', () => {
       expect(projection.pins.map((entry) => entry.pin.id)).toEqual(expected.pinIds);
       expect(projection.routes.map((route) => route.id)).toEqual(expected.routeIds);
       expect(projection.panels.map((panel) => panel.id)).toEqual(expected.panelIds);
+      for (const entry of projection.pins) {
+        const source = doc.markers.find((marker) => marker.id === entry.pin.id);
+        expect(source, entry.pin.id).toBeDefined();
+        if (source !== undefined) {
+          expect(entry.pin.panelIds).toEqual(
+            source.panelIds.filter((id) => expected.panelIds.includes(id)),
+          );
+        }
+      }
       expect(projection.maps.map((map) => map.id)).toEqual(expected.mapIds);
       expect(projection.journalLinks.map((link) => link.id)).toEqual(expected.linkIds);
 
@@ -268,6 +314,20 @@ describe('player projection boundary', () => {
     expect(names.some((name) => name.startsWith('VISIBLE-MAP-HISTORY-'))).toBe(true);
     expect(names.some((name) => name.startsWith('HIDDEN-'))).toBe(false);
     expect(projection.maps.length).toBe(doc.maps.length - 2);
+
+    // S9: panel flags never add or remove Maps — Maps are referenced by Pins,
+    // Routes and the party position, not panels.
+    const overrideHidden = doc.panels.find((panel) =>
+      panel.title.startsWith('HIDDEN-PANEL-OVERRIDE-FALSE-'),
+    );
+    expect(overrideHidden).toBeDefined();
+    if (overrideHidden !== undefined) {
+      const referencingPin = doc.markers.find((pin) => pin.panelIds.includes(overrideHidden.id));
+      expect(referencingPin).toBeDefined();
+      if (referencingPin !== undefined) {
+        expect(projection.maps.some((map) => map.id === referencingPin.mapId)).toBe(true);
+      }
+    }
 
     const serialized = JSON.stringify(projection);
     for (const map of doc.maps) {
