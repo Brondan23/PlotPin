@@ -46,4 +46,10 @@ export function serializeF4(doc: CampaignDoc): string {
   return serializeProfileFixture(doc);
 }
 
-runFixtureGenerator(import.meta.url, generateF4, F4_DEFAULT_SEED, 'F4', serializeF4);
+runFixtureGenerator({
+  moduleUrl: import.meta.url,
+  generate: generateF4,
+  defaultSeed: F4_DEFAULT_SEED,
+  label: 'F4',
+  serializer: serializeF4,
+});

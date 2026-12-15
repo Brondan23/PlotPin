@@ -12,8 +12,7 @@
  *   npm run fixture:f-leak -- --corpus <dir> [<seed>]
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
 import {
   LEAK_CORPUS_SIZE,
   LEAK_DEFAULT_SEED,
@@ -22,7 +21,11 @@ import {
   serializeLeakDoc,
   serializeLeakManifest,
 } from './leakCases.js';
-import { isGeneratorEntryPoint, parseFixtureSeed } from './shared.js';
+import {
+  isGeneratorEntryPoint,
+  parseFixtureSeed,
+  runFixtureGenerator,
+} from './shared.js';
 
 export function writeLeakCorpus(
   outputDir: string,
@@ -57,12 +60,13 @@ function runCli(): void {
     return;
   }
 
-  const [outputArg, seedArg] = args;
-  const seed = parseFixtureSeed(seedArg, LEAK_DEFAULT_SEED);
-  const here = dirname(fileURLToPath(import.meta.url));
-  const outputPath = resolve(outputArg ?? join(here, 'F-leak.campaign.json'));
-  writeFileSync(outputPath, serializeLeakDoc(generateLeakDoc(seed)), 'utf8');
-  console.log(`F-leak seed=${String(seed)} -> ${outputPath}`);
+  runFixtureGenerator({
+    moduleUrl: import.meta.url,
+    generate: generateLeakDoc,
+    defaultSeed: LEAK_DEFAULT_SEED,
+    label: 'F-leak',
+    serializer: serializeLeakDoc,
+  });
 }
 
 runCli();
