@@ -1,17 +1,99 @@
-# PlotPin ADR-002 — Viewport Seam: canvas layer + imperative bridge
+# PlotPin ADR-002 — Viewport Seam: raster, coordinate mapping, and overlays
 
 - Status: Accepted
 - Date: 2026-11-29
-- Context: Tech Spec §6 FR-1 + Architecture Doc §3.2 / §3.3 / §5.6
-- Decision: Single canvas overlay with rbush hit-testing from day one;
-  Leaflet instance owned by one `MapViewport` component via `ref`
-  (imperative bridge, ~150 lines). Zero React reconciliation in the frame
-  path. `CoordMapper` owns all screen ⇄ map-pixel arithmetic and is the
-  only module that multiplies by zoom factors; results cached per
-  `(mapId, transformVersion)`.
-- Consequences: One rendering path to test; predictable F2 perf.
-  Accessibility loss compensated by keyboard-driven Pin list + lookup bar.
-  R1.4 tiling drops in behind `RasterSource` without touching callers.
-- Rejected: DOM/SVG markers (500+ node churn at F2); WebGL overlay
-  (overkill for 500 Pins, dependency weight); `react-leaflet`
-  (reconciliation inside the frame path by design).
+- Owners: pp-00018 (viewport seam / raster + interaction plumbing), pp-00032 (tiling, deferred)
+- Frozen sources: Tech Spec v1.1 §3.1, §3 (Georef ruling, OQ6), §6 FR-1, §7 (P-1/P-2), §8 (F2/F4), §10, §11 (R1.4 inside Stage 1), §13; Architecture & Design Doc §3.1–§3.2, §4 (decision B), §5.3–§5.6; ADR-004 (OQ6 Step 1, no georeferencing in v1); Visual UX Wireframes Iteration 4 (viewport layout).
+
+## Context
+
+The viewport must render a fantasy-map raster in `CRS.Simple` pixel space, place
+Pins/routes/party overlays over it, and stay fluid on the F2 reference fixture
+(P-1 < 100 ms p95 for pan/zoom). The architecture allows exactly two seams; the
+viewport seam isolates raster loading and coordinate transforms so rendering can
+evolve (notably tiling R1.4) without leaking image/transform details into UI or
+domain code (Tech Spec §3.1, Architecture Doc §3.1).
+
+OQ6 Step 1 is decided: no georeferencing in v1 (ADR-004). Pixel coordinates are
+the only spatial contract. Any future reversal is constrained by T1–T4.
+
+## Decision
+
+The Viewport Seam is the only module that owns:
+
+- **Raster source abstraction.** `RasterSource` (`viewport/RasterSource.ts`) loads
+  a map and returns a `LoadedRaster` that can be mounted as a Leaflet layer.
+  v1 uses a full-image source (`L.ImageOverlay`); the consumer-facing contract is
+  `load(map, basePath) -> LoadedRaster` / `toTileLayer()` and nothing outside
+  `viewport/` knows whether the raster is one image or many tiles.
+- **Coordinate mapping.** `CoordMapper` (screen ⇄ map-pixel ⇄ marker geometry) is
+  the only home of image-to-screen arithmetic. No component outside `viewport/`
+  multiplies by zoom factors or reimplements image bounds/scale math.
+- **Viewport interaction plumbing.** Pan (drag), wheel/pinch zoom (0.1x–4x),
+  keyboard pan, and +/- zoom are Leaflet interactions wired through the seam;
+  the frame path performs no JSON reads and no React reconciliation.
+- **Overlay placement contract.** Pin/route/party overlays consume seam
+  coordinates; the renderer reads store-derived state but does not own transform
+  math. Mode switches (GM/Player) re-project state; they never reload the map.
+
+A single canvas overlay with rbush hit-testing is the rendering strategy (F2,
+500 Pins). The Leaflet instance is owned by one `MapViewport` component via an
+imperative ref/bridge; React drives authoring through commands, Leaflet drives
+viewport through events.
+
+### Tiling swap contract (R1.4, binding)
+
+Tiling is inside Stage 1 but deferred behind this seam (Tech Spec §7/§11,
+pp-00032). The swap is signature-compatible:
+
+- `RasterSource.load` and `LoadedRaster.toTileLayer()` keep their signatures.
+- A tiled implementation may replace the v1 full-image source by returning a
+  `L.GridLayer`/tile layer through the same interface.
+- Callers (`ui/`, `store/`, `domain/`) must not branch on `kind` for behavior,
+  must not load images directly, and must not compute tile coordinates.
+- Flat-raster fallback remains selectable for small maps; threshold/config is a
+  viewport concern, not a UI concern.
+- Existing seam tests and P-1 assertions must remain green with the tiled source
+  active (pp-00032 acceptance).
+
+### Georeferencing / render-path prohibition (OQ6, T1–T4, binding)
+
+Per Tech Spec §3 and ADR-004, v1 has no georeferencing and marker geometry stays
+in source-image pixels (`CRS.Simple`). Binding conditions:
+
+- **T1 — No geo/render transform in the frame path.** No geo reprojection, no
+  CRS conversion, and no georef transform runs during pan/zoom/draw/hit-test.
+- **T2 — Pixel space is authoritative in v1.** `CoordMapper` inputs/outputs are
+  pixel/screen coordinates only. No lon/lat fields or geo literals enter the
+  render path.
+- **T3 — Reversal is sidecar-only.** If OQ6 Step 1 is ever reversed, georef
+  enters as an optional sidecar field (e.g. `maps[].georef` / sidecar data),
+  never as a structural change to existing entities and never as a
+  render-path computation.
+- **T4 — Transform ownership and cache boundary.** Any future georef transform is
+  computed once at load (or map-change), cached, and invalidated only on map
+  change / `transformVersion`; it may feed `CoordMapper` inputs but must never be
+  executed inside pan/zoom frame handling or per-frame overlay drawing.
+
+These conditions make "never in the render path" enforceable by review and by a
+grep/lint gate (no geo-coordinate schema/literals in viewport render modules).
+
+## Consequences
+
+- One rendering path to test; predictable F2 perf (P-1/P-2).
+- Raster implementation can change (full image → tiles) without touching callers.
+- Accessibility loss from canvas is compensated outside the canvas draw path by
+  keyboard-driven Pin list + lookup bar (pp-00006 verdict / product contract).
+- Coordinate correctness has one owner (`CoordMapper`), reducing hit-test drift.
+
+## Alternatives rejected
+
+- **DOM/SVG markers.** Rejected: 500+ node churn at F2 makes P-1 risky and puts
+  rendering work in the React/DOM path.
+- **`react-leaflet` declarative wrapper.** Rejected: React reconciliation in the
+  hot frame path conflicts with the measured G4 frame-path discipline.
+- **WebGL overlay.** Rejected: dependency and complexity overkill for 500 Pins;
+  canvas is sufficient for the frozen budgets.
+- **Baking georef/tiling into callers now.** Rejected: violates the seam's
+  single-secret rule and would force signature/logic changes for R1.4 or any OQ6
+  reversal.

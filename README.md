@@ -51,7 +51,12 @@ updater.
 - `docs/archive/PlotPin campaign.json Schema v1.md` — archived OQ3 draft (superseded; **not a contract** — the frozen grammar above and Tech Spec §4.2 are normative; word-for-word freeze review: `docs/design/schema-freeze-review.md`)
 - `docs/PlotPin Visual UX Wireframes.html` — Iteration 4 frozen layout + tokens
 - `docs/design/persistence-design.md` — persistence design spec (Stage 0, pp-00003)
-- `docs/ADRs/` — seam + PlayerProjection decisions (DoD)
+- `docs/ADRs/` — seam + PlayerProjection decisions (DoD):
+  [ADR-001 Storage Seam](docs/ADRs/ADR-001-storage-seam.md),
+  [ADR-002 Viewport Seam](docs/ADRs/ADR-002-viewport-seam.md),
+  [ADR-003 PlayerProjection](docs/ADRs/ADR-003-player-projection.md),
+  [ADR-004 No georeferencing in v1](docs/ADRs/ADR-004-no-georeferencing-in-v1.md),
+  [ADR-005 Lock Seam](docs/ADRs/ADR-005-lock-seam.md)
 - `AGENTS.md` — canonical AI-agent instructions
 
 ## G4 perf measurement (Stage 0 spike, pp-00001)

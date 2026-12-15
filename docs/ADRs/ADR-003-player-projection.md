@@ -2,23 +2,73 @@
 
 - Status: Accepted
 - Date: 2026-11-29
-- Context: Tech Spec §5.6 / §5.7 + FR-7 / FR-8
-- Decision: Player Mode renders exclusively from
-  `projectPlayerView(doc): PlayerProjection`
-  (`src/domain/playerProjection.ts`, pure + memoized). It includes only
-  Pins with `playerVisible === true`, routes with `playerVisible === true`,
-  `partyPosition`, visited badges, and panel bodies of visible Pins.
-  GM-only bodies are structurally absent, not flagged. No Player Mode
-  component may read `store.campaign` (lint-enforced). Ghost Preview is a
-  typed INV-6 exception: GM Mode only, 15% opacity, non-interactive,
-  excluded from hit-testing, behind a global top-bar kill-switch.
-- Consequences: Spoiler leaks are a data-loss-class defect, verified by
-  property sweep (zero `playerVisible === false` in any projection),
-  rapid-toggle fuzzing, and export/screenshot/clipboard tests running
-  against the projection. Pin/route `playerVisible` defaults to `false`;
-  panels use the S9 tri-state (amendment below).
-- Verification: F-leak adversarial fixtures (nested GM-only panels linked
-  from visible Pins, ghost-enabled docs); ≤150 ms projection build on F2.
+- Owners: pp-00015 (boundary + lint enforcement), pp-00043 (S9 panel override)
+- Frozen sources: Tech Spec v1.1 §3.1, §4.2 (S7/S9), §5.6–§5.7 (INV-5/INV-6), §6 FR-7/FR-8, §8 (F-leak), §13; Architecture & Design Doc §3.1, §5.5–§5.6; Design Handoff Rev. 0.4 (INV-V / D17 / Q19).
+
+## Context
+
+Player Mode is a spoiler-sensitive view (Tech Spec §5.6, release-blocking, same
+rank as persistence). The frozen handoff places the boundary in the domain layer
+as one function/one filter point — not in the renderer and not in CSS — because
+component-level branching and visual hiding leak through exports, screenshots,
+clipboard, stale frames, and accidental store reads.
+
+## Decision
+
+Player Mode renders exclusively from
+`projectPlayerView(doc): PlayerProjection`
+(`src/domain/playerProjection.ts`, pure, memoized by document identity). It
+includes only data permitted by Tech Spec §5.6/§5.7: `playerVisible === true`
+Pins/Routes, `partyPosition` + visited badges, panel bodies referenced by a
+player-visible Pin that are not force-hidden by S9, Event Links whose both
+endpoints are included, and maps referenced by included content or party
+position. GM-only bodies are structurally absent, not flagged.
+
+**Fail-safe default (S7/S9).** Pin/Route `playerVisible` defaults to hidden when
+absent/false (`isPlayerVisible`). Panel visibility uses the S9 tri-state:
+absent derives from referencing Pins, `false` force-hides, `true` is a no-op and
+never widens visibility. The filter is fail-closed.
+
+**INV-6 ghost exception (declared, GM-only).** Ghost Preview is a typed exception
+declared at this boundary (`GhostPreview`, distinct brand, bare `Marker`s):
+GM Mode only, 15% opacity, non-interactive, excluded from hit-testing, behind a
+global top-bar kill-switch. It is never assignable to `PlayerProjection` and
+Player Mode must never receive it.
+
+**Enforcement mechanism (pp-00015).** ESLint rule `plotpin/no-gm-store-read`
+(`tools/eslint-rules/no-gm-store-read.js`, wired in `eslint.config.js`) is active
+in CI (`npm run lint`) and forbids reads/destructuring of GM slices
+`campaign` / `deletionSession` / `undo` in player-named modules
+(`src/**/*[Pp]layer*.{ts,tsx}` and `src/**/[Pp]layer/**/*.{ts,tsx}`), including
+store whole-state/identity-selector acquisition and store-derived reflective
+access. A deliberate violation fails the build (`tests/meta/player-boundary-lint.test.ts`).
+
+## Consequences
+
+- Spoiler leaks are treated as data-loss-class defects and verified by property
+  sweep (zero `playerVisible === false` in any projection), type-level INV-6
+  guards, lint enforcement, and release-gate tests (`npm run test:leak`).
+- Player surfaces can add data only by extending `PlayerProjection`; widening the
+  lint rule or reading GM slices is not allowed.
+- The projection is memoized and frame-safe because it depends on immutable
+  document identity (dispatch replaces the document).
+
+## Alternatives rejected
+
+- **Filter in renderers / component branches.** Rejected: duplicates the rule,
+  misses exports/screenshots/clipboard, and regresses under refactors.
+- **Hide with CSS (`opacity`/`display`) while keeping data mounted.** Rejected:
+  hidden DOM/data is still reachable and leaks through non-visual channels.
+- **Trust convention without lint.** Rejected: INV-5 is release-blocking; the
+  boundary must fail CI on violation, not rely on review memory.
+
+## Verification
+
+- F-leak adversarial fixtures / seeded cases (nested GM-only panels linked from
+  visible Pins, ghost-enabled docs) and property sweep (`tests/domain/playerProjection.test.ts`,
+  `tests/fixtures/leakCases.ts`).
+- Lint + glob wiring + real-module coverage (`tests/meta/player-boundary-lint.test.ts`).
+- Release gate: `npm run test:leak` (see `docs/design/leak-testing.md`, LK1–LK16).
 
 ## Amendment — 2026-12-11 (pp-00015)
 
