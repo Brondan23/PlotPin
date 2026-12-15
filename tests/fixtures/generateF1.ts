@@ -244,4 +244,4 @@ export function serializeF1(doc: CampaignDoc): string {
   return serializeDoc(doc);
 }
 
-runFixtureGenerator(generateF1, F1_DEFAULT_SEED, 'F1', serializeF1);
+runFixtureGenerator(import.meta.url, generateF1, F1_DEFAULT_SEED, 'F1', serializeF1);

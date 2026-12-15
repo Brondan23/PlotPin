@@ -40,6 +40,12 @@ function seedCrashFiles(dir: string, scenario: CrashFilesystemCase): void {
   for (const file of scenario.files) seedFile(dir, file.name, file.content);
 }
 
+function seedCorruptedLive(dir: string): CrashFilesystemCase {
+  const corrupted = crashFilesystemCase(CRASH, 'corrupted-live-file');
+  seedCrashFiles(dir, corrupted);
+  return corrupted;
+}
+
 function corruptFiles(dir: string): string[] {
   return readdirSync(dir).filter((name) => name.startsWith('campaign.json.corrupt-'));
 }
@@ -59,8 +65,7 @@ function parseSanitized(text: string): void {
 describe('storage seam recovery E2E', () => {
   it('RE1 a corrupt live file with a valid backup is recoverable and writes a report', async () => {
     const dir = makeCampaignDir();
-    const corrupted = crashFilesystemCase(CRASH, 'corrupted-live-file');
-    seedCrashFiles(dir, corrupted);
+    const corrupted = seedCorruptedLive(dir);
 
     const outcome = await createProbeStorageClient().load(dir);
 
@@ -76,25 +81,26 @@ describe('storage seam recovery E2E', () => {
 
   it('RE2 both files invalid enters Safe Mode and leaves the campaign bytes untouched', async () => {
     const dir = makeCampaignDir();
-    seedFile(dir, 'campaign.json', '{truncated');
-    seedFile(dir, 'campaign.json.bak', 'also broken');
+    const bothInvalid = crashFilesystemCase(CRASH, 'corrupted-live-and-backup');
+    seedCrashFiles(dir, bothInvalid);
+    const live = crashFileContent(bothInvalid, 'campaign.json');
+    const backup = crashFileContent(bothInvalid, 'campaign.json.bak');
 
     const outcome = await createProbeStorageClient().load(dir);
 
     expect(outcome.kind).toBe('safeMode');
     if (outcome.kind !== 'safeMode') throw new Error('expected safe mode');
-    expect(outcome.rawLive).toBe('{truncated');
+    expect(outcome.rawLive).toBe(live);
     expect(outcome.bakError).toContain('could not be parsed');
-    expect(readCampaignFile(dir)).toBe('{truncated');
-    expect(readCampaignFile(dir, 'campaign.json.bak')).toBe('also broken');
+    expect(readCampaignFile(dir)).toBe(live);
+    expect(readCampaignFile(dir, 'campaign.json.bak')).toBe(backup);
     expect(corruptFiles(dir)).toEqual([]);
     expect(report(dir)).toContain('Safe Mode');
   });
 
   it('RE3 restore preserves the corrupt live file and commits the backup', async () => {
     const dir = makeCampaignDir();
-    const corrupted = crashFilesystemCase(CRASH, 'corrupted-live-file');
-    seedCrashFiles(dir, corrupted);
+    const corrupted = seedCorruptedLive(dir);
     const bak = crashFileContent(corrupted, 'campaign.json.bak');
 
     const receipt = await createProbeStorageClient().restoreBackup(dir);
@@ -140,8 +146,7 @@ describe('storage seam recovery E2E', () => {
 
   it('RE5 saving over an invalid live file preserves it and keeps the proven backup', async () => {
     const dir = makeCampaignDir();
-    const corrupted = crashFilesystemCase(CRASH, 'corrupted-live-file');
-    seedCrashFiles(dir, corrupted);
+    const corrupted = seedCorruptedLive(dir);
     const bak = crashFileContent(corrupted, 'campaign.json.bak');
 
     const next = f0Text().replace('"name": "F0', '"name": "F0b');

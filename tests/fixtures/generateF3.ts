@@ -43,4 +43,4 @@ export function serializeF3(doc: CampaignDoc): string {
   return serializeProfileFixture(doc);
 }
 
-runFixtureGenerator(generateF3, F3_DEFAULT_SEED, 'F3', serializeF3);
+runFixtureGenerator(import.meta.url, generateF3, F3_DEFAULT_SEED, 'F3', serializeF3);

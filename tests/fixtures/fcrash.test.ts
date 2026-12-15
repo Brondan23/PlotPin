@@ -25,6 +25,7 @@ describe('F-crash manifest (pp-00016)', () => {
       'tmp-leftover',
       'stale-lock',
       'corrupted-live-file',
+      'corrupted-live-and-backup',
     ]);
   });
 
@@ -71,5 +72,13 @@ describe('F-crash manifest (pp-00016)', () => {
       crashFileContent(corrupted, 'campaign.json.bak.meta'),
     ) as Record<string, unknown>;
     expect(meta['rotatedAt']).toBe('2026-03-04T05:00:00Z');
+
+    const bothInvalid = crashFilesystemCase(manifest, 'corrupted-live-and-backup');
+    expect(parseCampaignJson(crashFileContent(bothInvalid, 'campaign.json')).kind).toBe(
+      'rejected',
+    );
+    expect(parseCampaignJson(crashFileContent(bothInvalid, 'campaign.json.bak')).kind).toBe(
+      'rejected',
+    );
   });
 });

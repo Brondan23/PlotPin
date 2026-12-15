@@ -8,28 +8,52 @@
  *   valid JSON that fails the frozen schema); and
  * - filesystem artifact scenarios seeded into a campaign folder before the
  *   real persistence core runs (stale tmp leftover, stale lock, corrupted live
- *   file with a proven backup + rotation metadata).
+ *   file with a proven backup + rotation metadata, and both files malformed
+ *   for Safe Mode).
  *
  * Same seed => identical manifest and artifact bytes. Tests consume the manifest
  * directly instead of recreating crash payloads inline.
  */
 import { F0_DEFAULT_SEED, generateF0, serializeF0 } from './generateF0.js';
+import { must } from './shared.js';
+
+export type CrashJsonCaseName =
+  | 'zero-byte'
+  | 'truncated'
+  | 'json-null'
+  | 'non-object'
+  | 'wrong-major-version'
+  | 'missing-required-field'
+  | 'valid-json-invalid-schema';
+
+export type CrashFilesystemCaseName =
+  | 'tmp-leftover'
+  | 'stale-lock'
+  | 'corrupted-live-file'
+  | 'corrupted-live-and-backup';
+
+export type CrashArtifactName =
+  | 'campaign.json'
+  | 'campaign.json.tmp'
+  | 'campaign.lock'
+  | 'campaign.json.bak'
+  | 'campaign.json.bak.meta';
 
 export interface CrashJsonCase {
   readonly kind: 'json';
-  readonly name: string;
+  readonly name: CrashJsonCaseName;
   readonly description: string;
   readonly text: string;
 }
 
 export interface CrashFile {
-  readonly name: string;
+  readonly name: CrashArtifactName;
   readonly content: string;
 }
 
 export interface CrashFilesystemCase {
   readonly kind: 'filesystem';
-  readonly name: string;
+  readonly name: CrashFilesystemCaseName;
   readonly description: string;
   readonly files: readonly CrashFile[];
 }
@@ -139,6 +163,15 @@ export function generateFCrashManifest(seed: number = F0_DEFAULT_SEED): FCrashMa
           { name: 'campaign.json.bak.meta', content: bakMeta },
         ],
       },
+      {
+        kind: 'filesystem',
+        name: 'corrupted-live-and-backup',
+        description: 'both live file and backup are malformed JSON (Safe Mode)',
+        files: [
+          { name: 'campaign.json', content: '{truncated' },
+          { name: 'campaign.json.bak', content: 'also broken' },
+        ],
+      },
     ],
   };
 }
@@ -146,18 +179,21 @@ export function generateFCrashManifest(seed: number = F0_DEFAULT_SEED): FCrashMa
 /** Look up a named filesystem scenario from the manifest (fails loudly). */
 export function crashFilesystemCase(
   manifest: FCrashManifest,
-  name: string,
+  name: CrashFilesystemCaseName,
 ): CrashFilesystemCase {
-  const found = manifest.filesystemCases.find((scenario) => scenario.name === name);
-  if (found === undefined) throw new Error(`F-crash manifest: missing filesystem case ${name}`);
-  return found;
+  return must(
+    manifest.filesystemCases.find((scenario) => scenario.name === name),
+    `F-crash filesystem case ${name}`,
+  );
 }
 
 /** Read a named artifact from a filesystem scenario (fails loudly). */
-export function crashFileContent(scenario: CrashFilesystemCase, name: string): string {
-  const found = scenario.files.find((file) => file.name === name);
-  if (found === undefined) {
-    throw new Error(`F-crash manifest: case ${scenario.name} has no artifact ${name}`);
-  }
-  return found.content;
+export function crashFileContent(
+  scenario: CrashFilesystemCase,
+  name: CrashArtifactName,
+): string {
+  return must(
+    scenario.files.find((file) => file.name === name),
+    `F-crash artifact ${name} in ${scenario.name}`,
+  ).content;
 }

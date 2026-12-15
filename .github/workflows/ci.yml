@@ -54,6 +54,10 @@ jobs:
             npm run "fixture:$1" -- "/tmp/$1-b.json" "$2"
             cmp "/tmp/$1-a.json" "/tmp/$1-b.json"
           done
+          rm -rf /tmp/f-leak-corpus-a /tmp/f-leak-corpus-b
+          npm run fixture:f-leak -- --corpus /tmp/f-leak-corpus-a 15
+          npm run fixture:f-leak -- --corpus /tmp/f-leak-corpus-b 15
+          diff -r /tmp/f-leak-corpus-a /tmp/f-leak-corpus-b
       - run: npm run bench:g4 -- /tmp/g4-report.json 42
 
   # pp-00012: the only gate that compiles the Tauri command registration. It needs

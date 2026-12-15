@@ -4,10 +4,10 @@ Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `
 
 ## 2026-12-15 — Complete generated fixture set (pp-00016, M1)
 
-- Added deterministic `generateF3.ts` (advisory mid-size 3-map campaign: 220 Pins, 120 panels, 320 Event Links, 4 routes) and `generateF4.ts` (advisory extreme single 12000×9000 image: 350 Pins, 150 panels, 450 Event Links, 2 routes), sharing the seeded `profileFixture.ts` builder; both schema-valid, integrity-clean and unit-tested.
-- Packaged F-leak under the generated-artifact policy: deterministic CLI (`fixture:f-leak`), 50-document manifest with names/SHA-256, explicit GM-only-panel link from a visible Pin, schema/integrity/determinism tests. Ghost Preview remains runtime-only; no schema field was added.
-- Expanded `crashCases.ts` into an F-crash manifest covering JSON cases (including `valid-json-invalid-schema`) and filesystem scenarios (`tmp-leftover`, `stale-lock`, `corrupted-live-file` with valid backup + rotation metadata); load and persistence E2E tests consume it instead of inline payloads, and persistence E2E generates F1 in-process.
-- CI now verifies byte-identical generator output for F0–F4 and F-leak offline, keeps F2 wired as the `bench:g4` input, and the fixture artifact policy is documented in `tests/fixtures/README.md`.
+- Added deterministic `generateF3.ts` (advisory mid-size 3-map campaign: 220 Pins, 120 panels, 320 Event Links, 4 routes) and `generateF4.ts` (advisory extreme single 12000×9000 image: 350 Pins, 150 panels, 450 Event Links, 2 routes), sharing the seeded `profileFixture.ts` builder and one parameterized fixture suite; both schema-valid, integrity-clean and unit-tested. F0 now meets the issue's 1000×800 tiny-map dimensions.
+- Packaged F-leak under the generated-artifact policy: deterministic CLI (`fixture:f-leak`, plus `--corpus <dir>` emitting 50 documents + `manifest.json` with names/seeds/SHA-256 hashes) verified byte-identically in CI, explicit GM-only-panel link from a visible Pin, schema/integrity/determinism tests. Ghost Preview remains runtime-only; no schema field was added and Tech Spec §8 was reconciled with FR-8's runtime boundary (LK11/LK12 guards).
+- Expanded `crashCases.ts` into a typed F-crash manifest covering JSON cases (including `valid-json-invalid-schema`) and filesystem scenarios (`tmp-leftover`, `stale-lock`, `corrupted-live-file` with valid backup + rotation metadata, and `corrupted-live-and-backup` for Safe Mode); load and persistence E2E tests consume it instead of inline payloads, and persistence E2E generates F1 in-process.
+- CI now verifies byte-identical generator output for F0–F4 and F-leak (default document and full corpus/manifest) offline, keeps F2 wired as the `bench:g4` input, and the fixture artifact policy is documented in `tests/fixtures/README.md`.
 
 ## 2026-12-14 — Additive panel visibility override (pp-00043, S9)
 

@@ -14,6 +14,7 @@ import type {
   Marker,
   MarkerCategory,
   Panel,
+  PartyPosition,
   Route,
 } from '../../src/domain/campaign.js';
 import {
@@ -47,9 +48,42 @@ export interface ProfileFixtureSpec {
 
 const CATEGORIES: readonly MarkerCategory[] = ['location', 'npc', 'quest', 'note'];
 const LINK_LABELS = ['foreshadows', 'leads to', 'mentions', 'allied with', 'rival of'] as const;
+const ROUTE_POINT_COUNT = 6;
+const LINK_RETRY_LIMIT_MULTIPLIER = 10;
 
 function timestamp(index: number): string {
   return timestampAt(STAGE0_BASE_TIME_MS, index);
+}
+
+function validateProfileSpec(spec: ProfileFixtureSpec): void {
+  if (spec.maps.length < 1) throw new Error(`${spec.fixtureId}: at least one Map is required`);
+  if (spec.panelCount < 1) throw new Error(`${spec.fixtureId}: at least one panel is required`);
+  if (spec.markerCount < 2) throw new Error(`${spec.fixtureId}: at least two Pins are required`);
+  if (spec.journalLinkCount < 0 || spec.routeCount < 0) {
+    throw new Error(`${spec.fixtureId}: counts must be non-negative`);
+  }
+}
+
+function createMaps(spec: ProfileFixtureSpec, rand: () => number): CampaignMap[] {
+  return spec.maps.map((mapSpec) => ({
+    id: nextUuid(rand),
+    name: mapSpec.name,
+    imagePath: mapSpec.imagePath,
+    imageWidth: mapSpec.width,
+    imageHeight: mapSpec.height,
+    initialView: { x: mapSpec.width / 2, y: mapSpec.height / 2, zoom: 0.5 },
+  }));
+}
+
+function createPanels(spec: ProfileFixtureSpec, seed: number, rand: () => number): Panel[] {
+  return Array.from({ length: spec.panelCount }, (_, i) => ({
+    id: nextUuid(rand),
+    title: `Panel ${String(i + 1)}`,
+    bodyMarkdown: `Deterministic ${spec.fixtureId} panel body ${String(i + 1)}. Seed ${String(seed)}.`,
+    assetPaths: [],
+    createdAt: timestamp(i),
+    updatedAt: timestamp(i),
+  }));
 }
 
 function panelIdsFor(index: number, panels: readonly Panel[]): string[] {
@@ -59,32 +93,13 @@ function panelIdsFor(index: number, panels: readonly Panel[]): string[] {
   return second === first ? [first] : [first, second];
 }
 
-export function generateProfileFixture(spec: ProfileFixtureSpec, seed: number): CampaignDoc {
-  const rand = mulberry32(seed);
-  if (spec.maps.length < 1) throw new Error(`${spec.fixtureId}: at least one Map is required`);
-  if (spec.panelCount < 1) throw new Error(`${spec.fixtureId}: at least one panel is required`);
-  if (spec.markerCount < 2) throw new Error(`${spec.fixtureId}: at least two Pins are required`);
-
-  const metaId = nextUuid(rand);
-  const maps: CampaignMap[] = spec.maps.map((mapSpec) => ({
-    id: nextUuid(rand),
-    name: mapSpec.name,
-    imagePath: mapSpec.imagePath,
-    imageWidth: mapSpec.width,
-    imageHeight: mapSpec.height,
-    initialView: { x: mapSpec.width / 2, y: mapSpec.height / 2, zoom: 0.5 },
-  }));
-
-  const panels: Panel[] = Array.from({ length: spec.panelCount }, (_, i) => ({
-    id: nextUuid(rand),
-    title: `Panel ${String(i + 1)}`,
-    bodyMarkdown: `Deterministic ${spec.fixtureId} panel body ${String(i + 1)}. Seed ${String(seed)}.`,
-    assetPaths: [],
-    createdAt: timestamp(i),
-    updatedAt: timestamp(i),
-  }));
-
-  const markers: Marker[] = Array.from({ length: spec.markerCount }, (_, i) => {
+function createMarkers(
+  spec: ProfileFixtureSpec,
+  maps: readonly CampaignMap[],
+  panels: readonly Panel[],
+  rand: () => number,
+): Marker[] {
+  return Array.from({ length: spec.markerCount }, (_, i) => {
     const map = must(maps[i % maps.length], 'marker map');
     const visibilityRoll = rand();
     return {
@@ -106,15 +121,21 @@ export function generateProfileFixture(spec: ProfileFixtureSpec, seed: number): 
       updatedAt: timestamp(20_000 + i),
     };
   });
+}
 
+function createJournalLinks(
+  spec: ProfileFixtureSpec,
+  markers: readonly Marker[],
+  rand: () => number,
+): JournalLink[] {
   const journalLinks: JournalLink[] = [];
   const seenPairs = new Set<string>();
   const maxPairs = spec.markerCount * (spec.markerCount - 1);
-  const safetyNetIterations = maxPairs * 10;
+  const attemptLimit = maxPairs * LINK_RETRY_LIMIT_MULTIPLIER;
   for (
-    let i = 0;
-    journalLinks.length < spec.journalLinkCount && i < safetyNetIterations;
-    i += 1
+    let attempt = 0;
+    journalLinks.length < spec.journalLinkCount && attempt < attemptLimit;
+    attempt += 1
   ) {
     const from = must(markers[Math.floor(rand() * markers.length)], 'marker');
     const to = must(markers[Math.floor(rand() * markers.length)], 'marker');
@@ -131,18 +152,25 @@ export function generateProfileFixture(spec: ProfileFixtureSpec, seed: number): 
   }
   if (journalLinks.length !== spec.journalLinkCount) {
     throw new Error(
-      `${spec.fixtureId}: generated ${String(journalLinks.length)} / ${String(spec.journalLinkCount)} Event Links after ${String(safetyNetIterations)} iterations`,
+      `${spec.fixtureId}: generated ${String(journalLinks.length)} / ${String(spec.journalLinkCount)} Event Links after ${String(attemptLimit)} attempts`,
     );
   }
+  return journalLinks;
+}
 
-  const routes: Route[] = Array.from({ length: spec.routeCount }, (_, r) => {
+function createRoutes(
+  spec: ProfileFixtureSpec,
+  maps: readonly CampaignMap[],
+  rand: () => number,
+): Route[] {
+  return Array.from({ length: spec.routeCount }, (_, r) => {
     const map = must(maps[r % maps.length], 'route map');
     const visibilityRoll = rand();
     return {
       id: nextUuid(rand),
       mapId: map.id,
       name: `Route ${String(r + 1)}`,
-      points: Array.from({ length: 6 }, () => ({
+      points: Array.from({ length: ROUTE_POINT_COUNT }, () => ({
         x: Math.floor(rand() * map.imageWidth),
         y: Math.floor(rand() * map.imageHeight),
       })),
@@ -151,12 +179,42 @@ export function generateProfileFixture(spec: ProfileFixtureSpec, seed: number): 
       updatedAt: timestamp(30_000 + r),
     };
   });
+}
 
+function createPartyPosition(
+  maps: readonly CampaignMap[],
+  markers: readonly Marker[],
+): PartyPosition {
   const partyMarker = must(markers[0], 'party marker');
   const partyMap = must(
     maps.find((map) => map.id === partyMarker.mapId),
     'party map',
   );
+  return {
+    mapId: partyMap.id,
+    x: partyMarker.geometry.x,
+    y: partyMarker.geometry.y,
+    history: [
+      {
+        mapId: partyMap.id,
+        x: partyMarker.geometry.x,
+        y: partyMarker.geometry.y,
+        at: timestamp(40_000),
+      },
+    ],
+  };
+}
+
+export function generateProfileFixture(spec: ProfileFixtureSpec, seed: number): CampaignDoc {
+  validateProfileSpec(spec);
+  const rand = mulberry32(seed);
+
+  const metaId = nextUuid(rand);
+  const maps = createMaps(spec, rand);
+  const panels = createPanels(spec, seed, rand);
+  const markers = createMarkers(spec, maps, panels, rand);
+  const journalLinks = createJournalLinks(spec, markers, rand);
+  const routes = createRoutes(spec, maps, rand);
 
   return {
     schemaVersion: 1,
@@ -172,19 +230,7 @@ export function generateProfileFixture(spec: ProfileFixtureSpec, seed: number): 
     panels,
     journalLinks,
     routes,
-    partyPosition: {
-      mapId: partyMap.id,
-      x: partyMarker.geometry.x,
-      y: partyMarker.geometry.y,
-      history: [
-        {
-          mapId: partyMap.id,
-          x: partyMarker.geometry.x,
-          y: partyMarker.geometry.y,
-          at: timestamp(40_000),
-        },
-      ],
-    },
+    partyPosition: createPartyPosition(maps, markers),
   };
 }
 

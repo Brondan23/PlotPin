@@ -1,7 +1,7 @@
 /**
  * Deterministic F0 fixture generator (Tech Spec v1.1 §8, issue pp-00004).
  *
- * F0 is the smoke fixture: tiny map, 5 Pins, 3 panels, 2 Event Links,
+ * F0 is the smoke fixture: 1000×800 tiny map, 5 Pins, 3 panels, 2 Event Links,
  * 1 route, mixed `playerVisible`. Schema-valid and integrity-clean by
  * construction — validated against the frozen grammar in `f0.test.ts`.
  *
@@ -15,8 +15,8 @@ import { mulberry32, must, nextUuid, pick, runFixtureGenerator, STAGE0_BASE_TIME
 export const F0_DEFAULT_SEED = 7;
 
 export const F0_SPEC = {
-  mapWidth: 512,
-  mapHeight: 384,
+  mapWidth: 1000,
+  mapHeight: 800,
   markerCount: 5,
   panelCount: 3,
   journalLinkCount: 2,
@@ -123,4 +123,4 @@ export function serializeF0(doc: CampaignDoc): string {
   return serializeDoc(doc);
 }
 
-runFixtureGenerator(generateF0, F0_DEFAULT_SEED, 'F0', serializeF0);
+runFixtureGenerator(import.meta.url, generateF0, F0_DEFAULT_SEED, 'F0', serializeF0);
