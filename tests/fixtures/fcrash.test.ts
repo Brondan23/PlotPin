@@ -16,6 +16,7 @@ describe('F-crash manifest (pp-00016)', () => {
       'zero-byte',
       'truncated',
       'json-null',
+      'json-string',
       'non-object',
       'wrong-major-version',
       'missing-required-field',

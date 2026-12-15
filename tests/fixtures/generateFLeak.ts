@@ -11,7 +11,7 @@
  *   npm run fixture:f-leak [-- <output-path> <seed>]
  *   npm run fixture:f-leak -- --corpus <dir> [<seed>]
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import {
   LEAK_CORPUS_SIZE,
@@ -27,6 +27,11 @@ import {
   runFixtureGenerator,
 } from './shared.js';
 
+/**
+ * Write the full deterministic corpus and manifest into `outputDir`, removing
+ * stale `document-*.campaign.json` files from earlier runs so the directory
+ * mirrors the current manifest exactly.
+ */
 export function writeLeakCorpus(
   outputDir: string,
   seed: number = LEAK_DEFAULT_SEED,
@@ -35,6 +40,12 @@ export function writeLeakCorpus(
   const dir = resolve(outputDir);
   mkdirSync(dir, { recursive: true });
   const manifest = generateLeakManifest(seed, count);
+  const generatedFiles = new Set(manifest.documents.map((entry) => entry.file));
+  for (const file of readdirSync(dir)) {
+    if (/^document-\d+\.campaign\.json$/.test(file) && !generatedFiles.has(file)) {
+      rmSync(join(dir, file), { force: true });
+    }
+  }
   for (const entry of manifest.documents) {
     writeFileSync(
       join(dir, entry.file),
@@ -46,10 +57,9 @@ export function writeLeakCorpus(
 }
 
 function runCli(): void {
-  if (!isGeneratorEntryPoint(import.meta.url)) return;
-
   const args = process.argv.slice(2);
   if (args[0] === '--corpus') {
+    if (!isGeneratorEntryPoint(import.meta.url)) return;
     const dirArg = args[1];
     if (dirArg === undefined) {
       throw new Error('usage: generateFLeak.ts --corpus <dir> [<seed>]');

@@ -4,8 +4,8 @@
  * The manifest is the single deterministic enumeration of the F-crash class,
  * derived from the seeded F0 document. It covers both:
  * - JSON cases rejected by the load/save validation boundary by design
- *   (zero-byte, truncated, non-object/null, wrong major, missing required field,
- *   valid JSON that fails the frozen schema); and
+ *   (zero-byte, truncated, non-object/null/string, wrong major, missing required
+ *   field, valid JSON that fails the frozen schema); and
  * - filesystem artifact scenarios seeded into a campaign folder before the
  *   real persistence core runs (stale tmp leftover, stale lock, corrupted live
  *   file with a proven backup + rotation metadata, and both files malformed
@@ -21,6 +21,7 @@ export type CrashJsonCaseName =
   | 'zero-byte'
   | 'truncated'
   | 'json-null'
+  | 'json-string'
   | 'non-object'
   | 'wrong-major-version'
   | 'missing-required-field'
@@ -65,16 +66,69 @@ export interface FCrashManifest {
   readonly filesystemCases: readonly CrashFilesystemCase[];
 }
 
-export function generateFCrashManifest(seed: number = F0_DEFAULT_SEED): FCrashManifest {
-  const f0Text = serializeF0(generateF0(seed));
-  const f0 = JSON.parse(f0Text) as Record<string, unknown>;
-
+function createJsonCases(
+  f0Text: string,
+  f0: Record<string, unknown>,
+): CrashJsonCase[] {
   const missingRequired = { ...f0 };
   delete missingRequired['markers'];
   const wrongMajorVersion = { ...f0, schemaVersion: 2 };
   const meta = f0['meta'] as Record<string, unknown>;
   const invalidMeta = { ...f0, meta: { ...meta, name: '' } };
 
+  return [
+    {
+      kind: 'json',
+      name: 'zero-byte',
+      description: 'empty campaign file',
+      text: '',
+    },
+    {
+      kind: 'json',
+      name: 'truncated',
+      description: 'first half of a valid F0 document (malformed JSON)',
+      text: f0Text.slice(0, Math.floor(f0Text.length / 2)),
+    },
+    {
+      kind: 'json',
+      name: 'json-null',
+      description: 'valid JSON null instead of an object',
+      text: 'null',
+    },
+    {
+      kind: 'json',
+      name: 'json-string',
+      description: 'valid JSON string instead of an object',
+      text: '"not a campaign"',
+    },
+    {
+      kind: 'json',
+      name: 'non-object',
+      description: 'valid JSON array instead of an object',
+      text: JSON.stringify([f0]),
+    },
+    {
+      kind: 'json',
+      name: 'wrong-major-version',
+      description: 'schemaVersion 2 (unsupported future major)',
+      text: JSON.stringify(wrongMajorVersion),
+    },
+    {
+      kind: 'json',
+      name: 'missing-required-field',
+      description: 'F0 without the required markers array',
+      text: JSON.stringify(missingRequired),
+    },
+    {
+      kind: 'json',
+      name: 'valid-json-invalid-schema',
+      description: 'valid JSON whose meta.name violates the frozen schema',
+      text: JSON.stringify(invalidMeta),
+    },
+  ];
+}
+
+function createFilesystemCases(f0Text: string): CrashFilesystemCase[] {
   const staleLock = JSON.stringify({
     host: 'old-box',
     pid: 1,
@@ -87,93 +141,75 @@ export function generateFCrashManifest(seed: number = F0_DEFAULT_SEED): FCrashMa
     previousSize: Buffer.byteLength(f0Text, 'utf8'),
   });
 
+  return [
+    {
+      kind: 'filesystem',
+      name: 'tmp-leftover',
+      description: 'valid live file beside a stale campaign.json.tmp',
+      files: [
+        { name: 'campaign.json', content: f0Text },
+        { name: 'campaign.json.tmp', content: '{"stale": true}' },
+      ],
+    },
+    {
+      kind: 'filesystem',
+      name: 'stale-lock',
+      description: 'valid live file with a stale campaign.lock',
+      files: [
+        { name: 'campaign.json', content: f0Text },
+        { name: 'campaign.lock', content: staleLock },
+      ],
+    },
+    {
+      kind: 'filesystem',
+      name: 'corrupted-live-file',
+      description: 'truncated live file with a valid backup and rotation metadata',
+      files: [
+        { name: 'campaign.json', content: '{truncated' },
+        { name: 'campaign.json.bak', content: f0Text },
+        { name: 'campaign.json.bak.meta', content: bakMeta },
+      ],
+    },
+    {
+      kind: 'filesystem',
+      name: 'corrupted-live-and-backup',
+      description: 'both live file and backup are malformed JSON (Safe Mode)',
+      files: [
+        { name: 'campaign.json', content: '{truncated' },
+        { name: 'campaign.json.bak', content: 'also broken' },
+      ],
+    },
+  ];
+}
+
+export function generateFCrashManifest(seed: number = F0_DEFAULT_SEED): FCrashManifest {
+  const f0Text = serializeF0(generateF0(seed));
+  const f0 = JSON.parse(f0Text) as Record<string, unknown>;
   return {
     fixture: 'F-crash',
     seed,
-    jsonCases: [
-      {
-        kind: 'json',
-        name: 'zero-byte',
-        description: 'empty campaign file',
-        text: '',
-      },
-      {
-        kind: 'json',
-        name: 'truncated',
-        description: 'first half of a valid F0 document (malformed JSON)',
-        text: f0Text.slice(0, Math.floor(f0Text.length / 2)),
-      },
-      {
-        kind: 'json',
-        name: 'json-null',
-        description: 'valid JSON null instead of an object',
-        text: 'null',
-      },
-      {
-        kind: 'json',
-        name: 'non-object',
-        description: 'valid JSON array instead of an object',
-        text: JSON.stringify([f0]),
-      },
-      {
-        kind: 'json',
-        name: 'wrong-major-version',
-        description: 'schemaVersion 2 (unsupported future major)',
-        text: JSON.stringify(wrongMajorVersion),
-      },
-      {
-        kind: 'json',
-        name: 'missing-required-field',
-        description: 'F0 without the required markers array',
-        text: JSON.stringify(missingRequired),
-      },
-      {
-        kind: 'json',
-        name: 'valid-json-invalid-schema',
-        description: 'valid JSON whose meta.name violates the frozen schema',
-        text: JSON.stringify(invalidMeta),
-      },
-    ],
-    filesystemCases: [
-      {
-        kind: 'filesystem',
-        name: 'tmp-leftover',
-        description: 'valid live file beside a stale campaign.json.tmp',
-        files: [
-          { name: 'campaign.json', content: f0Text },
-          { name: 'campaign.json.tmp', content: '{"stale": true}' },
-        ],
-      },
-      {
-        kind: 'filesystem',
-        name: 'stale-lock',
-        description: 'valid live file with a stale campaign.lock',
-        files: [
-          { name: 'campaign.json', content: f0Text },
-          { name: 'campaign.lock', content: staleLock },
-        ],
-      },
-      {
-        kind: 'filesystem',
-        name: 'corrupted-live-file',
-        description: 'truncated live file with a valid backup and rotation metadata',
-        files: [
-          { name: 'campaign.json', content: '{truncated' },
-          { name: 'campaign.json.bak', content: f0Text },
-          { name: 'campaign.json.bak.meta', content: bakMeta },
-        ],
-      },
-      {
-        kind: 'filesystem',
-        name: 'corrupted-live-and-backup',
-        description: 'both live file and backup are malformed JSON (Safe Mode)',
-        files: [
-          { name: 'campaign.json', content: '{truncated' },
-          { name: 'campaign.json.bak', content: 'also broken' },
-        ],
-      },
-    ],
+    jsonCases: createJsonCases(f0Text, f0),
+    filesystemCases: createFilesystemCases(f0Text),
   };
+}
+
+function findNamed<T extends { readonly name: string }>(
+  items: readonly T[],
+  name: string,
+  what: string,
+): T {
+  return must(
+    items.find((item) => item.name === name),
+    `${what} ${name}`,
+  );
+}
+
+/** Look up a named JSON scenario from the manifest (fails loudly). */
+export function crashJsonCase(
+  manifest: FCrashManifest,
+  name: CrashJsonCaseName,
+): CrashJsonCase {
+  return findNamed(manifest.jsonCases, name, 'F-crash JSON case');
 }
 
 /** Look up a named filesystem scenario from the manifest (fails loudly). */
@@ -181,10 +217,7 @@ export function crashFilesystemCase(
   manifest: FCrashManifest,
   name: CrashFilesystemCaseName,
 ): CrashFilesystemCase {
-  return must(
-    manifest.filesystemCases.find((scenario) => scenario.name === name),
-    `F-crash filesystem case ${name}`,
-  );
+  return findNamed(manifest.filesystemCases, name, 'F-crash filesystem case');
 }
 
 /** Read a named artifact from a filesystem scenario (fails loudly). */
@@ -192,8 +225,5 @@ export function crashFileContent(
   scenario: CrashFilesystemCase,
   name: CrashArtifactName,
 ): string {
-  return must(
-    scenario.files.find((file) => file.name === name),
-    `F-crash artifact ${name} in ${scenario.name}`,
-  ).content;
+  return findNamed(scenario.files, name, `F-crash artifact in ${scenario.name}:`).content;
 }

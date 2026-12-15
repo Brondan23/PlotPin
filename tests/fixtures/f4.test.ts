@@ -7,5 +7,4 @@ describeProfileFixture({
   defaultSeed: F4_DEFAULT_SEED,
   generate: generateF4,
   serialize: serializeF4,
-  expectedMapDimensions: [[12000, 9000]],
 });

@@ -55,6 +55,13 @@ function timestamp(index: number): string {
   return timestampAt(STAGE0_BASE_TIME_MS, index);
 }
 
+/** Mixed visibility, guaranteed: first item visible, second hidden. */
+function mixedVisibility(index: number, visibilityRoll: number, ratio: number): boolean {
+  if (index === 0) return true;
+  if (index === 1) return false;
+  return visibilityRoll < ratio;
+}
+
 function validateProfileSpec(spec: ProfileFixtureSpec): void {
   if (spec.maps.length < 1) throw new Error(`${spec.fixtureId}: at least one Map is required`);
   if (spec.panelCount < 1) throw new Error(`${spec.fixtureId}: at least one panel is required`);
@@ -112,8 +119,11 @@ function createMarkers(
         x: Math.floor(rand() * map.imageWidth),
         y: Math.floor(rand() * map.imageHeight),
       },
-      // Mixed visibility for every seed: first Pin visible, second hidden.
-      playerVisible: i === 0 ? true : i === 1 ? false : visibilityRoll < spec.playerVisibleRatio,
+      playerVisible: mixedVisibility(
+        i,
+        visibilityRoll,
+        spec.playerVisibleRatio,
+      ),
       visitedAt: rand() < 0.25 ? timestamp(10_000 + i) : null,
       panelIds: panelIdsFor(i, panels),
       journalEntryIds: [],
@@ -174,7 +184,11 @@ function createRoutes(
         x: Math.floor(rand() * map.imageWidth),
         y: Math.floor(rand() * map.imageHeight),
       })),
-      playerVisible: r === 0 ? true : r === 1 ? false : visibilityRoll < spec.playerVisibleRatio,
+      playerVisible: mixedVisibility(
+        r,
+        visibilityRoll,
+        spec.playerVisibleRatio,
+      ),
       createdAt: timestamp(30_000 + r),
       updatedAt: timestamp(30_000 + r),
     };

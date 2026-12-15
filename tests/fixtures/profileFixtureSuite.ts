@@ -10,18 +10,19 @@ export interface ProfileFixtureUnderTest {
   readonly defaultSeed: number;
   readonly generate: (seed?: number) => CampaignDoc;
   readonly serialize: (doc: CampaignDoc) => string;
-  readonly expectedMapDimensions: readonly (readonly [number, number])[];
 }
 
 /** Shared deterministic/schema/bounds suite for advisory profile fixtures. */
 export function describeProfileFixture(fixture: ProfileFixtureUnderTest): void {
-  const { fixtureId, spec, defaultSeed, generate, serialize, expectedMapDimensions } = fixture;
+  const { fixtureId, spec, defaultSeed, generate, serialize } = fixture;
 
   describe(`${fixtureId} advisory fixture (pp-00016)`, () => {
     it('meets the explicit profile counts and Map dimensions', () => {
       const doc = generate();
-      expect(doc.maps.map((map) => [map.imageWidth, map.imageHeight])).toEqual(
-        expectedMapDimensions,
+      expect(
+        doc.maps.map((map) => [map.name, map.imageWidth, map.imageHeight, map.imagePath]),
+      ).toEqual(
+        spec.maps.map((map) => [map.name, map.width, map.height, map.imagePath]),
       );
       expect(doc.markers).toHaveLength(spec.markerCount);
       expect(doc.panels).toHaveLength(spec.panelCount);

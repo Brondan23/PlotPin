@@ -9,11 +9,6 @@ describeProfileFixture({
   defaultSeed: F3_DEFAULT_SEED,
   generate: generateF3,
   serialize: serializeF3,
-  expectedMapDimensions: [
-    [4096, 3072],
-    [3200, 2400],
-    [2560, 1920],
-  ],
 });
 
 describe('F3 advisory mid-size boundary (pp-00016)', () => {

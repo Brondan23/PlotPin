@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -59,6 +59,8 @@ describe('F-leak packaged adversarial fixture (pp-00016)', () => {
     try {
       const first = join(root, 'first');
       const second = join(root, 'second');
+      writeLeakCorpus(first, LEAK_DEFAULT_SEED);
+      writeFileSync(join(first, 'document-99.campaign.json'), 'stale', 'utf8');
       writeLeakCorpus(first, LEAK_DEFAULT_SEED);
       writeLeakCorpus(second, LEAK_DEFAULT_SEED);
       const files = readdirSync(first).sort();
