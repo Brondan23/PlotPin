@@ -184,4 +184,10 @@ export function fixtureIdFor(seed: number, serialized: string): string {
   return `${F2_FIXTURE_ID}-seed${String(seed)}-${hashF2(serialized).slice(0, 12)}`;
 }
 
-runFixtureGenerator(generateF2, F2_DEFAULT_SEED, 'F2', serializeF2);
+runFixtureGenerator({
+  moduleUrl: import.meta.url,
+  generate: generateF2,
+  defaultSeed: F2_DEFAULT_SEED,
+  label: 'F2',
+  serializer: serializeF2,
+});

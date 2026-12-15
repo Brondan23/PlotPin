@@ -7,6 +7,7 @@
  * Same seed => byte-identical serialized output (asserted per fixture).
  */
 
+import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -56,34 +57,59 @@ export function serializeDoc(doc: object): string {
   return `${JSON.stringify(doc, null, 2)}\n`;
 }
 
+/** SHA-256 hex digest of serialized fixture bytes (deterministic content identity). */
+export function sha256(serialized: string): string {
+  return createHash('sha256').update(serialized).digest('hex');
+}
+
 /** Convert a typed CampaignDoc to plain JSON (for schema-level testing). */
 export function toJson(doc: CampaignDoc): unknown {
   return JSON.parse(serializeDoc(doc)) as unknown;
 }
 
-/**
- * Shared CLI runner for fixture generators.  Eliminates the five lines of
- * repetitive argument-parsing + outputPath resolution + file writing that
- * every generator file otherwise copies verbatim (Clean Code §10: deduplication).
- *
- * @param generateFn  Called with the parsed CLI seed; returns a CampaignDoc.
- * @param defaultSeed  Fallback seed when none is passed on the CLI.
- * @param label        Human label used for default output path ("F0", "F1", …).
- * @param serializer   Called with the generated document to produce a string.
- */
-export function runFixtureGenerator(
-  generateFn: (seed: number) => CampaignDoc,
-  defaultSeed: number,
-  label: string,
-  serializer: (doc: CampaignDoc) => string,
-): void {
-  const [outputArg, seedArg] = process.argv.slice(2);
+/** True only when the module is executed as the CLI entry point, not imported. */
+export function isGeneratorEntryPoint(moduleUrl: string): boolean {
+  const entryPath = process.argv[1];
+  return entryPath !== undefined && resolve(entryPath) === fileURLToPath(moduleUrl);
+}
+
+/** Parse the CLI seed argument with a deterministic default (fails loudly). */
+export function parseFixtureSeed(seedArg: string | undefined, defaultSeed: number): number {
   const seed = seedArg === undefined ? defaultSeed : Number.parseInt(seedArg, 10);
   if (!Number.isInteger(seed)) {
     throw new Error(`seed must be an integer, got: ${seedArg ?? ''}`);
   }
-  const here = dirname(fileURLToPath(import.meta.url));
+  return seed;
+}
+
+export interface FixtureGeneratorOptions {
+  /** `import.meta.url` of the generator module (entry check). */
+  readonly moduleUrl: string;
+  /** Called with the parsed CLI seed; returns a CampaignDoc. */
+  readonly generate: (seed: number) => CampaignDoc;
+  /** Fallback seed when none is passed on the CLI. */
+  readonly defaultSeed: number;
+  /** Human label used for default output path ("F0", "F1", …). */
+  readonly label: string;
+  /** Called with the generated document to produce a string. */
+  readonly serializer: (doc: CampaignDoc) => string;
+}
+
+/**
+ * Shared CLI runner for fixture generators. Eliminates the repetitive
+ * argument parsing + outputPath resolution + file writing that every generator
+ * file would otherwise copy verbatim (Clean Code §10), while only running when
+ * the generator script itself is the entry point — importing a generator from
+ * tests must never mutate the working tree.
+ */
+export function runFixtureGenerator(options: FixtureGeneratorOptions): void {
+  const { moduleUrl, generate, defaultSeed, label, serializer } = options;
+  if (!isGeneratorEntryPoint(moduleUrl)) return;
+
+  const [outputArg, seedArg] = process.argv.slice(2);
+  const seed = parseFixtureSeed(seedArg, defaultSeed);
+  const here = dirname(fileURLToPath(moduleUrl));
   const outputPath = resolve(outputArg ?? `${here}/${label}.campaign.json`);
-  writeFileSync(outputPath, serializer(generateFn(seed)), 'utf8');
+  writeFileSync(outputPath, serializer(generate(seed)), 'utf8');
   console.log(`${label} seed=${String(seed)} -> ${outputPath}`);
 }

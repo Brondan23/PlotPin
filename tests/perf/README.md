@@ -32,6 +32,11 @@ npm run bench:g4            # run harness, write tests/perf/reports/g4-report.js
 npm run bench:g4 -- tests/perf/reports/g4-report.json 7   # custom path/seed
 ```
 
+Advisory load-profile generators (not perf gates): `npm run fixture:f3` (mid-size
+3-map campaign) and `npm run fixture:f4` (single 12000×9000 image), as documented in
+[`tests/fixtures/README.md`](../fixtures/README.md). F2 remains the sole `bench:g4`
+input wired in CI for pp-00035 monitoring.
+
 The generator and harness run fully offline and finish in seconds
 (budget: 60 s wall clock). The harness exits non-zero when any class
 p95 ≥ 100 ms — that is the G4 red path (Tech Spec §7: Kill or one

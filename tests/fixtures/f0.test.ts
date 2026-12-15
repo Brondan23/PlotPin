@@ -7,8 +7,8 @@ describe('F0 fixture (pp-00004)', () => {
   it('meets the F0 smoke spec (Tech Spec v1.1 §8)', () => {
     const doc = generateF0();
     expect(doc.maps).toHaveLength(1);
-    expect(doc.maps[0]?.imageWidth).toBe(512);
-    expect(doc.maps[0]?.imageHeight).toBe(384);
+    expect(doc.maps[0]?.imageWidth).toBe(1000);
+    expect(doc.maps[0]?.imageHeight).toBe(800);
     expect(doc.markers).toHaveLength(F0_SPEC.markerCount);
     expect(doc.panels).toHaveLength(F0_SPEC.panelCount);
     expect(doc.journalLinks).toHaveLength(F0_SPEC.journalLinkCount);

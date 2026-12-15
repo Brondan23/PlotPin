@@ -5,11 +5,18 @@
  * real disk → production domain loader. These cases prove INV-3 end to end: every
  * recovery event leaves a report entry and every byte of evidence survives.
  */
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { parseCampaignJson } from '../../../src/domain/load.js';
 import { serializeCampaignDoc } from '../../../src/domain/serialize.js';
+import {
+  crashFileContent,
+  crashFilesystemCase,
+  generateFCrashManifest,
+  type CrashFilesystemCase,
+} from '../../fixtures/crashCases.js';
 import { generateF0 } from '../../fixtures/generateF0.js';
+import { generateF1, serializeF1 } from '../../fixtures/generateF1.js';
 import {
   campaignFileExists,
   createProbeStorageClient,
@@ -26,7 +33,18 @@ function f0Text(): string {
   return result.json;
 }
 
-const F1_TEXT = readFileSync(new URL('../../fixtures/F1.campaign.json', import.meta.url), 'utf8');
+const F1_TEXT = serializeF1(generateF1());
+const CRASH = generateFCrashManifest();
+
+function seedCrashFiles(dir: string, scenario: CrashFilesystemCase): void {
+  for (const file of scenario.files) seedFile(dir, file.name, file.content);
+}
+
+function seedCorruptedLive(dir: string): CrashFilesystemCase {
+  const corrupted = crashFilesystemCase(CRASH, 'corrupted-live-file');
+  seedCrashFiles(dir, corrupted);
+  return corrupted;
+}
 
 function corruptFiles(dir: string): string[] {
   return readdirSync(dir).filter((name) => name.startsWith('campaign.json.corrupt-'));
@@ -47,14 +65,7 @@ function parseSanitized(text: string): void {
 describe('storage seam recovery E2E', () => {
   it('RE1 a corrupt live file with a valid backup is recoverable and writes a report', async () => {
     const dir = makeCampaignDir();
-    const bak = f0Text();
-    seedFile(dir, 'campaign.json', '{truncated');
-    seedFile(dir, 'campaign.json.bak', bak);
-    seedFile(
-      dir,
-      'campaign.json.bak.meta',
-      '{"rotatedAt":"2026-03-04T05:00:00Z","previousSize":123}',
-    );
+    const corrupted = seedCorruptedLive(dir);
 
     const outcome = await createProbeStorageClient().load(dir);
 
@@ -63,40 +74,43 @@ describe('storage seam recovery E2E', () => {
     expect(outcome.liveError).toContain('could not be parsed');
     expect(outcome.bakRotatedAt).toBe('2026-03-04T05:00:00Z');
     expect(outcome.lock.state).toBe('none');
-    expect(readCampaignFile(dir)).toBe('{truncated');
+    expect(readCampaignFile(dir)).toBe(crashFileContent(corrupted, 'campaign.json'));
     expect(report(dir)).toContain('Recovery Mode');
     expect(corruptFiles(dir)).toEqual([]);
   });
 
   it('RE2 both files invalid enters Safe Mode and leaves the campaign bytes untouched', async () => {
     const dir = makeCampaignDir();
-    seedFile(dir, 'campaign.json', '{truncated');
-    seedFile(dir, 'campaign.json.bak', 'also broken');
+    const bothInvalid = crashFilesystemCase(CRASH, 'corrupted-live-and-backup');
+    seedCrashFiles(dir, bothInvalid);
+    const live = crashFileContent(bothInvalid, 'campaign.json');
+    const backup = crashFileContent(bothInvalid, 'campaign.json.bak');
 
     const outcome = await createProbeStorageClient().load(dir);
 
     expect(outcome.kind).toBe('safeMode');
     if (outcome.kind !== 'safeMode') throw new Error('expected safe mode');
-    expect(outcome.rawLive).toBe('{truncated');
+    expect(outcome.rawLive).toBe(live);
     expect(outcome.bakError).toContain('could not be parsed');
-    expect(readCampaignFile(dir)).toBe('{truncated');
-    expect(readCampaignFile(dir, 'campaign.json.bak')).toBe('also broken');
+    expect(readCampaignFile(dir)).toBe(live);
+    expect(readCampaignFile(dir, 'campaign.json.bak')).toBe(backup);
     expect(corruptFiles(dir)).toEqual([]);
     expect(report(dir)).toContain('Safe Mode');
   });
 
   it('RE3 restore preserves the corrupt live file and commits the backup', async () => {
     const dir = makeCampaignDir();
-    const bak = f0Text();
-    seedFile(dir, 'campaign.json', '{truncated');
-    seedFile(dir, 'campaign.json.bak', bak);
+    const corrupted = seedCorruptedLive(dir);
+    const bak = crashFileContent(corrupted, 'campaign.json.bak');
 
     const receipt = await createProbeStorageClient().restoreBackup(dir);
 
     expect(receipt.corruptFile).not.toBeNull();
     if (receipt.corruptFile === null) throw new Error('expected evidence file');
     expect(readCampaignFile(dir)).toBe(bak);
-    expect(readCampaignFile(dir, receipt.corruptFile)).toBe('{truncated');
+    expect(readCampaignFile(dir, receipt.corruptFile)).toBe(
+      crashFileContent(corrupted, 'campaign.json'),
+    );
     const written = report(dir);
     expect(written).toContain('Backup restored');
     expect(written).toContain(receipt.corruptFile);
@@ -132,9 +146,8 @@ describe('storage seam recovery E2E', () => {
 
   it('RE5 saving over an invalid live file preserves it and keeps the proven backup', async () => {
     const dir = makeCampaignDir();
-    const bak = f0Text();
-    seedFile(dir, 'campaign.json', '{truncated');
-    seedFile(dir, 'campaign.json.bak', bak);
+    const corrupted = seedCorruptedLive(dir);
+    const bak = crashFileContent(corrupted, 'campaign.json.bak');
 
     const next = f0Text().replace('"name": "F0', '"name": "F0b');
     const receipt = await createProbeStorageClient().save(dir, next);
@@ -144,16 +157,17 @@ describe('storage seam recovery E2E', () => {
     expect(receipt.previousBakAt).toBeNull();
     const corrupt = corruptFiles(dir);
     expect(corrupt).toHaveLength(1);
-    expect(readCampaignFile(dir, corrupt[0] ?? '')).toBe('{truncated');
+    expect(readCampaignFile(dir, corrupt[0] ?? '')).toBe(
+      crashFileContent(corrupted, 'campaign.json'),
+    );
     expect(report(dir)).toContain('Invalid live file kept as evidence before save');
   });
 
   it('RE6 a stale lock is reported and never modified by load', async () => {
     const dir = makeCampaignDir();
-    seedFile(dir, 'campaign.json', f0Text());
-    const lock =
-      '{"host":"old-box","pid":1,"started_at":"2020-01-01T00:00:00Z","last_heartbeat":"2020-01-01T00:00:00Z","token":"t"}';
-    seedFile(dir, 'campaign.lock', lock);
+    const stale = crashFilesystemCase(CRASH, 'stale-lock');
+    seedCrashFiles(dir, stale);
+    const lock = crashFileContent(stale, 'campaign.lock');
 
     const outcome = await createProbeStorageClient().load(dir);
 
@@ -181,14 +195,16 @@ describe('storage seam recovery E2E', () => {
 
   it('RE8 a stray tmp is noted in the report and ignored by load', async () => {
     const dir = makeCampaignDir();
-    seedFile(dir, 'campaign.json', f0Text());
-    seedFile(dir, 'campaign.json.tmp', '{"stale":true}');
+    const tmp = crashFilesystemCase(CRASH, 'tmp-leftover');
+    seedCrashFiles(dir, tmp);
 
     const outcome = await createProbeStorageClient().load(dir);
 
     expect(outcome.kind).toBe('loaded');
     expect(report(dir)).toContain('Stray temporary file');
-    expect(readCampaignFile(dir, 'campaign.json.tmp')).toBe('{"stale":true}');
+    expect(readCampaignFile(dir, 'campaign.json.tmp')).toBe(
+      crashFileContent(tmp, 'campaign.json.tmp'),
+    );
 
     await createProbeStorageClient().save(dir, f0Text());
     expect(campaignFileExists(dir, 'campaign.json.tmp')).toBe(false);

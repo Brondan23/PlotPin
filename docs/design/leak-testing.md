@@ -54,10 +54,20 @@ deliberately separate from `npm test` so the release gate can name its proof.
   decisive guard: render Player Mode against a store containing hidden entities and
   assert no hidden id reaches the DOM. Keep player files under a player-named path
   and extend `PlayerProjection` rather than importing GM selectors.
-- **F-leak is a generator, not yet a committed fixture.** pp-00016 serialises it into
-  `F-leak.campaign.json` plus a manifest. Until then the property sweep validates
-  each generated document in-process, so the corpus is deterministic and reviewed
-  even though the JSON file does not exist.
+- **F-leak follows the generated-artifact policy.** The versioned source is the
+  seeded generator (`tests/fixtures/leakCases.ts`) plus CLI
+  (`tests/fixtures/generateFLeak.ts` → `npm run fixture:f-leak`, and
+  `-- --corpus <dir>` for the 50-document corpus + `manifest.json`) and deterministic
+  manifest (`generateLeakManifest`/`serializeLeakManifest`: file names, seeds and
+  SHA-256 hashes); generated `*.campaign.json` files stay gitignored (see
+  `tests/fixtures/README.md`). CI compares both the default document and corpus
+  bytes. `tests/fixtures/fLeak.test.ts` validates every generated document against
+  the frozen schema and S3 integrity rules, and asserts manifest/determinism; LK9
+  sweeps the same corpus. Ghost Preview is a runtime-only GM layer (FR-8), not a
+  Campaign schema field — Tech Spec §8 reconciled 2026-12-15 (pp-00016) — so F-leak
+  covers every campaign source beside a ghost and LK11/LK12 guards prove the ghost
+  container cannot cross into the projection; render/export ghost tests belong to
+  pp-00028–pp-00030.
 - **Panel visibility is derived with an S9 override.** A Panel is included iff at
   least one referencing Pin is player-visible (union rule) and the panel is not
   force-hidden (`(panel.playerVisible === undefined || panel.playerVisible === true)`). Absent derives; `false` force-hides even on a visible Pin; `true` is a no-op and never widens visibility. Per-panel

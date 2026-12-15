@@ -11,7 +11,7 @@ import { serializeCampaignDoc } from '../../../src/domain/serialize.js';
 import { StorageError } from '../../../src/storage/errors.js';
 import { generateF0 } from '../../fixtures/generateF0.js';
 import { generateF2, serializeF2 } from '../../fixtures/generateF2.js';
-import { generateFCrashJsonCases } from '../../fixtures/crashCases.js';
+import { crashFileContent, crashFilesystemCase, generateFCrashManifest } from '../../fixtures/crashCases.js';
 import {
   campaignFileExists,
   createProbeStorageClient,
@@ -100,7 +100,7 @@ describe('storage seam E2E', () => {
   });
 
   it('PE4 rejects every F-crash JSON case as SchemaRejected and leaves the folder unchanged', async () => {
-    for (const crashCase of generateFCrashJsonCases()) {
+    for (const crashCase of generateFCrashManifest().jsonCases) {
       const dir = makeCampaignDir();
       const error = await failureOf(() => createProbeStorageClient().save(dir, crashCase.text));
 
@@ -151,7 +151,8 @@ describe('storage seam E2E', () => {
 
   it('PE9 cleans a pre-seeded stale tmp file and saves', async () => {
     const dir = makeCampaignDir();
-    seedFile(dir, 'campaign.json.tmp', '{"stale": true}');
+    const tmpScenario = crashFilesystemCase(generateFCrashManifest(), 'tmp-leftover');
+    seedFile(dir, 'campaign.json.tmp', crashFileContent(tmpScenario, 'campaign.json.tmp'));
 
     await createProbeStorageClient().save(dir, f0Text());
     expect(readCampaignFile(dir)).toBe(f0Text());

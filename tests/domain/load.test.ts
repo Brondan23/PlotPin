@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { isPlayerVisible, type CampaignDoc } from '../../src/domain/campaign.js';
 import { parseCampaignJson } from '../../src/domain/load.js';
 import type { ValidationIssue } from '../../src/domain/schema.js';
-import { generateFCrashJsonCases } from '../fixtures/crashCases.js';
+import {
+  crashJsonCase,
+  generateFCrashManifest,
+} from '../fixtures/crashCases.js';
 import { generateF0, serializeF0 } from '../fixtures/generateF0.js';
 import { F1_PLANTED, generateF1, serializeF1 } from '../fixtures/generateF1.js';
 import { must } from '../fixtures/shared.js';
@@ -95,15 +98,18 @@ describe('campaign parse stage (pp-00011)', () => {
   });
 
   it('rejects malformed JSON with a parse issue instead of throwing', () => {
-    const issue = must(rejectedIssues('{')[0], 'parse issue');
+    const truncated = crashJsonCase(generateFCrashManifest(), 'truncated');
+    const issue = must(rejectedIssues(truncated.text)[0], 'parse issue');
     expect(issue.rule).toBe('parse:json');
     expect(issue.message).toContain('JSON');
   });
 
-  it.each(['null', '[]', '"not a campaign"'])(
-    'rejects non-object JSON %s without throwing',
-    (text) => {
-      const parse = (): ReturnType<typeof parseCampaignJson> => parseCampaignJson(text);
+  it.each(['json-null', 'json-string', 'non-object'] as const)(
+    'rejects non-object JSON case %s without throwing',
+    (name) => {
+      const crashCase = crashJsonCase(generateFCrashManifest(), name);
+      const parse = (): ReturnType<typeof parseCampaignJson> =>
+        parseCampaignJson(crashCase.text);
       expect(parse).not.toThrow();
       const result = parse();
       expect(result.kind).toBe('rejected');
@@ -112,8 +118,8 @@ describe('campaign parse stage (pp-00011)', () => {
     },
   );
 
-  for (const crashCase of generateFCrashJsonCases()) {
-    it(`rejects F-crash case "${crashCase.name}" cleanly`, () => {
+  for (const crashCase of generateFCrashManifest().jsonCases) {
+    it(`rejects F-crash JSON case "${crashCase.name}" cleanly`, () => {
       const result = parseCampaignJson(crashCase.text);
       expect(result.kind).toBe('rejected');
       if (result.kind !== 'rejected') return;

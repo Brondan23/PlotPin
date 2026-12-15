@@ -42,10 +42,22 @@ jobs:
       - run: npm run test:persistence
       - run: npm run frontend:build
 
-      # pp-00001: F2 generator determinism (same seed => same sha256) + G4 harness run
-      - run: npm run fixture:f2 -- /tmp/F2-a.json 42
-      - run: npm run fixture:f2 -- /tmp/F2-b.json 42
-      - run: cmp /tmp/F2-a.json /tmp/F2-b.json
+      # pp-00016: every fixture generator is deterministic (same seed => same
+      # bytes) and runs offline from committed scripts. F2 remains the bench:g4
+      # input (pp-00035 perf monitoring).
+      - name: Fixture generators are deterministic
+        run: |
+          set -euo pipefail
+          for fixture in "f0 7" "f1 11" "f2 42" "f3 73" "f4 84" "f-leak 15"; do
+            set -- $fixture
+            npm run "fixture:$1" -- "/tmp/$1-a.json" "$2"
+            npm run "fixture:$1" -- "/tmp/$1-b.json" "$2"
+            cmp "/tmp/$1-a.json" "/tmp/$1-b.json"
+          done
+          rm -rf /tmp/f-leak-corpus-a /tmp/f-leak-corpus-b
+          npm run fixture:f-leak -- --corpus /tmp/f-leak-corpus-a 15
+          npm run fixture:f-leak -- --corpus /tmp/f-leak-corpus-b 15
+          diff -r /tmp/f-leak-corpus-a /tmp/f-leak-corpus-b
       - run: npm run bench:g4 -- /tmp/g4-report.json 42
 
   # pp-00012: the only gate that compiles the Tauri command registration. It needs

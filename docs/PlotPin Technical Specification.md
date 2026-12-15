@@ -344,7 +344,9 @@ As v1.0 (create via double-click, move with 8 px snap, edit, confirm-gated delet
 | F2 | **Perf gate** | 8000×6000, 500+ pins, 300+ panels, dense links, mixed visibility + 3 routes |
 | F3 / F4 | Advisory perf | Mid-size / extreme single-image profiles |
 | F-crash | Persistence tests | Truncated/zero-byte/schema-invalid, tmp leftover, stale lock |
-| **F-leak** *(new)* | INV-5/6 tests | Adversarial visibility mixes: nested GM-only panels linked from visible pins, ghost-enabled docs, border cases of derived projections |
+| **F-leak** *(new)* | INV-5/6 tests | Adversarial visibility mixes: nested GM-only panels linked from visible pins, border cases of derived projections; Ghost Preview containment is guarded at the runtime/type/lint boundary |
+
+*Amended 2026-12-15 (pp-00016): Ghost Preview is a runtime-only GM layer, not a Campaign schema field (FR-8). F-leak supplies the adversarial visibility corpus; the typed `GhostPreview`/`PlayerProjection` boundary (LK11) and lint guards (LK12) cover ghost-enabled runtime containment, with UI/render/export tests owned by pp-00028–pp-00030.*
 
 ---
 
