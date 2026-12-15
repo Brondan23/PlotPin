@@ -7,6 +7,7 @@
  * Same seed => byte-identical serialized output (asserted per fixture).
  */
 
+import { createHash } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -54,6 +55,11 @@ export function pick<T>(rand: () => number, values: readonly T[]): T {
 /** Stable serialization: fixed key order comes from construction order. */
 export function serializeDoc(doc: object): string {
   return `${JSON.stringify(doc, null, 2)}\n`;
+}
+
+/** SHA-256 hex digest of serialized fixture bytes (deterministic content identity). */
+export function sha256(serialized: string): string {
+  return createHash('sha256').update(serialized).digest('hex');
 }
 
 /** Convert a typed CampaignDoc to plain JSON (for schema-level testing). */

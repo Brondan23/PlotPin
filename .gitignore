@@ -28,7 +28,7 @@ tests/e2e/.tmp/
 playwright-report/
 test-results/
 
-# Generated fixtures + perf reports (regenerate with npm run fixture:f0|f1|f2 / bench:g4)
+# Generated fixtures + perf reports (regenerate with npm run fixture:f0..f4|f-leak / bench:g4)
 tests/fixtures/*.campaign.json
 tests/perf/reports/
 

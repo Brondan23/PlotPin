@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isPlayerVisible, type CampaignDoc } from '../../src/domain/campaign.js';
 import { parseCampaignJson } from '../../src/domain/load.js';
 import type { ValidationIssue } from '../../src/domain/schema.js';
-import { generateFCrashJsonCases } from '../fixtures/crashCases.js';
+import { generateFCrashManifest } from '../fixtures/crashCases.js';
 import { generateF0, serializeF0 } from '../fixtures/generateF0.js';
 import { F1_PLANTED, generateF1, serializeF1 } from '../fixtures/generateF1.js';
 import { must } from '../fixtures/shared.js';
@@ -112,8 +112,8 @@ describe('campaign parse stage (pp-00011)', () => {
     },
   );
 
-  for (const crashCase of generateFCrashJsonCases()) {
-    it(`rejects F-crash case "${crashCase.name}" cleanly`, () => {
+  for (const crashCase of generateFCrashManifest().jsonCases) {
+    it(`rejects F-crash JSON case "${crashCase.name}" cleanly`, () => {
       const result = parseCampaignJson(crashCase.text);
       expect(result.kind).toBe('rejected');
       if (result.kind !== 'rejected') return;

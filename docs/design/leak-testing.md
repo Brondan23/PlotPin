@@ -54,10 +54,16 @@ deliberately separate from `npm test` so the release gate can name its proof.
   decisive guard: render Player Mode against a store containing hidden entities and
   assert no hidden id reaches the DOM. Keep player files under a player-named path
   and extend `PlayerProjection` rather than importing GM selectors.
-- **F-leak is a generator, not yet a committed fixture.** pp-00016 serialises it into
-  `F-leak.campaign.json` plus a manifest. Until then the property sweep validates
-  each generated document in-process, so the corpus is deterministic and reviewed
-  even though the JSON file does not exist.
+- **F-leak follows the generated-artifact policy.** The versioned source is the
+  seeded generator (`tests/fixtures/leakCases.ts`) plus CLI
+  (`tests/fixtures/generateFLeak.ts` → `npm run fixture:f-leak`) and deterministic
+  manifest (`generateLeakManifest`: names + SHA-256 for the 50-document corpus);
+  generated `*.campaign.json` files stay gitignored (see `tests/fixtures/README.md`).
+  `tests/fixtures/fLeak.test.ts` validates every generated document against the
+  frozen schema and S3 integrity rules, and asserts manifest/determinism; LK9 sweeps
+  the same corpus. Ghost Preview is a runtime-only GM layer, not a schema field, so
+  F-leak covers the adversarial campaign visibility mixes and LK11/lint guards prove
+  the ghost container cannot cross into the projection.
 - **Panel visibility is derived with an S9 override.** A Panel is included iff at
   least one referencing Pin is player-visible (union rule) and the panel is not
   force-hidden (`(panel.playerVisible === undefined || panel.playerVisible === true)`). Absent derives; `false` force-hides even on a visible Pin; `true` is a no-op and never widens visibility. Per-panel
