@@ -22,6 +22,8 @@ src-tauri/gen/
 !.env.example
 
 # Campaign data created during dev/E2E (never commit real user data)
+/test_campaingn/
+/test_campaign/
 *.campaign.json.tmp
 campaign.lock
 tests/e2e/.tmp/
