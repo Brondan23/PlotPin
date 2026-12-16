@@ -19,6 +19,7 @@ const MAP: RasterMapRef = {
   imagePath: 'maps/overview.png',
   imageWidth: 8000,
   imageHeight: 6000,
+  initialView: { x: 4000, y: 3000, zoom: 0.5 },
 };
 
 const PNG: RasterAsset = {

@@ -34,11 +34,12 @@ export type ReadAsset = (basePath: string, relativePath: string) => Promise<Rast
 /**
  * The Map fields the raster seam needs — a structural projection of the domain's
  * `CampaignMap`. Declared as a `Pick` so this type drifts with `CampaignMap` instead
- * of silently disagreeing with it.
+ * of silently disagreeing with it. `initialView` carries the declared opening
+ * framing (see `initialView` in the schema); the surface applies it on `show`.
  */
 export type RasterMapRef = Pick<
   CampaignMap,
-  'id' | 'imagePath' | 'imageWidth' | 'imageHeight'
+  'id' | 'imagePath' | 'imageWidth' | 'imageHeight' | 'initialView'
 >;
 
 /** A raster that can be mounted as exactly one Leaflet layer. */

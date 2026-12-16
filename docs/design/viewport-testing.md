@@ -11,8 +11,9 @@ Seams under test (and what they miss):
 | `plotpin_core::read_asset` (AR) | containment, symlink escapes, media proof, base64 envelope | Tauri IPC transport |
 | `TauriStorageClient.readAsset` (RA) | payload shape, base64 decoding, typed failures | real core behaviour (stubbed `invoke`) |
 | `viewport/fullImageRasterSource` (RS) | declared-bounds contract, one read, URL lifecycle | real disk or IPC |
-| `viewport/leafletMapSurface` (MS) | one layer at a time, clear/destroy | real input handling (pp-00045) |
-| `ui/MapViewport` (MV) | load/clear ordering, stale-load release, failure surface | Leaflet internals |
+| `viewport/coordMapper` (CM) | scale↔zoom math, pixel→CRS.Simple, settle cache | DOM/Leaflet rendering |
+| `viewport/leafletMapSurface` (MS, PZ) | one layer at a time, clear/destroy, clamps, keyboard, settle events | real input handling (touch/pinch, pp-00084) |
+| `ui/MapViewport` (MV, FP) | load/clear ordering, stale-load release, failure surface, frame-path budget | Leaflet internals |
 | process-level E2E (VE) | full path: disk → core → adapter → seam → real layer | Tauri IPC transport only |
 
 ## Asset containment and read (`src-tauri/core/src/asset.rs`)
@@ -58,6 +59,32 @@ Seams under test (and what they miss):
 | MS3 | `clears the layer and treats a repeated clear as inert` | clear is idempotent |
 | MS4 | `destroys the map and leaves the container empty` | teardown removes the Leaflet instance |
 
+## Coordinate mapping (`tests/viewport/coordMapper.test.ts`)
+
+| Case | Test | Expectation |
+|---|---|---|
+| CM1 | `scale multiplier ↔ zoom > CM1 maps multipliers to log2 zoom levels at the exact boundaries` | 1x→zoom 0, 0.5x→−1, 2x→1; inverse round-trips |
+| CM2 | `scale multiplier ↔ zoom > CM2 clamps scales and zooms to the FR-1 0.1x–4x range` | 0.01x/16x clamp to 0.1x/4x; zoom clamped to [log2 0.1, 2] |
+| CM3 | `scale multiplier ↔ zoom > CM3 maps image pixels to CRS.Simple lat/lng with y flipped` | (0,0)→lat=height; y axis flipped; NaN falls back to 1x |
+| CM4 | `settled-view cache > CM4 bumps the transform version only on a changed settle` | settle bumps `transformVersion` only on change; per-Map versions; forget() drops entries |
+| CM5 | `settled-view cache > CM5 clamps the zoom recorded for a settled view` | recorded zoom clamped to [MIN_ZOOM, MAX_ZOOM] |
+| CM6 | `settled-view cache > CM6 rejects a non-finite center instead of caching NaN` | `NaN`/`Infinity` center throws RangeError; cache untouched |
+
+## Pan and zoom (`tests/viewport/leafletMapSurface.test.ts`)
+
+| Case | Test | Expectation |
+|---|---|---|
+| PZ1 | `Pan and zoom plumbing (pp-00045) > PZ1 applies the declared initial view: converted zoom and pixel-flipped center` | `setView` at `log2(initialView.zoom)`; lat = imageHeight − y |
+| PZ2 | `Pan and zoom plumbing (pp-00045) > PZ2 clamps to 0.1x–4x and never beyond` | `setZoom(±∞)` and repeated zoomIn/Out stop at the bounds |
+| PZ3 | `Pan and zoom plumbing (pp-00045) > PZ3 keeps fractional zoom levels instead of snapping` | `zoomSnap: 0`; −0.75 stays −0.75 |
+| PZ4 | `Pan and zoom plumbing (pp-00045) > PZ4 disables Leaflet built-ins the seam replaces` | keyboard/doubleClickZoom/boxZoom/animations/markerAnimation/inertia off; wheel + drag stay on |
+| PZ5 | `Pan and zoom plumbing (pp-00045) > PZ5 +/- zoom by one step and clamp at the bounds` | `+`/`=`/`-` step by `KEY_ZOOM_STEP`; clamped at both ends |
+| PZ6 | `Pan and zoom plumbing (pp-00045) > PZ6 Shift+Arrow pans by the seam delta and plain arrows do nothing` | Shift+Arrow pans by `KEY_PAN_DELTA_PX`; plain arrows are inert; default-prevented only for handled keys |
+| PZ7 | `Pan and zoom plumbing (pp-00045) > PZ7 pans by exactly the keyboard delta through the key handler` | Shift+ArrowRight moves the centre by exactly `KEY_PAN_DELTA_PX / 2^zoom`; lat unchanged |
+| PZ8 | `Pan and zoom plumbing (pp-00045) > PZ8 stops listening for keys after destroy` | keydown after destroy is inert |
+| PZ9 | `Pan and zoom plumbing (pp-00045) > PZ9 refreshes the mapper on moveend, never per move frame` | 25 `move` events never call `settle`; one `moveend` does |
+| PZ10 | `Pan and zoom plumbing (pp-00045) > PZ10 clamps a declared initialView above the maximum scale` | `initialView.zoom` of 16 mounts at MAX_ZOOM (4x) |
+
 ## React bridge (`tests/ui/MapViewport.test.tsx`)
 
 | Case | Test | Expectation |
@@ -67,6 +94,7 @@ Seams under test (and what they miss):
 | MV3 | `reports a read failure instead of mounting a broken raster` | failure is surfaced, not mounted |
 | MV4 | `clears the surface when the active Map goes away` | active-Map loss clears the layer |
 | MV5 | `releases a raster that resolves after unmount` | no mount after unmount, URL released |
+| FP1 | `MapViewport frame path (pp-00045) > FP1 does zero store, JSON or React work per frame; settles only on moveend` | 500 synthetic frames: no React commits, no store notify, no `JSON.parse`; one settle per `moveend`; `status.dirty` stays false |
 
 ## Process-level E2E (`tests/e2e/viewport/assetRead.e2e.test.ts`)
 

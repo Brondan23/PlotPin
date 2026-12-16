@@ -19,7 +19,13 @@ export function useRasterLoading(
     setFailed(false);
     if (!map || !basePath) return undefined;
 
-    const mapRef: RasterMapRef = { id: map.id, imagePath: map.imagePath, imageWidth: map.imageWidth, imageHeight: map.imageHeight };
+    const mapRef: RasterMapRef = {
+      id: map.id,
+      imagePath: map.imagePath,
+      imageWidth: map.imageWidth,
+      imageHeight: map.imageHeight,
+      initialView: { ...map.initialView },
+    };
     activeRef.current = true;
     mountedRef.current = null;
 
@@ -30,7 +36,7 @@ export function useRasterLoading(
           return;
         }
         mountedRef.current = raster;
-        surface.show(raster);
+        surface.show(raster, mapRef);
       },
       (error: unknown) => {
         if (!activeRef.current) return;
@@ -52,6 +58,9 @@ export function useRasterLoading(
     map?.imagePath,
     map?.imageWidth,
     map?.imageHeight,
+    map?.initialView.x,
+    map?.initialView.y,
+    map?.initialView.zoom,
     basePath,
     rasterSource,
     surfaceRef,

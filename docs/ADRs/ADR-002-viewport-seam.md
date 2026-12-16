@@ -64,6 +64,41 @@ the only door to it:
   involved, so the zero-network rule is unchanged.
 - `RasterSource.load`, `LoadedRaster.toTileLayer()` and the consumer signatures remain compatible with R1.4 (which swaps implementations); `LoadedRaster.release()` revokes the object URL once its layer is gone (idempotent).
 
+### Pan and zoom (pp-00045)
+
+`maps[].initialView.zoom` is a **scale multiplier** (1 = 100%; 0.5 = half size),
+not a Leaflet zoom level. The seam owns the conversion and the clamp; nothing
+outside `viewport/` does zoom arithmetic:
+
+- `zoom = log2(clamp(scale, 0.1, 4))` — i.e. `MIN_ZOOM = log2(0.1)`, `MAX_ZOOM = 2`.
+  Leaflet runs with `zoomSnap: 0` so fractional zoom survives (WebKitGTK reports
+  `Browser.any3d`, and Leaflet only honours `zoomSnap` then; the jsdom test suite
+  stubs `WebKitCSSMatrix` to exercise the fractional path).
+- `initialView.x`/`y` are image pixels, origin top-left, y down. The view is
+  applied as `setView([imageHeight - y, x], zoom)` — CRS.Simple, y axis flipped.
+- Built-in Leaflet interactions that would fight the seam are disabled:
+  `keyboard` (replaced by the seam handler below), `doubleClickZoom`,
+  `boxZoom`, `zoomAnimation`, `fadeAnimation`, `markerZoomAnimation`, and
+  drag `inertia` (settle stays deterministic). Wheel, pinch and drag stay on.
+- Keys on the focused map container: `+`/`=`/`-` zoom by `KEY_ZOOM_STEP` (0.5),
+  `Shift+Arrow` pans by `KEY_PAN_DELTA_PX` (80). Plain arrows are reserved for
+  the Pin cursor (pp-00047). `#83`-level accessibility work replaces this interim
+  focus target with the "Browse pins" proxy.
+- The frame path is unchanged: pan/zoom frames do no store, JSON or React work.
+  `CoordMapper` (`src/viewport/coordMapper.ts`) is the seam's settled-view cache;
+  it is refreshed only on `moveend` (Leaflet fires it synchronously from `setView`,
+  which is how `show()` settles the cache before returning), keyed per Map with a
+  `transformVersion` that bumps only when the view actually changed. `clear()`
+  forgets the cleared Map's entry. Overlays (#82) read the cache, never the frame path.
+- **Escape hatches.** `MapSurface` exposes `readonly mapper` (the settled-view cache)
+  and `readonly leaflet` (the Leaflet instance) for seam-internal consumers and
+  tests — the canvas overlay (#82) needs both. `ui/` must not read either; the seam
+  remains the only supported path into Leaflet for the rest of the app. There is no
+  lint gate for this yet; it is a contract, reviewed in PR review.
+- Interim focus target: the Leaflet container is `tabIndex=0`,
+  `role="region"`, `aria-label="Map view"`, with a `:focus-visible` outline;
+  pointerdown focuses it. This is deliberately minimal until pp-00047 lands.
+
 ### Tiling swap contract (R1.4, binding)
 
 Tiling is inside Stage 1 but deferred behind this seam (Tech Spec §7/§11,
