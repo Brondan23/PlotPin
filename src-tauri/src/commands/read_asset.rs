@@ -12,7 +12,8 @@ use plotpin_core::{AssetResponse, CoreError};
 #[tauri::command]
 pub async fn read_asset(dir: String, path: String) -> Result<AssetResponse, CoreError> {
     tauri::async_runtime::spawn_blocking(move || {
-        plotpin_core::read_asset(Path::new(&dir), &path).map(plotpin_core::AssetPayload::into_response)
+        plotpin_core::read_asset(Path::new(&dir), &path)
+            .map(plotpin_core::AssetPayload::into_response)
     })
     .await
     .map_err(|error| CoreError::IoFailure {
