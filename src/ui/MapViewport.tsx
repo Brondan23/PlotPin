@@ -9,9 +9,11 @@
  * identity, so editing unrelated Campaign state never reloads the image (FR-1: mode
  * switches re-project, never re-load).
  */
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { useRef, type ReactElement } from 'react';
 import { createLeafletMapSurface, type MapSurface } from '../viewport/leafletMapSurface.js';
-import type { LoadedRaster, RasterMapRef, RasterSource } from '../viewport/RasterSource.js';
+import type { RasterMapRef, RasterSource } from '../viewport/RasterSource.js';
+import { useLeafletSurface } from './hooks/useLeafletSurface.js';
+import { useRasterLoading } from './hooks/useRasterLoading.js';
 
 /** Shown instead of a mounted raster; the detail stays in the console for diagnosis. */
 const READ_FAILURE = "This Map's image could not be read from the Campaign folder.";
@@ -37,67 +39,15 @@ export function MapViewport({
   createSurface = createLeafletMapSurface,
 }: MapViewportProps): ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const surfaceRef = useRef<MapSurface | null>(null);
-  const [failed, setFailed] = useState(false);
+  const surfaceRef = useLeafletSurface(createSurface, containerRef);
 
-  const mapId = map?.id ?? null;
-  const imagePath = map?.imagePath ?? null;
-  const imageWidth = map?.imageWidth ?? 0;
-  const imageHeight = map?.imageHeight ?? 0;
-
-  useEffect(() => {
-    const container = containerRef.current;
-    if (container === null) return undefined;
-
-    const surface = createSurface(container);
-    surfaceRef.current = surface;
-    return () => {
-      surface.destroy();
-      surfaceRef.current = null;
-    };
-  }, [createSurface]);
-
-  useEffect(() => {
-    const surface = surfaceRef.current;
-    if (surface === null) return undefined;
-
-    setFailed(false);
-    if (mapId === null || imagePath === null || basePath === null) return undefined;
-
-    const mapRef: RasterMapRef = { id: mapId, imagePath, imageWidth, imageHeight };
-    let active = true;
-    let mounted: LoadedRaster | null = null;
-
-    void rasterSource.load(mapRef, basePath).then(
-      (raster) => {
-        if (!active) {
-          raster.release();
-          return;
-        }
-        mounted = raster;
-        surface.show(raster);
-      },
-      (error: unknown) => {
-        if (!active) return;
-        console.error('PlotPin could not read the Map image', error);
-        setFailed(true);
-      },
-    );
-
-    return () => {
-      active = false;
-      surface.clear();
-      if (mounted !== null) {
-        mounted.release();
-        mounted = null;
-      }
-    };
-  }, [mapId, imagePath, imageWidth, imageHeight, basePath, rasterSource]);
+  // Raster loading: mounted once, cleared on unmount, cleared when map changes
+  const { failed } = useRasterLoading(surfaceRef, rasterSource, map, basePath);
 
   return (
     <section className="map-surface" aria-label="Map">
       <div ref={containerRef} className="map-surface-canvas" />
-      {mapId === null || failed ? (
+      {map === null || failed ? (
         <p className="map-surface-hint" role={failed ? 'status' : undefined}>
           {failed ? READ_FAILURE : placeholder}
         </p>

@@ -114,6 +114,9 @@ async fn load_campaign(dir: PathBuf, state: State<AppState>) -> Result<LoadOutco
 #[tauri::command]
 async fn save_campaign(dir: PathBuf, json: String, state: State<AppState>)
   -> Result<SaveReceipt, CoreError>;
+
+#[tauri::command]
+async fn read_asset(dir: String, path: String) -> Result<AssetResponse, CoreError>;
 ```
 
 **Save pipeline (Rust, normative):**
@@ -209,12 +212,12 @@ imports `storage/`.
 // viewport/RasterSource.ts — the ONLY raster abstraction (R1.4 swap point)
 export interface RasterSource {
   readonly kind: "single-image" | "tiled";          // diagnostic only
-  load(map: MapRef, basePath: string): Promise<LoadedRaster>;
+  load(map: RasterMapRef, basePath: string): Promise<LoadedRaster>;
 }
 export interface LoadedRaster {
   width: number; height: number;                    // pixel space definition
-  drawAt?( /* for tiled: nothing — Leaflet L.GridLayer subclass */ ): never;
   toTileLayer(): L.Layer;                           // v1: L.ImageOverlay; v2: grid
+  release(): void;                                  // idempotent object-URL revocation
 }
 ```
 
@@ -361,7 +364,7 @@ Dependency-cruiser enforces this in CI; violations fail the build.
 | Risk | Severity | Mitigation |
 |---|---|---|
 | **Path traversal** via crafted `imagePath`/`assetPath` (a campaign folder is user-shareable data) | High | Double containment check (Rust canonicalize + TS allowlist); Rust rejects any resolved path outside `dir`; symlink escapes rejected; tested with adversarial fixtures |
-| **IPC as attack surface** | Medium | Tauri allowlist: only the 5 commands above exposed; args validated (`dir` must exist & be dir); no arbitrary `read_file` command, ever |
+| **IPC as attack surface** | Medium | Tauri allowlist: only the commands above exposed; args validated (`dir` must exist & be dir); no arbitrary `read_file` command, ever |
 | **XSS via panel markdown** | Medium | DOMPurify allowlist post-parse; no `dangerouslySetInnerHTML` outside the sanitized pipeline; image `src` allowlist; CSP forbids remote origins |
 | **Crash-injection gaps** (atomicity believed but not proven) | High | INV-1 property tests kill the process at injected syscalls across the pipeline ×100 permutations in CI (native harness, part of Stage 1 DoD) |
 | **Canvas hit-test drift** (marker visually here, clickable elsewhere) | Medium | Single shared `CoordMapper` — geometry used for draw and pick is identical by construction; golden-layout tests assert pixel equality |

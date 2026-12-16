@@ -11,6 +11,7 @@
  * the image and `[imageHeight, imageWidth]` the bottom-right.
  */
 import type { Layer } from 'leaflet';
+import type { CampaignMap } from '../domain/campaign.js';
 
 /** Raster media types a Campaign folder may contain (Tech Spec §4.1). */
 export type RasterMediaType = 'image/png' | 'image/jpeg' | 'image/webp';
@@ -31,17 +32,14 @@ export interface RasterAsset {
 export type ReadAsset = (basePath: string, relativePath: string) => Promise<RasterAsset>;
 
 /**
- * The Map fields the raster seam needs.
- *
- * Structurally the domain's `CampaignMap`; declared here so the viewport depends on
- * no domain module while callers can pass a Map unchanged.
+ * The Map fields the raster seam needs — a structural projection of the domain's
+ * `CampaignMap`. Declared as a `Pick` so this type drifts with `CampaignMap` instead
+ * of silently disagreeing with it.
  */
-export interface RasterMapRef {
-  readonly id: string;
-  readonly imagePath: string;
-  readonly imageWidth: number;
-  readonly imageHeight: number;
-}
+export type RasterMapRef = Pick<
+  CampaignMap,
+  'id' | 'imagePath' | 'imageWidth' | 'imageHeight'
+>;
 
 /** A raster that can be mounted as exactly one Leaflet layer. */
 export interface LoadedRaster {

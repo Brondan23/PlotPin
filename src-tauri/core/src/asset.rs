@@ -10,24 +10,66 @@
 
 use std::path::Path;
 
+use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine};
 use serde::Serialize;
 
 use crate::commit::open_campaign_dir;
 use crate::containment::validate_relative;
 use crate::error::CoreError;
 
-/// Media type for PNG rasters.
-pub const MEDIA_TYPE_PNG: &str = "image/png";
-/// Media type for JPEG rasters.
-pub const MEDIA_TYPE_JPEG: &str = "image/jpeg";
-/// Media type for WebP rasters.
-pub const MEDIA_TYPE_WEBP: &str = "image/webp";
+/// Supported raster media types.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MediaType {
+    Png,
+    Jpeg,
+    Webp,
+}
+
+impl MediaType {
+    /// The MIME media type string.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            MediaType::Png => "image/png",
+            MediaType::Jpeg => "image/jpeg",
+            MediaType::Webp => "image/webp",
+        }
+    }
+
+    /// Validate that `bytes` start with the signature this type promises.
+    pub fn matches(self, bytes: &[u8]) -> bool {
+        match self {
+            MediaType::Png => bytes.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
+            MediaType::Jpeg => bytes.starts_with(&[0xFF, 0xD8, 0xFF]),
+            MediaType::Webp => {
+                bytes.len() >= 12 && bytes.starts_with(b"RIFF") && &bytes[8..12] == b"WEBP"
+            }
+        }
+    }
+
+    /// Infer from a file extension (case-insensitive). Rejects unsupported.
+    pub fn from_extension(relative_path: &str) -> Result<MediaType, CoreError> {
+        let extension = Path::new(relative_path)
+            .extension()
+            .and_then(|value| value.to_str())
+            .map(str::to_ascii_lowercase);
+
+        match extension.as_deref() {
+            Some("png") => Ok(MediaType::Png),
+            Some("jpg" | "jpeg") => Ok(MediaType::Jpeg),
+            Some("webp") => Ok(MediaType::Webp),
+            other => Err(CoreError::invalid_path(format!(
+                "unsupported asset type {}: {relative_path}",
+                other.map_or("<none>".to_owned(), |value| format!(".{value}"))
+            ))),
+        }
+    }
+}
 
 /// One contained asset read: bytes plus the media type proven by their signature.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssetPayload {
     /// One of the three supported `image/*` media types.
-    pub media_type: &'static str,
+    pub media_type: MediaType,
     pub data: Vec<u8>,
 }
 
@@ -47,10 +89,26 @@ impl AssetPayload {
     /// Convert into the IPC payload, encoding the bytes exactly once.
     pub fn into_response(self) -> AssetResponse {
         AssetResponse {
-            media_type: self.media_type,
-            data_base64: base64_encode(&self.data),
+            media_type: self.media_type.as_str(),
+            data_base64: BASE64_STANDARD.encode(&self.data),
         }
     }
+}
+
+/// Resolve a Campaign-relative asset path inside `root` and confirm it stays
+/// inside the campaign folder. Returns the canonical path on success.
+fn resolve_within(root: &Path, relative: &str) -> Result<std::path::PathBuf, CoreError> {
+    validate_relative(relative)?;
+
+    let resolved = root.join(relative).canonicalize().map_err(|error| {
+        CoreError::invalid_path(format!("asset cannot be read ({relative}): {error}"))
+    })?;
+    if !resolved.starts_with(root) {
+        return Err(CoreError::invalid_path(format!(
+            "asset path escapes the campaign folder: {relative}"
+        )));
+    }
+    Ok(resolved)
 }
 
 /// Read one Campaign-relative raster asset.
@@ -61,25 +119,20 @@ impl AssetPayload {
 /// containment rule holds for every caller.
 pub fn read_asset(dir: &Path, relative_path: &str) -> Result<AssetPayload, CoreError> {
     let root = open_campaign_dir(dir)?;
-    let media_type = media_type_for(relative_path)?;
-    validate_relative(relative_path)?;
 
-    let resolved = root.join(relative_path).canonicalize().map_err(|error| {
-        CoreError::invalid_path(format!("asset cannot be read ({relative_path}): {error}"))
-    })?;
-    if !resolved.starts_with(&root) {
-        return Err(CoreError::invalid_path(format!(
-            "asset path escapes the campaign folder: {relative_path}"
-        )));
-    }
+    // Containment first: reject escapes before inspecting the extension.
+    let resolved = resolve_within(&root, relative_path)?;
+
     if !resolved.is_file() {
         return Err(CoreError::invalid_path(format!(
             "asset path is not a file: {relative_path}"
         )));
     }
 
+    let media_type = MediaType::from_extension(relative_path)?;
     let data = std::fs::read(&resolved).map_err(|error| CoreError::io("read-asset", &error))?;
-    if !matches_signature(media_type, &data) {
+
+    if !media_type.matches(&data) {
         return Err(CoreError::invalid_path(format!(
             "asset content does not match its extension: {relative_path}"
         )));
@@ -88,73 +141,14 @@ pub fn read_asset(dir: &Path, relative_path: &str) -> Result<AssetPayload, CoreE
     Ok(AssetPayload { media_type, data })
 }
 
-/// Map a supported extension to its media type; anything else is rejected.
-fn media_type_for(relative_path: &str) -> Result<&'static str, CoreError> {
-    let extension = Path::new(relative_path)
-        .extension()
-        .and_then(|value| value.to_str())
-        .map(str::to_ascii_lowercase);
-
-    match extension.as_deref() {
-        Some("png") => Ok(MEDIA_TYPE_PNG),
-        Some("jpg" | "jpeg") => Ok(MEDIA_TYPE_JPEG),
-        Some("webp") => Ok(MEDIA_TYPE_WEBP),
-        other => Err(CoreError::invalid_path(format!(
-            "unsupported asset type {}: {relative_path}",
-            other.map_or("<none>".to_owned(), |value| format!(".{value}"))
-        ))),
-    }
-}
-
-/// True when the leading bytes carry the signature the extension promises.
-fn matches_signature(media_type: &str, data: &[u8]) -> bool {
-    match media_type {
-        MEDIA_TYPE_PNG => data.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]),
-        MEDIA_TYPE_JPEG => data.starts_with(&[0xFF, 0xD8, 0xFF]),
-        MEDIA_TYPE_WEBP => data.len() >= 12 && data.starts_with(b"RIFF") && &data[8..12] == b"WEBP",
-        _ => false,
-    }
-}
-
-/// Standard base64 with padding, hand-rolled to keep the core dependency-free.
-fn base64_encode(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-    let mut encoded = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let first = chunk[0];
-        let second = chunk.get(1).copied();
-        let third = chunk.get(2).copied();
-
-        encoded.push(ALPHABET[(first >> 2) as usize] as char);
-        encoded.push(
-            ALPHABET[(((first & 0b0000_0011) << 4) | (second.unwrap_or(0) >> 4)) as usize] as char,
-        );
-        match second {
-            Some(second) => encoded.push(
-                ALPHABET[(((second & 0b0000_1111) << 2) | (third.unwrap_or(0) >> 6)) as usize]
-                    as char,
-            ),
-            None => encoded.push('='),
-        }
-        match third {
-            Some(third) => encoded.push(ALPHABET[(third & 0b0011_1111) as usize] as char),
-            None => encoded.push('='),
-        }
-    }
-    encoded
-}
-
 #[cfg(test)]
 mod tests {
+    use base64::Engine;
     use std::fs;
     use std::path::{Path, PathBuf};
-
     use tempfile::TempDir;
 
-    use super::{
-        base64_encode, read_asset, AssetPayload, MEDIA_TYPE_JPEG, MEDIA_TYPE_PNG, MEDIA_TYPE_WEBP,
-    };
+    use super::{read_asset, AssetPayload, MediaType, BASE64_STANDARD};
     use crate::error::CoreError;
 
     const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
@@ -192,7 +186,7 @@ mod tests {
         write_asset(&root, "maps/barovia/overview.png", PNG);
 
         let payload = read(&root, "maps/barovia/overview.png").expect("png read");
-        assert_eq!(payload.media_type, MEDIA_TYPE_PNG);
+        assert_eq!(payload.media_type, MediaType::Png);
         assert_eq!(payload.data, PNG);
     }
 
@@ -205,15 +199,15 @@ mod tests {
 
         assert_eq!(
             read(&root, "maps/photo.jpg").expect("jpg").media_type,
-            MEDIA_TYPE_JPEG
+            MediaType::Jpeg
         );
         assert_eq!(
             read(&root, "maps/photo.jpeg").expect("jpeg").media_type,
-            MEDIA_TYPE_JPEG
+            MediaType::Jpeg
         );
         assert_eq!(
             read(&root, "maps/scan.WEBP").expect("webp").media_type,
-            MEDIA_TYPE_WEBP
+            MediaType::Webp
         );
     }
 
@@ -311,14 +305,14 @@ mod tests {
 
     #[test]
     fn ar12_base64_matches_known_vectors() {
-        assert_eq!(base64_encode(b""), "");
-        assert_eq!(base64_encode(b"f"), "Zg==");
-        assert_eq!(base64_encode(b"fo"), "Zm8=");
-        assert_eq!(base64_encode(b"foo"), "Zm9v");
-        assert_eq!(base64_encode(b"foob"), "Zm9vYg==");
-        assert_eq!(base64_encode(b"fooba"), "Zm9vYmE=");
-        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
-        assert_eq!(base64_encode(&[0x00, 0xFF, 0x10]), "AP8Q");
+        assert_eq!(BASE64_STANDARD.encode(b""), "");
+        assert_eq!(BASE64_STANDARD.encode(b"f"), "Zg==");
+        assert_eq!(BASE64_STANDARD.encode(b"fo"), "Zm8=");
+        assert_eq!(BASE64_STANDARD.encode(b"foo"), "Zm9v");
+        assert_eq!(BASE64_STANDARD.encode(b"foob"), "Zm9vYg==");
+        assert_eq!(BASE64_STANDARD.encode(b"fooba"), "Zm9vYmE=");
+        assert_eq!(BASE64_STANDARD.encode(b"foobar"), "Zm9vYmFy");
+        assert_eq!(BASE64_STANDARD.encode(&[0x00, 0xFF, 0x10]), "AP8Q");
     }
 
     #[test]
@@ -327,7 +321,7 @@ mod tests {
         write_asset(&root, "maps/image.png", PNG);
 
         let response = read(&root, "maps/image.png").expect("read").into_response();
-        assert_eq!(response.media_type, MEDIA_TYPE_PNG);
-        assert_eq!(base64_encode(PNG), response.data_base64);
+        assert_eq!(response.media_type, "image/png");
+        assert_eq!(BASE64_STANDARD.encode(PNG), response.data_base64);
     }
 }

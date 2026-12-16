@@ -13,7 +13,7 @@ const storage = createTauriStorageClient();
  * bytes are read (Architecture Doc §5.3). Reads stay inside the Campaign folder.
  */
 const rasterSource = createFullImageRasterSource({
-  readAsset: (basePath, relativePath) => storage.readAsset(basePath, relativePath),
+  readAsset: storage.readAsset.bind(storage),
 });
 
 /** Quit is a window close: no save, no campaign load, nothing written. */

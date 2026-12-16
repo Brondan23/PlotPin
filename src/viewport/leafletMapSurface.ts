@@ -31,6 +31,8 @@ export function createLeafletMapSurface(container: HTMLElement): MapSurface {
     crs: CRS.Simple,
     zoomControl: false,
     attributionControl: false,
+    minZoom: 0,
+    maxZoom: 20,
   });
   let overlay: Layer | null = null;
 

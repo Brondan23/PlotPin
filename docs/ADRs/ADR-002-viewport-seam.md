@@ -62,8 +62,7 @@ the only door to it:
   from the Map's declared pixel dimensions, and revokes the URL through
   `LoadedRaster.release()`. No fetch, no sockets and no Tauri asset protocol is
   involved, so the zero-network rule is unchanged.
-- `RasterSource.load`, `LoadedRaster.toTileLayer()` and the consumer signatures are
-  unchanged by this addition; R1.4 remains a swap behind the same interface.
+- `RasterSource.load`, `LoadedRaster.toTileLayer()` and the consumer signatures remain compatible with R1.4 (which swaps implementations); `LoadedRaster.release()` revokes the object URL once its layer is gone (idempotent).
 
 ### Tiling swap contract (R1.4, binding)
 
