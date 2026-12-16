@@ -312,7 +312,7 @@ mod tests {
         assert_eq!(BASE64_STANDARD.encode(b"foob"), "Zm9vYg==");
         assert_eq!(BASE64_STANDARD.encode(b"fooba"), "Zm9vYmE=");
         assert_eq!(BASE64_STANDARD.encode(b"foobar"), "Zm9vYmFy");
-        assert_eq!(BASE64_STANDARD.encode(&[0x00, 0xFF, 0x10]), "AP8Q");
+        assert_eq!(BASE64_STANDARD.encode([0x00, 0xFF, 0x10]), "AP8Q");
     }
 
     #[test]
