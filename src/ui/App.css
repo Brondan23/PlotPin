@@ -78,13 +78,29 @@ body {
 }
 
 .map-surface {
-  display: grid;
-  place-items: center;
+  position: relative;
+  overflow: hidden;
   background:
     linear-gradient(var(--surface-2) 1px, transparent 1px),
     linear-gradient(90deg, var(--surface-2) 1px, transparent 1px),
     var(--surface-0);
   background-size: 40px 40px;
+}
+
+.map-surface-canvas {
+  position: absolute;
+  inset: 0;
+}
+
+.map-surface-hint {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  pointer-events: none;
 }
 
 .inspector {

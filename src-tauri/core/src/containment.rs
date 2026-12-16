@@ -58,6 +58,26 @@ fn referenced_asset_paths(doc: &Value) -> Vec<(String, &str)> {
 }
 
 fn check_one(root: &Path, raw: &str) -> Result<(), CoreError> {
+    validate_relative(raw)?;
+
+    let canonical = deepest_existing_ancestor(&root.join(Path::new(raw)))
+        .ok_or_else(|| CoreError::invalid_path(format!("asset path cannot be resolved: {raw}")))?;
+
+    if !canonical.starts_with(root) {
+        return Err(CoreError::invalid_path(format!(
+            "asset path escapes the campaign folder: {raw}"
+        )));
+    }
+
+    Ok(())
+}
+
+/// Validate the portable grammar of one Campaign-relative asset path.
+///
+/// This is the syntactic half of containment: a relative path with `/` separators,
+/// no Windows prefix and no parent-directory segment. Callers that touch the disk
+/// still canonicalize afterwards, because only that catches a symlink escape.
+pub(crate) fn validate_relative(raw: &str) -> Result<(), CoreError> {
     if raw.is_empty() {
         return Err(CoreError::invalid_path("asset path is empty"));
     }
@@ -92,15 +112,6 @@ fn check_one(root: &Path, raw: &str) -> Result<(), CoreError> {
             }
             Component::CurDir | Component::Normal(_) => {}
         }
-    }
-
-    let canonical = deepest_existing_ancestor(&root.join(relative))
-        .ok_or_else(|| CoreError::invalid_path(format!("asset path cannot be resolved: {raw}")))?;
-
-    if !canonical.starts_with(root) {
-        return Err(CoreError::invalid_path(format!(
-            "asset path escapes the campaign folder: {raw}"
-        )));
     }
 
     Ok(())

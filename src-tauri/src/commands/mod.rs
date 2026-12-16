@@ -2,4 +2,5 @@
 
 pub mod load_campaign;
 pub mod lock;
+pub mod read_asset;
 pub mod save_campaign;

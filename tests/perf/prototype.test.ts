@@ -32,8 +32,8 @@ describe('pp-00002 prototype quarantine', () => {
       scripts?: Record<string, string>;
     };
     expect(pkg.private).toBe(true);
-    // Leaflet + Playwright are spike-local, never root/production deps.
-    expect(read('package.json')).not.toContain('"leaflet"');
+    // Leaflet is a production dependency since the Viewport Seam (pp-00044); the
+    // spike's browser automation stays spike-local.
     expect(read('package.json')).not.toContain('"playwright"');
   });
 

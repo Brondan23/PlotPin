@@ -114,6 +114,9 @@ async fn load_campaign(dir: PathBuf, state: State<AppState>) -> Result<LoadOutco
 #[tauri::command]
 async fn save_campaign(dir: PathBuf, json: String, state: State<AppState>)
   -> Result<SaveReceipt, CoreError>;
+
+#[tauri::command]
+async fn read_asset(dir: String, path: String) -> Result<AssetResponse, CoreError>;
 ```
 
 **Save pipeline (Rust, normative):**
@@ -162,6 +165,14 @@ export interface StorageClient {
   // guard, INV-2); pp-00012 implements this client.
   save(dir: string, json: string): Promise<SaveReceipt>;
   restoreBackup(dir: string): Promise<RestoreReceipt>;     // bak → live; corrupt evidence preserved
+  // Contained raster read for the Viewport Seam (pp-00044). The Rust core proves
+  // containment and media type; TS receives bytes only, never a filesystem path.
+  readAsset(dir: string, path: string): Promise<AssetBytes>;
+}
+
+interface AssetBytes {
+  mediaType: "image/png" | "image/jpeg" | "image/webp";
+  bytes: Uint8Array;                                // base64-decoded IPC payload
 }
 
 type LoadOutcome =
@@ -186,16 +197,27 @@ not a mutation: the caller must confirm before `restoreBackup` writes anything.
 Test doubles: `InMemoryStorageClient` (unit), the real client via Tauri
 (integration/E2E).
 
+`readAsset` is deliberately narrower than the document loader: the caller names a
+Campaign-relative path, and the core (`plotpin_core::read_asset`) re-validates it
+with the same grammar and containment rule the save pipeline applies, then resolves
+symlinks and requires the bytes to carry the signature their extension promises.
+Unsupported types, traversal, symlink escapes and missing files reject with a typed
+`InvalidPath`. The command returns `{ mediaType, dataBase64 }` so the Tauri shell and
+the process-level probe share one JSON envelope; the adapter decodes it once per Map
+load, never on the frame path. The Viewport Seam receives the bytes through an
+injected reader port, so `ui/` never imports image-loading code and `viewport/` never
+imports `storage/`.
+
 ```typescript
 // viewport/RasterSource.ts — the ONLY raster abstraction (R1.4 swap point)
 export interface RasterSource {
   readonly kind: "single-image" | "tiled";          // diagnostic only
-  load(map: MapRef, basePath: string): Promise<LoadedRaster>;
+  load(map: RasterMapRef, basePath: string): Promise<LoadedRaster>;
 }
 export interface LoadedRaster {
   width: number; height: number;                    // pixel space definition
-  drawAt?( /* for tiled: nothing — Leaflet L.GridLayer subclass */ ): never;
   toTileLayer(): L.Layer;                           // v1: L.ImageOverlay; v2: grid
+  release(): void;                                  // idempotent object-URL revocation
 }
 ```
 
@@ -342,7 +364,7 @@ Dependency-cruiser enforces this in CI; violations fail the build.
 | Risk | Severity | Mitigation |
 |---|---|---|
 | **Path traversal** via crafted `imagePath`/`assetPath` (a campaign folder is user-shareable data) | High | Double containment check (Rust canonicalize + TS allowlist); Rust rejects any resolved path outside `dir`; symlink escapes rejected; tested with adversarial fixtures |
-| **IPC as attack surface** | Medium | Tauri allowlist: only the 5 commands above exposed; args validated (`dir` must exist & be dir); no arbitrary `read_file` command, ever |
+| **IPC as attack surface** | Medium | Tauri allowlist: only the commands above exposed; args validated (`dir` must exist & be dir); no arbitrary `read_file` command, ever |
 | **XSS via panel markdown** | Medium | DOMPurify allowlist post-parse; no `dangerouslySetInnerHTML` outside the sanitized pipeline; image `src` allowlist; CSP forbids remote origins |
 | **Crash-injection gaps** (atomicity believed but not proven) | High | INV-1 property tests kill the process at injected syscalls across the pipeline ×100 permutations in CI (native harness, part of Stage 1 DoD) |
 | **Canvas hit-test drift** (marker visually here, clickable elsewhere) | Medium | Single shared `CoordMapper` — geometry used for draw and pick is identical by construction; golden-layout tests assert pixel equality |

@@ -41,6 +41,29 @@ A single canvas overlay with rbush hit-testing is the rendering strategy (F2,
 imperative ref/bridge; React drives authoring through commands, Leaflet drives
 viewport through events.
 
+### Contained asset read (pp-00044, binding)
+
+The Campaign folder stays the only source of image bytes, and the Storage Seam stays
+the only door to it:
+
+- `StorageClient.readAsset(dir, path) -> { mediaType, bytes }` is the consumer-facing
+  contract. The Rust core (`read_asset`) re-applies the asset-path grammar, rejects
+  absolute/drive/UNC paths and parent-directory segments, canonicalizes the resolved
+  file so a symlink escape is caught, requires a regular file, and requires the bytes
+  to carry the signature of PNG, JPEG or WebP. Anything else is a typed `InvalidPath`.
+- The IPC payload is `{ mediaType, dataBase64 }`. Base64 keeps one identical envelope
+  for the Tauri shell and the process-level probe (which speaks JSON lines); the
+  WebView decodes it once per Map load, never on the frame path.
+- The Viewport Seam receives an injected `ReadAsset` port rather than importing the
+  Storage Seam, so `viewport/` still depends on domain types only and `ui/` never
+  imports image-loading code.
+- The v1 full-image source converts the bytes into a local object URL
+  (`Blob` → `URL.createObjectURL`), mounts one `L.ImageOverlay` with bounds derived
+  from the Map's declared pixel dimensions, and revokes the URL through
+  `LoadedRaster.release()`. No fetch, no sockets and no Tauri asset protocol is
+  involved, so the zero-network rule is unchanged.
+- `RasterSource.load`, `LoadedRaster.toTileLayer()` and the consumer signatures remain compatible with R1.4 (which swaps implementations); `LoadedRaster.release()` revokes the object URL once its layer is gone (idempotent).
+
 ### Tiling swap contract (R1.4, binding)
 
 Tiling is inside Stage 1 but deferred behind this seam (Tech Spec §7/§11,

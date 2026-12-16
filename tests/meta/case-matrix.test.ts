@@ -49,6 +49,12 @@ const MATRIX_DOCS: readonly MatrixDoc[] = [
     label: 'leak',
     minimum: leakMatrixFloor(),
   },
+  {
+    // 39 documented rows for the Viewport Seam's first slice (pp-00044).
+    path: join(REPO_ROOT, 'docs/design/viewport-testing.md'),
+    label: 'viewport',
+    minimum: 38,
+  },
 ];
 
 const MATRIX_ROW = /^\|\s*([A-Z]{2}\d{1,3})\s*\|/;

@@ -121,6 +121,21 @@ fn handle_request(gate: &SaveGate, request: &str) -> Value {
                 Err(error) => json!({ "ok": false, "error": error }),
             }
         }
+        Some("read_asset") => {
+            let args = request.get("args").cloned().unwrap_or(Value::Null);
+            let dir = match args.get("dir").and_then(Value::as_str) {
+                Some(dir) => PathBuf::from(dir),
+                None => return json!({ "ok": false, "error": transport("missing args.dir") }),
+            };
+            let path = match args.get("path").and_then(Value::as_str) {
+                Some(path) => path.to_owned(),
+                None => return json!({ "ok": false, "error": transport("missing args.path") }),
+            };
+            match plotpin_core::read_asset(&dir, &path) {
+                Ok(payload) => json!({ "ok": true, "data": payload.into_response() }),
+                Err(error) => json!({ "ok": false, "error": error }),
+            }
+        }
         other => json!({
             "ok": false,
             "error": transport(&format!("unknown command: {other:?}")),
