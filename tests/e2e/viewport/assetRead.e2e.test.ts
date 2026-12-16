@@ -7,7 +7,7 @@
  * full-image raster seam → real Leaflet surface. Only the Tauri IPC transport is
  * absent (the probe supplies the same command envelope).
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { ImageOverlay } from 'leaflet';
 import { describe, expect, it } from 'vitest';
@@ -180,5 +180,24 @@ describe('viewport asset read E2E', () => {
     expect(bounds.getNorth()).toBe(map.imageHeight);
     expect(bounds.getEast()).toBe(map.imageWidth);
     raster.release();
+  });
+
+  it('VE7 rejects a symlink escape through the real core', () => {
+    if (process.platform === 'win32') {
+      return; // symlink escapes are a Unix concern
+    }
+
+    const dir = makeCampaignDir();
+    const outside = makeCampaignDir();
+    seedBytes(outside, 'secret.png', PNG_BYTES);
+
+    // Create a symlink inside the campaign folder pointing outside it.
+    symlinkSync(outside, join(dir, 'escape'));
+
+    return readFailureOf(() =>
+      createProbeStorageClient().readAsset(dir, 'escape/secret.png'),
+    ).then((failure) => {
+      expect(failure.failure.kind).toBe('InvalidPath');
+    });
   });
 });

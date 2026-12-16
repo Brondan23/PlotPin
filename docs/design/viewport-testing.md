@@ -81,3 +81,4 @@ Tauri IPC transport is the only untested hop.
 | VE4 | `rejects bytes that contradict the declared raster type` | media proof end to end |
 | VE5 | `rejects an unsupported raster type` | extension gate end to end |
 | VE6 | `keeps the declared pixel bounds on the mounted layer` | declared dimensions reach the layer |
+| VE7 | `rejects a symlink escape through the real core` | containment enforced end to end |
