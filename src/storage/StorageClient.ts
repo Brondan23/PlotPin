@@ -79,6 +79,16 @@ export interface RestoreReceipt {
   readonly corruptFile: string | null;
 }
 
+/** Raster media types the Campaign folder may contain (Tech Spec §4.1). */
+export type AssetMediaType = 'image/png' | 'image/jpeg' | 'image/webp';
+
+/** One contained asset read: bytes plus the media type the core proved. */
+export interface AssetBytes {
+  readonly mediaType: AssetMediaType;
+  /** ArrayBuffer-backed so the viewport seam can hand it to a Blob unchanged. */
+  readonly bytes: Uint8Array<ArrayBuffer>;
+}
+
 export interface StorageClient {
   /**
    * Persist `json` as `<dir>/campaign.json`.
@@ -102,6 +112,15 @@ export interface StorageClient {
    * The previous live file is preserved as `campaign.json.corrupt-<ts>` first.
    */
   restoreBackup(dir: string): Promise<RestoreReceipt>;
+
+  /**
+   * Read one Campaign-relative raster asset (Architecture Doc §5.3).
+   *
+   * The Rust core owns containment and media-type validation, so a path that
+   * traverses, escapes through a symlink or names an unsupported type rejects with
+   * `StorageError`. The Viewport Seam receives bytes, never a filesystem path.
+   */
+  readAsset(dir: string, path: string): Promise<AssetBytes>;
 }
 
 export type { StorageError };

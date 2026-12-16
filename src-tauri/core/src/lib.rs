@@ -13,6 +13,7 @@
 //! The TypeScript domain loader keeps its own integrity check as a drift detector
 //! before hydrating. See `docs/design/persistence-testing.md` for the case matrix.
 
+mod asset;
 mod atomic_write;
 mod commit;
 mod containment;
@@ -31,6 +32,7 @@ mod validation;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
+pub use asset::{read_asset, AssetPayload, AssetResponse};
 pub use atomic_write::{save_campaign, SaveReceipt};
 pub use error::CoreError;
 pub use gate::SaveGate;

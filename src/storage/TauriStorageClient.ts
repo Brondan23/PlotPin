@@ -10,6 +10,8 @@
  */
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import type {
+  AssetBytes,
+  AssetMediaType,
   LoadOutcome,
   LockStatus,
   RestoreReceipt,
@@ -24,6 +26,13 @@ export type Invoke = (command: string, args?: Record<string, unknown>) => Promis
 const SAVE_COMMAND = 'save_campaign';
 const LOAD_COMMAND = 'load_campaign';
 const RESTORE_COMMAND = 'restore_campaign_backup';
+const READ_ASSET_COMMAND = 'read_asset';
+
+const RENDERABLE_MEDIA_TYPES: ReadonlySet<string> = new Set<AssetMediaType>([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+]);
 
 export interface TauriStorageClientOptions {
   /** Defaults to Tauri's `invoke`; tests inject a double. */
@@ -45,6 +54,10 @@ export function createTauriStorageClient(options: TauriStorageClientOptions = {}
     async restoreBackup(dir) {
       const response = await call(invoke, RESTORE_COMMAND, { dir });
       return toRestoreReceipt(response);
+    },
+    async readAsset(dir, path) {
+      const response = await call(invoke, READ_ASSET_COMMAND, { dir, path });
+      return toAssetBytes(response);
     },
   };
 }
@@ -129,6 +142,45 @@ function toRestoreReceipt(response: unknown): RestoreReceipt {
         ? null
         : readString(candidate, 'corruptFile', RESTORE_COMMAND),
   };
+}
+
+function toAssetBytes(response: unknown): AssetBytes {
+  const candidate = asObject(response, READ_ASSET_COMMAND);
+  const mediaType = candidate['mediaType'];
+  if (!isAssetMediaType(mediaType)) {
+    throw transport(
+      `${READ_ASSET_COMMAND} returned an unsupported media type: ${JSON.stringify(mediaType)}`,
+    );
+  }
+
+  const encoded = candidate['dataBase64'];
+  if (typeof encoded !== 'string' || encoded.length === 0) {
+    throw transport(
+      `${READ_ASSET_COMMAND} payload has no usable dataBase64: ${JSON.stringify(encoded)}`,
+    );
+  }
+
+  return { mediaType, bytes: decodeBase64(encoded) };
+}
+
+function isAssetMediaType(value: unknown): value is AssetMediaType {
+  return typeof value === 'string' && RENDERABLE_MEDIA_TYPES.has(value);
+}
+
+/** Decode the core's base64 envelope; a malformed string is a transport fault. */
+function decodeBase64(encoded: string): Uint8Array<ArrayBuffer> {
+  let binary: string;
+  try {
+    binary = atob(encoded);
+  } catch {
+    throw transport(`${READ_ASSET_COMMAND} payload is not valid base64`);
+  }
+
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) {
+    bytes[index] = binary.charCodeAt(index);
+  }
+  return bytes;
 }
 
 function readLock(value: unknown): LockStatus {

@@ -162,6 +162,14 @@ export interface StorageClient {
   // guard, INV-2); pp-00012 implements this client.
   save(dir: string, json: string): Promise<SaveReceipt>;
   restoreBackup(dir: string): Promise<RestoreReceipt>;     // bak → live; corrupt evidence preserved
+  // Contained raster read for the Viewport Seam (pp-00044). The Rust core proves
+  // containment and media type; TS receives bytes only, never a filesystem path.
+  readAsset(dir: string, path: string): Promise<AssetBytes>;
+}
+
+interface AssetBytes {
+  mediaType: "image/png" | "image/jpeg" | "image/webp";
+  bytes: Uint8Array;                                // base64-decoded IPC payload
 }
 
 type LoadOutcome =
@@ -185,6 +193,17 @@ takeover stays an explicit command (pp-00013). A `recoverable` outcome is an off
 not a mutation: the caller must confirm before `restoreBackup` writes anything.
 Test doubles: `InMemoryStorageClient` (unit), the real client via Tauri
 (integration/E2E).
+
+`readAsset` is deliberately narrower than the document loader: the caller names a
+Campaign-relative path, and the core (`plotpin_core::read_asset`) re-validates it
+with the same grammar and containment rule the save pipeline applies, then resolves
+symlinks and requires the bytes to carry the signature their extension promises.
+Unsupported types, traversal, symlink escapes and missing files reject with a typed
+`InvalidPath`. The command returns `{ mediaType, dataBase64 }` so the Tauri shell and
+the process-level probe share one JSON envelope; the adapter decodes it once per Map
+load, never on the frame path. The Viewport Seam receives the bytes through an
+injected reader port, so `ui/` never imports image-loading code and `viewport/` never
+imports `storage/`.
 
 ```typescript
 // viewport/RasterSource.ts — the ONLY raster abstraction (R1.4 swap point)
