@@ -223,6 +223,42 @@ export interface LoadedRaster {
 
 The single secret the Viewport Seam protects: **nothing outside `viewport/` knows whether the map is one image or ten thousand tiles.** `CoordMapper` (screen ⇄ map-pixel ⇄ marker geometry) is the second export of the seam and owns *all* arithmetic — no component ever multiplies by zoom factors itself. This is where T1–T4 (transform-never-in-render-path) is enforceable by lint rule: `CoordMapper` results are cached per `(mapId, transformVersion)` and recomputed only on `moveend`-class events.
 
+```typescript
+// viewport/coordMapper.ts — pan/zoom (pp-00045)
+export const MIN_SCALE = 0.1;                 // FR-1: 0.1x–4x
+export const MAX_SCALE = 4;
+export const MIN_ZOOM = Math.log2(MIN_SCALE);
+export const MAX_ZOOM = Math.log2(MAX_SCALE);
+export const KEY_ZOOM_STEP = 0.5;             // zoom levels per +/- keypress
+export const KEY_PAN_DELTA_PX = 80;           // Shift+Arrow pan distance
+
+export function scaleToZoom(scale: number): number;   // clamped log2
+export function zoomToScale(zoom: number): number;
+export function pixelToLatLng(x: number, y: number, imageHeight: number): [number, number];
+
+// Settled-view cache; refreshed on moveend / show, never per frame.
+export interface CoordMapper {
+  settle(mapId: string, center: readonly [number, number], zoom: number): SettledView;
+  get(mapId: string): SettledView | null;     // null until the first settle
+  forget(mapId?: string): void;               // all maps when omitted
+}
+// SettledView = { mapId, transformVersion, center: [lat, lng], zoom, scale }.
+// transformVersion bumps only when the settled view actually changed.
+```
+
+Pan/zoom for the active Map is wired inside the seam (`leafletMapSurface.ts`):
+it applies `maps[].initialView` (`zoom` is a scale multiplier → `log2`), clamps to
+0.1x–4x with `zoomSnap: 0`, disables Leaflet's built-in keyboard / double-click /
+box-zoom / zoom-fade animations / drag inertia, and owns the keyboard handler
+(`+` / `-` zoom, Shift+Arrow pan; plain arrows are reserved for the Pin cursor,
+pp-00047). The frame path performs no store, JSON or React work; only `moveend`
+refreshes the settled-view cache.
+
+`MapSurface` also exposes two read-only escape hatches for seam-internal consumers
+and tests: `readonly mapper` (the settled-view cache) and `readonly leaflet` (the
+Leaflet instance) — the canvas overlay (pp-00047) needs both. `ui/` must not read
+either; the seam is the only supported path into Leaflet for the rest of the app.
+
 ### 5.4 `.bak` rotation — precise semantics (D15 hardened)
 
 Rotation semantics are normative in **Technical Specification §5.4**. Implementation
@@ -284,12 +320,12 @@ Domain I/O entry points in `src/domain/`: `parseCampaignJson()` is load stage 1 
 ```
 pointermove/wheel → Leaflet internal → canvas redraw
      (zero React, zero store reads, zero JSON)
-map "moveend"     → CoordMapper recompute (cached)
-                 → store.ui.viewportRatio = … (throttled, non-dirty)
+map "moveend"     → CoordMapper settle (cached; moveend only)
+                 → (deferred: store.ui.viewportRatio, throttled, non-dirty)
 marker hit-test   → rbush query on canvas click → dispatch(select)
 ```
 
-The only React re-renders caused by the map are on `moveend`-derived, throttled UI chrome (zoom %, minimap) — never the map layers themselves.
+The only React re-renders caused by the map are on `moveend`-derived, throttled UI chrome (zoom %, minimap) — never the map layers themselves. As of pp-00045 the `moveend` hop only refreshes the `CoordMapper` cache; `viewportRatio` (zoom % in the UI) is not wired yet and remains intentionally deferred.
 
 ### 5.6 Canvas marker layer
 

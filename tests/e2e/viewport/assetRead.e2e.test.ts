@@ -109,7 +109,7 @@ describe('viewport asset read E2E', () => {
     document.body.append(container);
     const surface = createLeafletMapSurface(container);
     try {
-      surface.show(raster);
+      surface.show(raster, map);
       const image = container.querySelector('img');
       expect(image?.getAttribute('src')).toBe(ASSET_URL);
     } finally {

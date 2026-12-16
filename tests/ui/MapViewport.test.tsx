@@ -7,8 +7,16 @@
  * released instead of mounted.
  */
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { Profiler } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { imageOverlay } from 'leaflet';
 import { MapViewport } from '../../src/ui/MapViewport.js';
+import { createCoordMapper } from '../../src/viewport/coordMapper.js';
+import {
+  createLeafletMapSurface,
+  type MapSurface,
+} from '../../src/viewport/leafletMapSurface.js';
+import { useAppStore } from '../../src/store/index.js';
 import type {
   LoadedRaster,
   RasterMapRef,
@@ -20,6 +28,7 @@ const MAP: RasterMapRef = {
   imagePath: 'maps/overview.png',
   imageWidth: 8000,
   imageHeight: 6000,
+  initialView: { x: 4000, y: 3000, zoom: 0.5 },
 };
 
 function loadedRaster() {
@@ -37,7 +46,10 @@ function fakeSurface() {
   const show = vi.fn();
   const clear = vi.fn();
   const destroy = vi.fn();
-  return { createSurface: () => ({ show, clear, destroy }), show, clear, destroy };
+  const mapper = createCoordMapper();
+  const leaflet = null as unknown as MapSurface['leaflet'];
+  const createSurface = (): MapSurface => ({ show, clear, destroy, mapper, leaflet });
+  return { createSurface, show, clear, destroy };
 }
 
 function sourceReturning(loaded: LoadedRaster) {
@@ -84,7 +96,7 @@ describe('MapViewport', () => {
     );
 
     await waitFor(() => {
-      expect(show).toHaveBeenCalledExactlyOnceWith(loaded);
+      expect(show).toHaveBeenCalledExactlyOnceWith(loaded, MAP);
     });
     expect(load).toHaveBeenCalledExactlyOnceWith(MAP, '/campaigns/barovia');
   });
@@ -155,5 +167,74 @@ describe('MapViewport', () => {
       expect(release).toHaveBeenCalledOnce();
     });
     expect(show).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('MapViewport frame path (pp-00045)', () => {
+  it('FP1 does zero store, JSON or React work per frame; settles only on moveend', async () => {
+    const mapper = createCoordMapper();
+    const settle = vi.spyOn(mapper, 'settle');
+    const { loaded } = loadedRaster();
+    // The real surface mounts whatever toTileLayer returns; give it a real layer.
+    loaded.toTileLayer = () => imageOverlay('blob:frame', [[0, 0], [6000, 8000]]);
+    const { source } = sourceReturning(loaded);
+    const commits: string[] = [];
+    const recordCommit = (): void => {
+      commits.push('commit');
+    };
+    let surface: MapSurface | null = null;
+
+    render(
+      <Profiler id="map" onRender={recordCommit}>
+        <MapViewport
+          rasterSource={source}
+          map={MAP}
+          basePath="/campaigns/barovia"
+          createSurface={(element) => {
+            surface = createLeafletMapSurface(element, { createMapper: () => mapper });
+            return surface;
+          }}
+        />
+      </Profiler>,
+    );
+
+    await waitFor(() => {
+      expect(settle).toHaveBeenCalled();
+    });
+    const settleCallsAfterShow = settle.mock.calls.length;
+    commits.length = 0;
+
+    const jsonParse = vi.spyOn(JSON, 'parse');
+    const storeListener = vi.fn();
+    const unsubscribe = useAppStore.subscribe(storeListener);
+
+    const requireSurface = (): MapSurface => {
+      if (surface === null) throw new Error('surface was not created');
+      return surface;
+    };
+    const activeSurface = requireSurface();
+
+    // Synthetic frames, not real pointer input: this proves the render path has
+    // no move handler at all. Real wheel/drag behaviour is covered manually and
+    // by the pp-00049 harness.
+    try {
+      for (let i = 0; i < 500; i += 1) {
+        activeSurface.leaflet.fire('move');
+      }
+
+      expect(settle.mock.calls.length).toBe(settleCallsAfterShow);
+      expect(commits).toHaveLength(0);
+      expect(storeListener).not.toHaveBeenCalled();
+      expect(jsonParse).not.toHaveBeenCalled();
+      expect(useAppStore.getState().status.dirty).toBe(false);
+
+      // ...and the very next settled view refresh is counted exactly once.
+      activeSurface.leaflet.fire('moveend');
+      expect(settle.mock.calls.length).toBe(settleCallsAfterShow + 1);
+    } finally {
+      jsonParse.mockRestore();
+      unsubscribe();
+    }
   });
 });
