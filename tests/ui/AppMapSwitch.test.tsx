@@ -13,7 +13,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { imageOverlay } from 'leaflet';
-import { createCoordMapper } from '../../src/viewport/coordMapper.js';
 import * as mapSurface from '../../src/viewport/leafletMapSurface.js';
 import { useAppStore, type SessionStorage } from '../../src/store/index.js';
 import type { RasterSource } from '../../src/viewport/RasterSource.js';
@@ -22,6 +21,7 @@ import { generateF0 } from '../fixtures/generateF0.js';
 import { must } from '../fixtures/shared.js';
 import { SECOND_MAP, TWO_MAP_CAMPAIGN, TWO_MAP_CAMPAIGN_JSON } from '../fixtures/twoMapCampaign.js';
 import { createInMemoryStorageClient } from '../support/InMemoryStorageClient.js';
+import { fakeMapSurface } from '../support/fakeMapSurface.js';
 
 afterEach(() => {
   cleanup();
@@ -62,15 +62,9 @@ describe('App Map switching (pp-00046)', () => {
       status: { ...state.status, dir: '/campaign' },
     });
 
-    const setMarkers = vi.fn();
-    vi.spyOn(mapSurface, 'createLeafletMapSurface').mockImplementation(() => ({
-      show: vi.fn(),
-      clear: vi.fn(),
-      destroy: vi.fn(),
-      setMarkers,
-      mapper: createCoordMapper(),
-      leaflet: null as unknown as mapSurface.MapSurface['leaflet'],
-    }));
+    const { createSurface, spies } = fakeMapSurface();
+    vi.spyOn(mapSurface, 'createLeafletMapSurface').mockImplementation(createSurface);
+    const setMarkers = spies.setMarkers;
     const load = vi.fn().mockImplementation(() => Promise.resolve({
       width: 1000,
       height: 800,

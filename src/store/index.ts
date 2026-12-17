@@ -122,6 +122,12 @@ export interface SessionActions {
    */
   setActiveMap(mapId: Uuid): void;
   /**
+   * Select one Pin, or clear the selection with null. UI/session state only
+   * (pp-00048): the Campaign document, dirty state, undo, the deletion session
+   * and lookup stay exactly as they were, and no save or autosave is triggered.
+   */
+  selectPin(pinId: Uuid | null): void;
+  /**
    * Save the current campaign through the INV-4-aware path: unconfirmed deletions
    * are restored in the save view, and only a save whose bytes match the confirmed
    * view hardens those deletions.
@@ -145,7 +151,7 @@ export type AppState = {
  * component may receive the client, but it must not reach into `storage/` itself.
  */
 export type SessionStorage = StorageClient;
-export type { Marker } from '../domain/campaign.js';
+export type { Marker, Uuid } from '../domain/campaign.js';
 
 const initialState = {
   ui: {
@@ -236,6 +242,11 @@ function stateForLoadDecision(
 /** The folder currently awaiting a recovery decision, if any. */
 function recoveryDir(state: AppState): string | null {
   return state.status.recovery.kind === 'none' ? null : state.status.recovery.dir;
+}
+
+/** Only a Pin of the hydrated Campaign can be selected; an unknown id is ignored. */
+function markerExists(campaign: CampaignDoc | null, pinId: Uuid): boolean {
+  return campaign !== null && campaign.markers.some((marker) => marker.id === pinId);
 }
 
 /**
@@ -336,6 +347,16 @@ export const useAppStore = create<AppState>((set, get) => ({
       if (!state.campaign.maps.some((map) => map.id === mapId)) return {};
       if (state.ui.activeMapId === mapId) return {};
       return { ui: { ...state.ui, activeMapId: mapId } };
+    });
+  },
+
+  selectPin(pinId) {
+    set((state) => {
+      if (pinId !== null && !markerExists(state.campaign, pinId)) return {};
+      if (state.ui.selection.length === (pinId === null ? 0 : 1) && state.ui.selection[0] === pinId) {
+        return {};
+      }
+      return { ui: { ...state.ui, selection: pinId === null ? [] : [pinId] } };
     });
   },
 

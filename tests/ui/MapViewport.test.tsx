@@ -19,6 +19,7 @@ import {
 import { useAppStore } from '../../src/store/index.js';
 import { generateF0 } from '../fixtures/generateF0.js';
 import { must } from '../fixtures/shared.js';
+import { fakeMapSurface } from '../support/fakeMapSurface.js';
 import type {
   LoadedRaster,
   RasterMapRef,
@@ -45,14 +46,8 @@ function loadedRaster() {
 }
 
 function fakeSurface() {
-  const show = vi.fn();
-  const clear = vi.fn();
-  const destroy = vi.fn();
-  const setMarkers = vi.fn();
-  const mapper = createCoordMapper();
-  const leaflet = null as unknown as MapSurface['leaflet'];
-  const createSurface = (): MapSurface => ({ show, clear, destroy, setMarkers, mapper, leaflet });
-  return { createSurface, show, clear, destroy, setMarkers };
+  const { createSurface, spies } = fakeMapSurface();
+  return { createSurface, ...spies };
 }
 
 function sourceReturning(loaded: LoadedRaster) {

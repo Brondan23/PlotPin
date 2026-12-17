@@ -1,8 +1,10 @@
 # Viewport Seam testing — case matrix (pp-00044)
 
-Traceability for the Viewport Seam's first slice: contained raster reads, the
-full-image raster adapter, the Leaflet bridge, and the React mount. Guarded by
-MT1/MT2 in `tests/meta/case-matrix.test.ts`.
+Traceability for the Viewport Seam's slices: contained raster reads, the
+full-image raster adapter, the Leaflet bridge, the React mount, and Pin
+selection through the canvas layer and the "Browse pins" focus proxy
+(pp-00044, pp-00045, pp-00046, pp-00047, pp-00048). Guarded by MT1/MT2 in
+`tests/meta/case-matrix.test.ts`.
 
 Seams under test (and what they miss):
 
@@ -14,6 +16,10 @@ Seams under test (and what they miss):
 | `viewport/coordMapper` (CM) | scale↔zoom math, pixel→CRS.Simple, settle cache | DOM/Leaflet rendering |
 | `viewport/leafletMapSurface` (MS, PZ) | one layer at a time, clear/destroy, clamps, keyboard, settle events | real input handling (touch/pinch, pp-00084) |
 | `ui/MapViewport` (MV, FP) | load/clear ordering, stale-load release, failure surface, frame-path budget | Leaflet internals |
+| `store.selectPin` (PS) | selection is session state; no Campaign mutation, no save | React wiring (covered by AX) |
+| `viewport/pinLayer` (PK) | click pick, virtual cursor stepping, focus ring, pan-into-view | screen-reader output (manual AT pass before alpha) |
+| `ui/MapViewport` focus proxy (PB) | one "Browse pins" stop, key model, live region, ring fallback | real Leaflet hit-testing (covered by PK) |
+| `App` selection wiring (AX) | inspector echo, store round trip, no save | styling |
 | process-level E2E (VE) | full path: disk → core → adapter → seam → real layer | Tauri IPC transport only |
 
 ## Asset containment and read (`src-tauri/core/src/asset.rs`)
@@ -96,6 +102,69 @@ Seams under test (and what they miss):
 | MV5 | `releases a raster that resolves after unmount` | no mount after unmount, URL released |
 | MV6 | `rebinds through the seam when the active Map changes, without recreating the surface` | Map switch reuses one surface; seam reloads |
 | FP1 | `MapViewport frame path (pp-00045) > FP1 does zero store, JSON or React work per frame; settles only on moveend` | 500 synthetic frames: no React commits, no store notify, no `JSON.parse`; one settle per `moveend`; `status.dirty` stays false |
+
+## Pin selection (pp-00048)
+
+Selecting a Pin is UI/session state, never a Campaign mutation. Click and
+keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
+
+### Session state (`tests/store/pinSelection.test.ts`)
+
+| Case | Test | Expectation |
+|---|---|---|
+| PS1 | `PS1 selects one Pin and changes nothing but the selection` | `ui.selection` becomes `[pinId]`; document, dirty state, undo, deletion session and lookup unchanged |
+| PS2 | `PS2 selecting another Pin replaces the selection` | one Pin selected at a time |
+| PS3 | `PS3 clears the selection when given no Pin` | `selectPin(null)` yields `[]` |
+| PS4 | `PS4 ignores a Pin that is not in the Campaign` | an unknown id leaves the session untouched |
+| PS5 | `PS5 does nothing while no Campaign is hydrated` | no selection before hydration |
+| PS6 | `PS6 never triggers a save or autosave` | no storage call |
+
+### Canvas Pin layer and surface (`tests/viewport/pinSelection.test.ts`)
+
+| Case | Test | Expectation |
+|---|---|---|
+| PK1 | `PK1 rings the focused Pin with a two-tone stroke at its mapped position` | one ring arc at the seam-mapped position; dark casing then the ring |
+| PK2 | `PK2 follows the Pin through zoom using the live seam transform` | ring uses the current transform, not the settled cache |
+| PK3 | `PK3 draws no ring for no Pin, an unknown Pin, or another Map's Pin` | only a Pin of the active Map's snapshot is ringed |
+| PK4 | `PK4 brings an off-screen focused Pin into view with a margin` | pans so the ring sits at least `FOCUS_MARGIN_PX` inside the viewport |
+| PK5 | `PK5 does not pan when the focused Pin is already visible` | a visible Pin never moves the view |
+| PK6 | `PK6 starts at the Pin nearest the view centre` | `nearestPin()` ignores direction |
+| PK7 | `PK7 cannot start while the active Map has no Pins` | `nearestPin()` returns null |
+| PK8 | `PK8 moves to the nearest Pin in the pressed direction, preferring the same row` | lateral offset is weighted; straight-ahead wins |
+| PK9 | `PK9 does not step backwards when no Pin lies in that direction` | null keeps the cursor where it is |
+| PK10 | `PK10 has no Pin to move to while the active Map has none` | `stepPinCursor()` returns null |
+| PK11 | `PK11 picks the Pin under the click using the live seam transform` | click reach is a screen distance at every zoom; empty map picks null |
+| PK12 | `PK12 stops reporting picks once unsubscribed or destroyed` | no listener call after unsubscribe or `destroy()` |
+| PK13 | `PK13 consumes zoom and pan keys and leaves Pin cursor keys to the focus proxy` | `+`/`-`/Shift+Arrow consumed; arrows, Enter, Escape are not |
+| PK14 | `PK14 is inert after destroy` | no key reaches Leaflet after `destroy()` |
+| PK15 | `PK15 makes the focus proxy the only keyboard entry, not the map container` | the Leaflet container has no `tabindex` or `role` |
+
+### Focus proxy (`tests/ui/PinSelection.test.tsx`)
+
+| Case | Test | Expectation |
+|---|---|---|
+| PB1 | `PB1 is the single keyboard stop for Pins on the Map surface` | one button named "Browse pins"; no per-Pin stop |
+| PB2 | `PB2 is offered only while a Map is active` | no proxy without a Map |
+| PB3 | `PB3 steps from the view centre on the first arrow and rings the Pin it lands on` | first arrow asks for the nearest Pin; later ones step from the cursor |
+| PB4 | `PB4 keeps the cursor where it is when no Pin lies in that direction` | a null step does not clear the cursor |
+| PB5 | `PB5 starts browsing at the nearest Pin when the proxy is activated` | activating the proxy starts at the nearest Pin |
+| PB6 | `PB6 does nothing on a Map without Pins` | no ring, no announcement |
+| PB7 | `PB7 announces the cursor Pin politely after a short pause` | name, category, visibility and visited state after the debounce |
+| PB8 | `PB8 clears the announcement with the cursor so the same Pin can be announced again` | empty live region after Escape |
+| PB9 | `PB9 Enter selects the cursor Pin` | `onSelectPin(pinId)` |
+| PB10 | `PB10 a click selects the Pin through the same seam and moves the cursor onto it` | seam pick selects, rings, announces and focuses the proxy; empty click clears |
+| PB11 | `PB11 Escape clears the selection and the ring, and returns focus to the proxy` | clears from anywhere on the Map surface |
+| PB12 | `PB12 rings the selected Pin when no cursor is on the Map` | ring falls back to `selectedPinId` |
+| PB13 | `PB13 forgets the cursor when the active Map changes` | a cursor on another Map is not ringed |
+| PB14 | `PB14 forwards zoom and pan keys to the seam instead of the Pin cursor` | `handleKey` gets `+`, `-`, Shift+Arrow; the cursor does not |
+
+### App shell (`tests/ui/AppPinSelection.test.tsx`)
+
+| Case | Test | Expectation |
+|---|---|---|
+| AX1 | `AX1 echoes a clicked Pin in the inspector and selects it without touching the Campaign` | `ui.selection` set; document, status, undo and deletion session unchanged |
+| AX2 | `AX2 selects the browsed Pin on Enter and clears it on Escape` | Enter selects; Escape clears and restores the inspector placeholder |
+| AX3 | `AX3 ignores a Pin that the Campaign does not contain` | a foreign Pin id never becomes the selection |
 
 ## Process-level E2E (`tests/e2e/viewport/assetRead.e2e.test.ts`)
 

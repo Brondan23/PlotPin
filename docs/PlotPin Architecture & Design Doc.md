@@ -253,9 +253,9 @@ Pan/zoom for the active Map is wired inside the seam (`leafletMapSurface.ts`):
 it applies `maps[].initialView` (`zoom` is a scale multiplier → `log2`), clamps to
 0.1x–4x with `zoomSnap: 0`, disables Leaflet's built-in keyboard / double-click /
 box-zoom / zoom-fade animations / drag inertia, and owns the keyboard handler
-(`+` / `-` zoom, Shift+Arrow pan; plain arrows are reserved for the Pin cursor,
-pp-00047). The frame path performs no store, JSON or React work; only `moveend`
-refreshes the settled-view cache.
+(`+` / `-` zoom, Shift+Arrow pan; plain arrows, Enter and Escape belong to the
+"Browse pins" focus proxy, pp-00048). The frame path performs no store, JSON or
+React work; only `moveend` refreshes the settled-view cache.
 
 `MapSurface` also exposes two read-only escape hatches for seam-internal consumers
 and tests: `readonly mapper` (the settled-view cache) and `readonly leaflet` (the
@@ -264,6 +264,16 @@ either; the seam is the only supported path into Leaflet for the rest of the app
 The surface accepts `setMarkers(mapId, markers)` to replace a Map's Pin snapshot
 without reloading its raster. The live conversion functions delegate to Leaflet
 for the current gesture without settling or mutating the cached view.
+
+Pin selection (pp-00048) is routed through the same surface so click and
+keyboard selection share one coordinate mapping: `onPinPick(listener)` reports
+the Pin under a canvas click (null for empty map), `nearestPin()` and
+`stepPinCursor(from, direction)` move the virtual cursor over image pixels,
+`focusPin(pinId)` rings one Pin on the canvas and pans it into view, and
+`handleKey(event)` is the viewport's key model. The surface never decides which
+Pin is selected: `ui.selection` is session state set through
+`store.selectPin(pinId)`, which mutates nothing in the Campaign document and
+triggers no save.
 
 ### 5.4 `.bak` rotation — precise semantics (D15 hardened)
 

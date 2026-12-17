@@ -13,6 +13,11 @@
  * inertia — is disabled; scale clamps to the FR-1 range (0.1x–4x) with fractional
  * zoom levels.
  *
+ * Pin selection (pp-00048) also lives behind this seam: a click is hit-tested on
+ * the canvas Pin layer, arrow keys step a virtual cursor over image pixels, and
+ * the focus ring is painted on the same canvas. The surface never decides which
+ * Pin is selected; the UI's "Browse pins" focus proxy tells it what to ring.
+ *
  * `moveend` refreshes the CoordMapper cache; per-frame events never do.
  */
 import {
@@ -23,9 +28,9 @@ import {
   type Map,
 } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import type { Marker } from '../domain/campaign.js';
+import type { Marker, Point, Uuid } from '../domain/campaign.js';
 import type { LoadedRaster, RasterMapRef } from './RasterSource.js';
-import { createPinLayer } from './pinLayer.js';
+import { createPinLayer, type PinCursorDirection } from './pinLayer.js';
 import {
   KEY_PAN_DELTA_PX,
   KEY_ZOOM_STEP,
@@ -61,6 +66,30 @@ export interface MapSurface {
    * (e.g. the canvas Pin layer, pp-00047). `ui/` must not read this.
    */
   readonly leaflet: Map;
+  /**
+   * The viewport key model (pp-00045): `+`/`-` zoom and Shift+Arrow pan. Returns
+   * true when the key was consumed. Plain arrows, Enter and Escape belong to the
+   * "Browse pins" focus proxy, which forwards every other key here so one key
+   * never means two things depending on where focus sits.
+   */
+  handleKey(event: KeyboardEvent): boolean;
+  /**
+   * Report Pin picks (pp-00048). A click on a Pin yields that Pin; a click on
+   * empty map yields null. Returns the unsubscribe function.
+   */
+  onPinPick(listener: (pin: Marker | null) => void): () => void;
+  /**
+   * Start the virtual Pin cursor: the Pin of the active Map nearest the middle
+   * of the view, or null when it has no Pins.
+   */
+  nearestPin(): Marker | null;
+  /**
+   * Step the virtual Pin cursor from an image-pixel position to the nearest Pin
+   * in `direction`. Returns null when no Pin lies that way (the cursor stays put).
+   */
+  stepPinCursor(from: Point, direction: PinCursorDirection): Marker | null;
+  /** Ring one Pin of the active Map and pan it into view; null removes the ring. */
+  focusPin(pinId: Uuid | null): void;
 }
 
 /** Test seam for replacing the CoordMapper with a spy. */
@@ -90,12 +119,8 @@ export function createLeafletMapSurface(
     inertia: false, // settle deterministically on release
   });
 
-  // The container is the interim focus target for keyboard navigation. #83
-  // replaces this with the "Browse pins" focus proxy and a virtual cursor.
-  container.tabIndex = 0;
-  container.setAttribute('role', 'region');
-  container.setAttribute('aria-label', 'Map view');
-
+  // The container is not a keyboard stop: the UI's "Browse pins" focus proxy is
+  // the single entry to `handleKey`, so a click on the map never steals focus.
   let overlay: Layer | null = null;
   let currentMapId: string | null = null;
   const pinLayer = createPinLayer(leaflet);
@@ -109,24 +134,22 @@ export function createLeafletMapSurface(
   // setView fires moveend synchronously, so the initial settle happens inside show().
   leaflet.on('moveend', settle);
 
-  const focusContainer = (): void => {
-    container.focus({ preventScroll: true });
-  };
-
-  const onKeydown = (event: KeyboardEvent): void => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return; // browser/OS chords win
+  let destroyed = false;
+  const handleKey = (event: KeyboardEvent): boolean => {
+    if (destroyed) return false;
+    if (event.ctrlKey || event.metaKey || event.altKey) return false; // browser/OS chords win
     const key = event.key;
     if (key === '+' || key === '=') {
       event.preventDefault();
       leaflet.zoomIn(KEY_ZOOM_STEP);
-      return;
+      return true;
     }
     if (key === '-' || key === '_') {
       event.preventDefault();
       leaflet.zoomOut(KEY_ZOOM_STEP);
-      return;
+      return true;
     }
-    if (!event.shiftKey) return; // plain arrows are reserved for the Pin cursor (#83)
+    if (!event.shiftKey) return false; // plain arrows are reserved for the Pin cursor
     const delta = KEY_PAN_DELTA_PX;
     let offset: [number, number] | null = null;
     switch (key) {
@@ -143,14 +166,14 @@ export function createLeafletMapSurface(
         offset = [delta, 0];
         break;
       default:
-        return;
+        return false;
     }
     event.preventDefault();
     leaflet.panBy(offset, { animate: false });
+    return true;
   };
 
-  container.addEventListener('pointerdown', focusContainer);
-  container.addEventListener('keydown', onKeydown);
+  container.addEventListener('keydown', handleKey);
 
   function clear(): void {
     pinLayer.clear();
@@ -168,6 +191,7 @@ export function createLeafletMapSurface(
   return {
     mapper,
     leaflet,
+    handleKey,
 
     show(raster, map) {
       clear();
@@ -193,10 +217,26 @@ export function createLeafletMapSurface(
     },
     clear,
 
+    onPinPick(listener) {
+      return pinLayer.onPick(listener);
+    },
+
+    nearestPin() {
+      return pinLayer.nearestToViewCentre();
+    },
+
+    stepPinCursor(from, direction) {
+      return pinLayer.step(from, direction);
+    },
+
+    focusPin(pinId) {
+      pinLayer.focus(pinId);
+    },
+
     destroy() {
+      destroyed = true;
       leaflet.off('moveend', settle);
-      container.removeEventListener('pointerdown', focusContainer);
-      container.removeEventListener('keydown', onKeydown);
+      container.removeEventListener('keydown', handleKey);
       clear();
       pinLayer.destroy();
       // The Map is gone; cached views are meaningless, drop them.

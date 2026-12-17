@@ -50,10 +50,10 @@ const MATRIX_DOCS: readonly MatrixDoc[] = [
     minimum: leakMatrixFloor(),
   },
   {
-    // 58 documented rows for the Viewport Seam (pp-00044, pp-00046).
+    // 96 documented rows for the Viewport Seam (pp-00044, pp-00046, pp-00047, pp-00048).
     path: join(REPO_ROOT, 'docs/design/viewport-testing.md'),
     label: 'viewport',
-    minimum: 57,
+    minimum: 95,
   },
 ];
 
