@@ -124,7 +124,7 @@ export function MapViewport({
         <button
           ref={proxyRef}
           type="button"
-          className="map-pin-proxy"
+          className="map-pin-proxy visually-hidden"
           aria-label="Browse pins"
           onClick={() => {
             cursor.enter();

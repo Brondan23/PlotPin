@@ -125,7 +125,7 @@ selection resolve through one coordinate mapping:
   high-contrast stroke) on the same canvas and pans the Pin into view with a
   margin (WCAG 2.4.11). The surface never decides which Pin is ringed: the UI
   passes the cursor Pin, or the selected Pin when nothing is browsed.
-- **Focus proxy.** One visible button, accessible name "Browse pins", is the only
+- **Focus proxy.** One visually hidden button, accessible name "Browse pins", is the only
   Tab stop for Pins. Plain arrows step the cursor, Enter selects the Pin under it
   (or starts browsing when the cursor is nowhere), Escape clears the selection
   and the cursor and returns focus to the proxy; other keys are forwarded to
