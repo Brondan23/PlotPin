@@ -145,6 +145,7 @@ export type AppState = {
  * component may receive the client, but it must not reach into `storage/` itself.
  */
 export type SessionStorage = StorageClient;
+export type { Marker } from '../domain/campaign.js';
 
 const initialState = {
   ui: {

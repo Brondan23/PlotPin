@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactElement } from 'react';
+import { useState, useRef, type FormEvent, type ReactElement } from 'react';
 import { useAppStore, type SessionStorage } from '../store/index.js';
 
 /**
@@ -17,9 +17,10 @@ export function OpenCampaignPanel({
   const [path, setPath] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const open = async (): Promise<void> => {
-    const dir = path.trim();
+    const dir = (inputRef.current?.value ?? path).trim();
     if (dir === '' || busy) return;
     setBusy(true);
     setError(null);
@@ -57,8 +58,9 @@ export function OpenCampaignPanel({
             setPath(event.target.value);
           }}
           autoFocus
+          ref={inputRef}
         />
-        <button className="open-campaign-button" type="submit" disabled={busy || path.trim() === ''}>
+        <button className="open-campaign-button" type="submit" disabled={busy || (path.trim() === '' && inputRef.current?.value.trim() === '')}>
           {busy ? 'Opening…' : 'Open'}
         </button>
       </form>

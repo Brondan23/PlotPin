@@ -89,7 +89,8 @@ outside `viewport/` does zoom arithmetic:
   it is refreshed only on `moveend` (Leaflet fires it synchronously from `setView`,
   which is how `show()` settles the cache before returning), keyed per Map with a
   `transformVersion` that bumps only when the view actually changed. `clear()`
-  forgets the cleared Map's entry. Overlays (#82) read the cache, never the frame path.
+  forgets the cleared Map's entry. The Pin overlay uses separate live Leaflet
+  conversions during gestures and does not change the settled-view cache.
 - **Escape hatches.** `MapSurface` exposes `readonly mapper` (the settled-view cache)
   and `readonly leaflet` (the Leaflet instance) for seam-internal consumers and
   tests — the canvas overlay (#82) needs both. `ui/` must not read either; the seam
@@ -98,6 +99,23 @@ outside `viewport/` does zoom arithmetic:
 - Interim focus target: the Leaflet container is `tabIndex=0`,
   `role="region"`, `aria-label="Map view"`, with a `:focus-visible` outline;
   pointerdown focuses it. This is deliberately minimal until pp-00047 lands.
+
+### Neutral Pin renderer (pp-00047)
+
+The surface owns one non-interactive, `aria-hidden` canvas. It receives the
+active Map's Pin snapshot through `setMarkers(mapId, markers)`, independently of
+raster loading. An RBush of image-pixel positions is rebuilt when the snapshot
+changes; a padded viewport query limits the Pins painted on each redraw. The canvas
+uses one neutral filled glyph for every Pin. Frozen double-ring, category palette,
+and hollow visibility treatment remain with the later Pin styling work (#17).
+Pin hit-testing and keyboard selection remain with #83.
+
+The canvas is fixed to the Map container, not the moving Leaflet pane. Mapper
+conversion functions use Leaflet's current container transform for drawing and
+windowing, including in-progress gestures; they do not update the settled-view
+cache. Movement and resize redraw imperatively without React or store work. The
+renderer accepts only the Pin snapshot supplied by its caller: a future Player
+Mode caller must supply projected Pins, never the GM document.
 
 ### Tiling swap contract (R1.4, binding)
 

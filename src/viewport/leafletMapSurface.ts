@@ -23,7 +23,9 @@ import {
   type Map,
 } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import type { Marker } from '../domain/campaign.js';
 import type { LoadedRaster, RasterMapRef } from './RasterSource.js';
+import { createPinLayer } from './pinLayer.js';
 import {
   KEY_PAN_DELTA_PX,
   KEY_ZOOM_STEP,
@@ -43,6 +45,8 @@ export interface MapSurface {
    * scale multiplier (1 = 100%), converted to Leaflet's zoom level.
    */
   show(raster: LoadedRaster, map: RasterMapRef): void;
+  /** Replace the active Map's Pin set without reloading the raster. */
+  setMarkers(mapId: string | null, markers: readonly Marker[]): void;
   /** Remove the current layer, if any. Safe to repeat. */
   clear(): void;
   /** Remove the layer and the Leaflet instance. The container is left empty. */
@@ -94,6 +98,7 @@ export function createLeafletMapSurface(
 
   let overlay: Layer | null = null;
   let currentMapId: string | null = null;
+  const pinLayer = createPinLayer(leaflet);
 
   function settle(): void {
     if (currentMapId === null) return;
@@ -148,6 +153,7 @@ export function createLeafletMapSurface(
   container.addEventListener('keydown', onKeydown);
 
   function clear(): void {
+    pinLayer.clear();
     if (currentMapId !== null) {
       // No settled view exists for a Map whose raster is gone; drop it so #82
       // never reads a phantom. (destroy() clears every map afterwards.)
@@ -179,8 +185,12 @@ export function createLeafletMapSurface(
       // animate: false keeps the settle synchronous: setView fires moveend,
       // which refreshes the CoordMapper cache (see `moveend` listener).
       leaflet.setView(center, zoom, { animate: false });
+      pinLayer.show(map);
     },
 
+    setMarkers(mapId, markers) {
+      pinLayer.setMarkers(mapId, markers);
+    },
     clear,
 
     destroy() {
@@ -188,6 +198,7 @@ export function createLeafletMapSurface(
       container.removeEventListener('pointerdown', focusContainer);
       container.removeEventListener('keydown', onKeydown);
       clear();
+      pinLayer.destroy();
       // The Map is gone; cached views are meaningless, drop them.
       mapper.forget();
       leaflet.remove();
