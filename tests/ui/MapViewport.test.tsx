@@ -137,18 +137,14 @@ describe('MapViewport', () => {
       .mockResolvedValueOnce(rasterB)
       .mockResolvedValueOnce(loadedRaster().loaded);
     const source: RasterSource = { kind: 'single-image', load };
-    const trackCreateSurface = (): MapSurface => {
-      trackCreateSurface.calls += 1;
-      return createSurface();
-    };
-    trackCreateSurface.calls = 0;
+    const createSurfaceSpy = vi.fn(createSurface);
 
     const view = render(
       <MapViewport
         rasterSource={source}
         map={MAP}
         basePath="/c"
-        createSurface={trackCreateSurface}
+        createSurface={createSurfaceSpy}
       />,
     );
     await waitFor(() => {
@@ -160,7 +156,7 @@ describe('MapViewport', () => {
         rasterSource={source}
         map={SECOND_MAP}
         basePath="/c"
-        createSurface={trackCreateSurface}
+        createSurface={createSurfaceSpy}
       />,
     );
     await waitFor(() => {
@@ -172,14 +168,14 @@ describe('MapViewport', () => {
         rasterSource={source}
         map={MAP}
         basePath="/c"
-        createSurface={trackCreateSurface}
+        createSurface={createSurfaceSpy}
       />,
     );
     await waitFor(() => {
       expect(load).toHaveBeenCalledTimes(3);
     });
 
-    expect(trackCreateSurface.calls).toBe(1);
+    expect(createSurfaceSpy).toHaveBeenCalledTimes(1);
     expect(destroy).not.toHaveBeenCalled();
     expect(clear).toHaveBeenCalled();
   });

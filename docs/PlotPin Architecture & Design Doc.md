@@ -329,6 +329,14 @@ map "moveend"     → CoordMapper settle (cached; moveend only)
 marker hit-test   → rbush query on canvas click → dispatch(select)
 ```
 
+**Map switching (pp-00046):** switching the active Map is UI/session state
+(`setActiveMap`), never a Campaign mutation. The Viewport Seam re-binds the
+raster through the same surface — one Leaflet instance, no shell re-init —
+and the new Map's declared `initialView` is applied on `show()`, so pan/zoom
+position resets to the declared view on switch (each Map keeps no camera
+memory in v1). Selection, dirty state, undo, deletion session, lookup and
+the Campaign document are preserved; no save or autosave is triggered.
+
 The only React re-renders caused by the map are on `moveend`-derived, throttled UI chrome (zoom %, minimap) — never the map layers themselves. As of pp-00045 the `moveend` hop only refreshes the `CoordMapper` cache; `viewportRatio` (zoom % in the UI) is not wired yet and remains intentionally deferred.
 
 ### 5.6 Canvas marker layer

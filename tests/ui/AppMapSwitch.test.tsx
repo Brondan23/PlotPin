@@ -17,22 +17,13 @@ import { useAppStore, type SessionStorage } from '../../src/store/index.js';
 import type { RasterSource } from '../../src/viewport/RasterSource.js';
 import { App } from '../../src/ui/App.js';
 import { generateF0 } from '../fixtures/generateF0.js';
+import { SECOND_MAP, TWO_MAP_CAMPAIGN_JSON } from '../fixtures/twoMapCampaign.js';
 import { createInMemoryStorageClient } from '../support/InMemoryStorageClient.js';
 
 afterEach(cleanup);
 
 const F0 = generateF0();
 const NO_LOCK = { state: 'none' } as const;
-
-const SECOND_MAP = {
-  id: '33333333-3333-4333-8333-333333333333',
-  name: 'F0 Second Map',
-  imagePath: 'maps/f0-second/image.png',
-  imageWidth: 4000,
-  imageHeight: 3000,
-  initialView: { x: 2000, y: 1500, zoom: 1 },
-};
-const TWO_MAP_CAMPAIGN = { ...F0, maps: [...F0.maps, SECOND_MAP] };
 
 function resetStore(): void {
   useAppStore.setState({
@@ -58,7 +49,7 @@ describe('App Map switching (pp-00046)', () => {
     const storage = createInMemoryStorageClient();
     storage.queueLoad({
       kind: 'loaded',
-      json: JSON.stringify(TWO_MAP_CAMPAIGN),
+      json: TWO_MAP_CAMPAIGN_JSON,
       warnings: [],
       lock: NO_LOCK,
     });

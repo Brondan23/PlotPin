@@ -99,7 +99,7 @@ export interface UndoState {
   future: UndoEntry[];
 }
 
-/** Load/recovery actions. UI components call these; they never set state directly. */
+/** Session actions. UI components call these; they never set state directly. */
 export interface SessionActions {
   /** Load a Campaign folder from disk. Returns the decision for callers/tests. */
   openCampaign(dir: string, storage: StorageClient): Promise<CampaignLoadDecision['kind']>;
