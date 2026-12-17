@@ -1,10 +1,12 @@
-import type { ReactElement } from 'react';
-import { useAppStore, type SessionStorage } from '../store/index.js';
+import { useMemo, type ReactElement } from 'react';
+import { useAppStore, type Marker, type SessionStorage } from '../store/index.js';
 import type { RasterSource } from '../viewport/RasterSource.js';
 import { MapViewport } from './MapViewport.js';
 import { OpenCampaignPanel } from './OpenCampaignPanel.js';
 import { RecoverySurface } from './RecoverySurface.js';
 import './App.css';
+
+const NO_MARKERS: readonly Marker[] = [];
 
 function mapSurfaceMessage(hasCampaign: boolean): string {
   return hasCampaign ? 'Choose a Map to begin.' : 'No Campaign open yet.';
@@ -28,9 +30,15 @@ export function App({
 }): ReactElement {
   const hasCampaign = useAppStore((state) => state.campaign !== null);
   const maps = useAppStore((state) => state.campaign?.maps ?? null);
+  const markers = useAppStore((state) => state.campaign?.markers ?? NO_MARKERS);
   const activeMapId = useAppStore((state) => state.ui.activeMapId);
   const activeMap = useAppStore(
     (state) => state.campaign?.maps.find((map) => map.id === state.ui.activeMapId) ?? null,
+  );
+  const displayedMapId = activeMap?.id ?? null;
+  const activeMapMarkers = useMemo(
+    () => displayedMapId === null ? NO_MARKERS : markers.filter((marker) => marker.mapId === displayedMapId),
+    [markers, displayedMapId],
   );
   const campaignDir = useAppStore((state) => state.status.dir);
   const hasRecovery = useAppStore((state) => state.status.recovery.kind !== 'none');
@@ -72,6 +80,7 @@ export function App({
           <MapViewport
             rasterSource={rasterSource}
             map={activeMap}
+            markers={activeMapMarkers}
             basePath={campaignDir}
             placeholder={mapSurfaceMessage(hasCampaign)}
           />

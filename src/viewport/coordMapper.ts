@@ -11,8 +11,26 @@
  *
  * The mapper is a cache of the *settled* view. It is refreshed on `moveend` and on
  * `show`, never per frame — pan/zoom frames do no arithmetic here, so the cache is
- * cheap to read from overlays (#82) without touching Leaflet on the hot path.
+ * cheap to read after movement. Live overlay coordinates use Leaflet's current
+ * container transform without mutating the settled cache.
  */
+
+import type { Map as LeafletMap, Point, PointExpression } from 'leaflet';
+
+/** Convert an image pixel to the current Leaflet container position. */
+export function mapPixelToContainerPoint(
+  map: LeafletMap, x: number, y: number, imageHeight: number,
+): Point {
+  return map.latLngToContainerPoint(pixelToLatLng(x, y, imageHeight));
+}
+
+/** Convert a container position back to image pixels using the current view. */
+export function containerPointToMapPixel(
+  map: LeafletMap, point: PointExpression, imageHeight: number,
+): { x: number; y: number } {
+  const position = map.containerPointToLatLng(point);
+  return { x: position.lng, y: imageHeight - position.lat };
+}
 
 /** Scale multipliers allowed by FR-1. */
 export const MIN_SCALE = 0.1;

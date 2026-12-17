@@ -1,16 +1,26 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Marker } from '../../store/index.js';
 import type { MapSurface } from '../../viewport/leafletMapSurface.js';
 import type { RasterSource, RasterMapRef, LoadedRaster } from '../../viewport/RasterSource.js';
 
 export function useRasterLoading(
   surfaceRef: React.MutableRefObject<MapSurface | null>,
+  createSurface: (container: HTMLElement) => MapSurface,
   rasterSource: RasterSource,
   map: RasterMapRef | null,
-  basePath: string | null
+  basePath: string | null,
+  markers: readonly Marker[],
 ) {
   const [failed, setFailed] = useState(false);
-  const activeRef = useRef(true);
-  const mountedRef = useRef<LoadedRaster | null>(null);
+  const markersRef = useRef(markers);
+  const mountedMapIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    markersRef.current = markers;
+    if (map !== null && mountedMapIdRef.current === map.id) {
+      surfaceRef.current?.setMarkers(map.id, markers);
+    }
+  }, [map?.id, markers, surfaceRef]);
 
   useEffect(() => {
     const surface = surfaceRef.current;
@@ -26,32 +36,36 @@ export function useRasterLoading(
       imageHeight: map.imageHeight,
       initialView: { ...map.initialView },
     };
-    activeRef.current = true;
-    mountedRef.current = null;
+    let active = true;
+    let mounted: LoadedRaster | null = null;
 
     void rasterSource.load(mapRef, basePath).then(
       (raster) => {
-        if (!activeRef.current) {
+        if (!active) {
           raster.release();
           return;
         }
-        mountedRef.current = raster;
+        mounted = raster;
         surface.show(raster, mapRef);
+        mountedMapIdRef.current = mapRef.id;
+        surface.setMarkers(mapRef.id, markersRef.current);
       },
       (error: unknown) => {
-        if (!activeRef.current) return;
+        if (!active) return;
         console.error('PlotPin could not read the Map image', error);
         setFailed(true);
       },
     );
 
     return () => {
-      activeRef.current = false;
-      surface.clear();
-      if (mountedRef.current !== null) {
-        mountedRef.current.release();
-        mountedRef.current = null;
+      active = false;
+      mountedMapIdRef.current = null;
+      // The surface hook destroys a replaced or unmounted surface before this cleanup.
+      if (surfaceRef.current === surface) {
+        surface.setMarkers(null, []);
+        surface.clear();
       }
+      mounted?.release();
     };
   }, [
     map?.id,
@@ -64,6 +78,8 @@ export function useRasterLoading(
     basePath,
     rasterSource,
     surfaceRef,
+    // A changed factory replaces the surface held by the stable ref.
+    createSurface,
   ]);
 
   return { failed };

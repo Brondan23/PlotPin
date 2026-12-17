@@ -10,6 +10,7 @@
  * switches re-project, never re-load).
  */
 import { useRef, type ReactElement } from 'react';
+import type { Marker } from '../store/index.js';
 import { createLeafletMapSurface, type MapSurface } from '../viewport/leafletMapSurface.js';
 import type { RasterMapRef, RasterSource } from '../viewport/RasterSource.js';
 import { useLeafletSurface } from './hooks/useLeafletSurface.js';
@@ -17,12 +18,15 @@ import { useRasterLoading } from './hooks/useRasterLoading.js';
 
 /** Shown instead of a mounted raster; the detail stays in the console for diagnosis. */
 const READ_FAILURE = "This Map's image could not be read from the Campaign folder.";
+const NO_MARKERS: readonly Marker[] = [];
 
 export interface MapViewportProps {
   /** Raster seam supplied by the composition root. */
   readonly rasterSource: RasterSource;
   /** The active Map, or null while none is chosen. */
   readonly map: RasterMapRef | null;
+  /** Pins belonging to the active Map. */
+  readonly markers?: readonly Marker[];
   /** Hydrated Campaign folder; the only source of raster bytes. */
   readonly basePath: string | null;
   /** Guidance for the empty state (e.g. "Choose a Map to begin."). */
@@ -34,6 +38,7 @@ export interface MapViewportProps {
 export function MapViewport({
   rasterSource,
   map,
+  markers = NO_MARKERS,
   basePath,
   placeholder = 'Choose a Map to begin.',
   createSurface = createLeafletMapSurface,
@@ -42,7 +47,7 @@ export function MapViewport({
   const surfaceRef = useLeafletSurface(createSurface, containerRef);
 
   // Raster loading: mounted once, cleared on unmount, cleared when map changes
-  const { failed } = useRasterLoading(surfaceRef, rasterSource, map, basePath);
+  const { failed } = useRasterLoading(surfaceRef, createSurface, rasterSource, map, basePath, markers);
 
   return (
     <section className="map-surface" aria-label="Map">

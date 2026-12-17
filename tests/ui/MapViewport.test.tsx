@@ -6,7 +6,7 @@
  * Map's raster to it, and guarantees that a raster arriving after unmount is
  * released instead of mounted.
  */
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { Profiler } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { imageOverlay } from 'leaflet';
@@ -17,6 +17,8 @@ import {
   type MapSurface,
 } from '../../src/viewport/leafletMapSurface.js';
 import { useAppStore } from '../../src/store/index.js';
+import { generateF0 } from '../fixtures/generateF0.js';
+import { must } from '../fixtures/shared.js';
 import type {
   LoadedRaster,
   RasterMapRef,
@@ -46,10 +48,11 @@ function fakeSurface() {
   const show = vi.fn();
   const clear = vi.fn();
   const destroy = vi.fn();
+  const setMarkers = vi.fn();
   const mapper = createCoordMapper();
   const leaflet = null as unknown as MapSurface['leaflet'];
-  const createSurface = (): MapSurface => ({ show, clear, destroy, mapper, leaflet });
-  return { createSurface, show, clear, destroy };
+  const createSurface = (): MapSurface => ({ show, clear, destroy, setMarkers, mapper, leaflet });
+  return { createSurface, show, clear, destroy, setMarkers };
 }
 
 function sourceReturning(loaded: LoadedRaster) {
@@ -99,6 +102,99 @@ describe('MapViewport', () => {
       expect(show).toHaveBeenCalledExactlyOnceWith(loaded, MAP);
     });
     expect(load).toHaveBeenCalledExactlyOnceWith(MAP, '/campaigns/barovia');
+  });
+
+  it('updates the active Map Pins without reloading its raster', async () => {
+    const { createSurface, setMarkers } = fakeSurface();
+    const { source, load } = sourceReturning(loadedRaster().loaded);
+    const marker = { ...must(generateF0().markers[0], 'Pin'), mapId: MAP.id };
+    const markers = [marker];
+
+    const view = render(
+      <MapViewport rasterSource={source} map={MAP} basePath="/c" markers={markers} createSurface={createSurface} />,
+    );
+    await waitFor(() => {
+      expect(setMarkers).toHaveBeenLastCalledWith(MAP.id, markers);
+    });
+
+    const updated = [{ ...marker, name: 'Updated Pin' }];
+    view.rerender(
+      <MapViewport rasterSource={source} map={MAP} basePath="/c" markers={updated} createSurface={createSurface} />,
+    );
+
+    expect(setMarkers).toHaveBeenLastCalledWith(MAP.id, updated);
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the latest Map and Pins when raster loads resolve out of order', async () => {
+    const secondMap = { ...MAP, id: 'second-map', imagePath: 'maps/second.png' };
+    const pinA = { ...must(generateF0().markers[0], 'Pin'), mapId: MAP.id };
+    const pinB = { ...pinA, id: 'second-pin', mapId: secondMap.id };
+    const updatedPinB = { ...pinB, name: 'Updated while loading' };
+    const { createSurface, show, setMarkers } = fakeSurface();
+    const rasterA = loadedRaster();
+    const rasterB = loadedRaster();
+    let resolveA!: (raster: LoadedRaster) => void;
+    let resolveB!: (raster: LoadedRaster) => void;
+    const source: RasterSource = {
+      kind: 'single-image',
+      load: vi.fn()
+        .mockImplementationOnce(() => new Promise<LoadedRaster>((resolve) => { resolveA = resolve; }))
+        .mockImplementationOnce(() => new Promise<LoadedRaster>((resolve) => { resolveB = resolve; })),
+    };
+    const view = render(
+      <MapViewport rasterSource={source} map={MAP} markers={[pinA]} basePath="/c" createSurface={createSurface} />,
+    );
+    view.rerender(
+      <MapViewport rasterSource={source} map={secondMap} markers={[pinB]} basePath="/c" createSurface={createSurface} />,
+    );
+    expect(setMarkers).toHaveBeenLastCalledWith(null, []);
+    view.rerender(
+      <MapViewport rasterSource={source} map={secondMap} markers={[updatedPinB]} basePath="/c" createSurface={createSurface} />,
+    );
+
+    await act(() => { resolveB(rasterB.loaded); return Promise.resolve(); });
+    expect(show).toHaveBeenCalledExactlyOnceWith(rasterB.loaded, secondMap);
+    expect(setMarkers).toHaveBeenLastCalledWith(secondMap.id, [updatedPinB]);
+
+    await act(() => { resolveA(rasterA.loaded); return Promise.resolve(); });
+    expect(rasterA.release).toHaveBeenCalledOnce();
+    expect(show).toHaveBeenCalledOnce();
+    expect(setMarkers).toHaveBeenLastCalledWith(secondMap.id, [updatedPinB]);
+
+    view.rerender(
+      <MapViewport rasterSource={source} map={null} basePath="/c" createSurface={createSurface} />,
+    );
+    expect(setMarkers).toHaveBeenLastCalledWith(null, []);
+    expect(rasterB.release).toHaveBeenCalledOnce();
+  });
+
+  it('ignores a read failure from a Map that is no longer active', async () => {
+    const secondMap = { ...MAP, id: 'second-map', imagePath: 'maps/second.png' };
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { createSurface, show } = fakeSurface();
+    const { loaded } = loadedRaster();
+    let rejectFirst!: (reason: Error) => void;
+    const source: RasterSource = {
+      kind: 'single-image',
+      load: vi.fn()
+        .mockImplementationOnce(() => new Promise<LoadedRaster>((_resolve, reject) => { rejectFirst = reject; }))
+        .mockResolvedValueOnce(loaded),
+    };
+    const view = render(
+      <MapViewport rasterSource={source} map={MAP} basePath="/c" createSurface={createSurface} />,
+    );
+    view.rerender(
+      <MapViewport rasterSource={source} map={secondMap} basePath="/c" createSurface={createSurface} />,
+    );
+    await waitFor(() => {
+      expect(show).toHaveBeenCalledWith(loaded, secondMap);
+    });
+    await act(() => { rejectFirst(new Error('stale failure')); return Promise.resolve(); });
+
+    expect(screen.queryByRole('status')).toBeNull();
+    expect(reported).not.toHaveBeenCalled();
+    reported.mockRestore();
   });
 
   it('MV3 reports a read failure instead of mounting a broken raster', async () => {
@@ -180,6 +276,40 @@ describe('MapViewport', () => {
     expect(clear).toHaveBeenCalled();
   });
 
+  it('rebinds the raster and Pins when the surface is replaced', async () => {
+    const first = fakeSurface();
+    const second = fakeSurface();
+    first.clear.mockImplementation(() => {
+      expect(first.destroy).not.toHaveBeenCalled();
+    });
+    first.setMarkers.mockImplementation(() => {
+      expect(first.destroy).not.toHaveBeenCalled();
+    });
+    const { loaded: rasterA, release: releaseA } = loadedRaster();
+    const { loaded: rasterB } = loadedRaster();
+    const source: RasterSource = {
+      kind: 'single-image',
+      load: vi.fn().mockResolvedValueOnce(rasterA).mockResolvedValueOnce(rasterB),
+    };
+    const markers = [{ ...must(generateF0().markers[0], 'Pin'), mapId: MAP.id }];
+    const view = render(
+      <MapViewport rasterSource={source} map={MAP} markers={markers} basePath="/c" createSurface={first.createSurface} />,
+    );
+    await waitFor(() => {
+      expect(first.setMarkers).toHaveBeenLastCalledWith(MAP.id, markers);
+    });
+
+    view.rerender(
+      <MapViewport rasterSource={source} map={MAP} markers={markers} basePath="/c" createSurface={second.createSurface} />,
+    );
+    await waitFor(() => {
+      expect(second.show).toHaveBeenCalledWith(rasterB, MAP);
+      expect(second.setMarkers).toHaveBeenLastCalledWith(MAP.id, markers);
+    });
+    expect(first.destroy).toHaveBeenCalledOnce();
+    expect(releaseA).toHaveBeenCalledOnce();
+  });
+
   it('MV4 clears the surface when the active Map goes away', async () => {
     const { createSurface, show, clear } = fakeSurface();
     const { source } = sourceReturning(loadedRaster().loaded);
@@ -238,6 +368,16 @@ describe('MapViewport frame path (pp-00045)', () => {
     // The real surface mounts whatever toTileLayer returns; give it a real layer.
     loaded.toTileLayer = () => imageOverlay('blob:frame', [[0, 0], [6000, 8000]]);
     const { source } = sourceReturning(loaded);
+    const context = {
+      setTransform: vi.fn(), clearRect: vi.fn(), beginPath: vi.fn(),
+      arc: vi.fn(), fill: vi.fn(), stroke: vi.fn(),
+    };
+    const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
+      .mockReturnValue(context as unknown as CanvasRenderingContext2D);
+    const markers = [{
+      ...must(generateF0().markers[0], 'Pin'), mapId: MAP.id,
+      geometry: { type: 'point' as const, x: 4000, y: 3000 },
+    }];
     const commits: string[] = [];
     const recordCommit = (): void => {
       commits.push('commit');
@@ -249,8 +389,13 @@ describe('MapViewport frame path (pp-00045)', () => {
         <MapViewport
           rasterSource={source}
           map={MAP}
+          markers={markers}
           basePath="/campaigns/barovia"
           createSurface={(element) => {
+            Object.defineProperties(element, {
+              clientWidth: { configurable: true, value: 800 },
+              clientHeight: { configurable: true, value: 600 },
+            });
             surface = createLeafletMapSurface(element, { createMapper: () => mapper });
             return surface;
           }}
@@ -274,14 +419,15 @@ describe('MapViewport frame path (pp-00045)', () => {
     };
     const activeSurface = requireSurface();
 
-    // Synthetic frames, not real pointer input: this proves the render path has
-    // no move handler at all. Real wheel/drag behaviour is covered manually and
-    // by the pp-00049 harness.
+    // Synthetic frames exercise the populated canvas without claiming a browser
+    // input-to-frame measurement; that remains with #84.
+    context.arc.mockClear();
     try {
       for (let i = 0; i < 500; i += 1) {
         activeSurface.leaflet.fire('move');
       }
 
+      expect(context.arc).toHaveBeenCalledTimes(500);
       expect(settle.mock.calls.length).toBe(settleCallsAfterShow);
       expect(commits).toHaveLength(0);
       expect(storeListener).not.toHaveBeenCalled();
@@ -293,6 +439,7 @@ describe('MapViewport frame path (pp-00045)', () => {
       expect(settle.mock.calls.length).toBe(settleCallsAfterShow + 1);
     } finally {
       jsonParse.mockRestore();
+      getContext.mockRestore();
       unsubscribe();
     }
   });

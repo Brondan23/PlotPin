@@ -10,17 +10,23 @@
  * dirty state, undo, deletion session, lookup and the Campaign document —
  * without triggering a save or autosave.
  */
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { imageOverlay } from 'leaflet';
+import { createCoordMapper } from '../../src/viewport/coordMapper.js';
+import * as mapSurface from '../../src/viewport/leafletMapSurface.js';
 import { useAppStore, type SessionStorage } from '../../src/store/index.js';
 import type { RasterSource } from '../../src/viewport/RasterSource.js';
 import { App } from '../../src/ui/App.js';
 import { generateF0 } from '../fixtures/generateF0.js';
-import { SECOND_MAP, TWO_MAP_CAMPAIGN_JSON } from '../fixtures/twoMapCampaign.js';
+import { must } from '../fixtures/shared.js';
+import { SECOND_MAP, TWO_MAP_CAMPAIGN, TWO_MAP_CAMPAIGN_JSON } from '../fixtures/twoMapCampaign.js';
 import { createInMemoryStorageClient } from '../support/InMemoryStorageClient.js';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const F0 = generateF0();
 const NO_LOCK = { state: 'none' } as const;
@@ -45,7 +51,57 @@ function resetStore(): void {
 beforeEach(resetStore);
 
 describe('App Map switching (pp-00046)', () => {
+  it('sends only the active Map Pins and ignores unrelated session changes', async () => {
+    const firstMap = must(F0.maps[0], 'Map');
+    const secondPin = { ...must(F0.markers[0], 'Pin'), id: 'second-pin', mapId: SECOND_MAP.id };
+    const campaign = { ...TWO_MAP_CAMPAIGN, markers: [...F0.markers, secondPin] };
+    const state = useAppStore.getState();
+    useAppStore.setState({
+      campaign,
+      ui: { ...state.ui, activeMapId: firstMap.id },
+      status: { ...state.status, dir: '/campaign' },
+    });
+
+    const setMarkers = vi.fn();
+    vi.spyOn(mapSurface, 'createLeafletMapSurface').mockImplementation(() => ({
+      show: vi.fn(),
+      clear: vi.fn(),
+      destroy: vi.fn(),
+      setMarkers,
+      mapper: createCoordMapper(),
+      leaflet: null as unknown as mapSurface.MapSurface['leaflet'],
+    }));
+    const load = vi.fn().mockImplementation(() => Promise.resolve({
+      width: 1000,
+      height: 800,
+      toTileLayer: vi.fn(),
+      release: vi.fn(),
+    }));
+    const rasterSource: RasterSource = { kind: 'single-image', load };
+
+    render(<App storage={createInMemoryStorageClient()} rasterSource={rasterSource} onQuit={() => undefined} />);
+    await waitFor(() => {
+      expect(setMarkers).toHaveBeenLastCalledWith(firstMap.id, F0.markers);
+    });
+    const callsBeforeSessionChange = setMarkers.mock.calls.length;
+
+    act(() => {
+      const ui = useAppStore.getState().ui;
+      useAppStore.setState({ ui: { ...ui, selection: [must(F0.markers[0], 'Pin').id] } });
+    });
+    expect(setMarkers).toHaveBeenCalledTimes(callsBeforeSessionChange);
+    expect(load).toHaveBeenCalledTimes(1);
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Map' }), { target: { value: SECOND_MAP.id } });
+    await waitFor(() => {
+      expect(setMarkers).toHaveBeenLastCalledWith(SECOND_MAP.id, [secondPin]);
+    });
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(useAppStore.getState().campaign).toBe(campaign);
+  });
+
   it('lists the Maps, switches away and back, and preserves session state without saving', async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     const storage = createInMemoryStorageClient();
     storage.queueLoad({
       kind: 'loaded',

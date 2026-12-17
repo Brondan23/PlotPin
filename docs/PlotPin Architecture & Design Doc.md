@@ -235,6 +235,9 @@ export const KEY_PAN_DELTA_PX = 80;           // Shift+Arrow pan distance
 export function scaleToZoom(scale: number): number;   // clamped log2
 export function zoomToScale(zoom: number): number;
 export function pixelToLatLng(x: number, y: number, imageHeight: number): [number, number];
+// Live container ↔ image-pixel conversion delegates to the current Leaflet view.
+export function mapPixelToContainerPoint(map: L.Map, x: number, y: number, imageHeight: number): L.Point;
+export function containerPointToMapPixel(map: L.Map, point: L.PointExpression, imageHeight: number): { x: number; y: number };
 
 // Settled-view cache; refreshed on moveend / show, never per frame.
 export interface CoordMapper {
@@ -258,6 +261,9 @@ refreshes the settled-view cache.
 and tests: `readonly mapper` (the settled-view cache) and `readonly leaflet` (the
 Leaflet instance) — the canvas overlay (pp-00047) needs both. `ui/` must not read
 either; the seam is the only supported path into Leaflet for the rest of the app.
+The surface accepts `setMarkers(mapId, markers)` to replace a Map's Pin snapshot
+without reloading its raster. The live conversion functions delegate to Leaflet
+for the current gesture without settling or mutating the cached view.
 
 ### 5.4 `.bak` rotation — precise semantics (D15 hardened)
 
@@ -340,6 +346,10 @@ the Campaign document are preserved; no save or autosave is triggered.
 The only React re-renders caused by the map are on `moveend`-derived, throttled UI chrome (zoom %, minimap) — never the map layers themselves. As of pp-00045 the `moveend` hop only refreshes the `CoordMapper` cache; `viewportRatio` (zoom % in the UI) is not wired yet and remains intentionally deferred.
 
 ### 5.6 Canvas marker layer
+
+The pp-00047 slice provides the neutral canvas renderer and its bounds index. The
+frozen Pin styling and hit-testing/selection described below remain downstream
+work; see ADR-002 for the implemented subset.
 
 - One `<canvas>` overlay, redrawn on: Leaflet `move` (if visible bounds changed), zoom end, marker-set change. Redraw is **bounds-windowed**: only markers intersecting the padded viewport rect are drawn (typical F2 view: <50 draws).
 - Spatial index: RBush rebuilt lazily (dirty-flag) after marker add/remove/move — O(log n) hit-test, O(n) rebuild at 500 markers is <2 ms.
