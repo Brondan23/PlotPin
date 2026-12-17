@@ -1,0 +1,178 @@
+/**
+ * Shape and consistency rules for the advisory F2 browser report (pp-00049, #84).
+ *
+ * The browser bench (`tests/perf/browser/`) measures input-to-frame in a real
+ * Chromium page and counts what the frame path touched. This module owns the
+ * vocabulary of those counters and the rules a published report must satisfy. It
+ * imports nothing from the browser bench, so both sides can use it.
+ */
+import {
+  G4_P95_BUDGET_MS,
+  INTERACTION_CLASSES,
+  assertProtocol,
+  type ClassSummary,
+  type G4Report,
+  type InteractionClass,
+} from './harness.js';
+
+/** Counters the bench records around every measured interaction. */
+export const FRAME_COUNTER_NAMES = [
+  'storeNotifications',
+  'jsonParse',
+  'jsonStringify',
+  'reactCommits',
+  'rasterReads',
+  'objectUrlsCreated',
+  'settles',
+  'moveends',
+  'canvasArcs',
+] as const;
+
+export type FrameCounterName = (typeof FRAME_COUNTER_NAMES)[number];
+export type FrameCounters = Readonly<Record<FrameCounterName, number>>;
+
+/** Work a pan or zoom frame must never do: the frame-path discipline (ADR-002). */
+const NO_WORK_ON_FRAME: readonly FrameCounterName[] = [
+  'storeNotifications',
+  'jsonParse',
+  'jsonStringify',
+  'reactCommits',
+  'rasterReads',
+  'objectUrlsCreated',
+];
+
+/** The interactions the frame-path claim covers (Pin-set updates are measured, not claimed). */
+const FRAME_PATH_CLASSES: readonly InteractionClass[] = ['pan', 'zoom'];
+
+const FIXTURE_ID = /^F2-seed\d+-[a-f0-9]{12}$/;
+
+export interface ViewportBenchScene {
+  readonly mapWidth: number;
+  readonly mapHeight: number;
+  readonly pinCount: number;
+  readonly viewportWidth: number;
+  readonly viewportHeight: number;
+}
+
+export interface ViewportBenchReport extends G4Report {
+  readonly scene: ViewportBenchScene;
+  /**
+   * Synchronous work per sample: from dispatch until the input handlers and the seam
+   * (Leaflet, canvas redraw) return, before any frame is painted. Input-to-frame
+   * latency is floored by two frame intervals; this is the JavaScript cost itself.
+   */
+  readonly frameWork: Readonly<Record<InteractionClass, ClassSummary>>;
+  readonly frameCounters: Readonly<Record<InteractionClass, FrameCounters>>;
+  /** Counters the probe failed to register when shown a known event. Must be empty. */
+  readonly probeCheck: { readonly blindSpots: readonly FrameCounterName[] };
+}
+
+export function emptyFrameCounters(): FrameCounters {
+  return Object.fromEntries(FRAME_COUNTER_NAMES.map((name) => [name, 0])) as FrameCounters;
+}
+
+function combineCounters(
+  left: FrameCounters,
+  right: FrameCounters,
+  combine: (leftValue: number, rightValue: number) => number,
+): FrameCounters {
+  return Object.fromEntries(
+    FRAME_COUNTER_NAMES.map((name) => [name, combine(left[name], right[name])]),
+  ) as FrameCounters;
+}
+
+/** What happened between two snapshots of the same live counters. */
+export function diffFrameCounters(before: FrameCounters, after: FrameCounters): FrameCounters {
+  return combineCounters(after, before, (later, earlier) => later - earlier);
+}
+
+export function sumFrameCounters(left: FrameCounters, right: FrameCounters): FrameCounters {
+  return combineCounters(left, right, (a, b) => a + b);
+}
+
+/** Work is a part of the latency it sits in, so its percentiles cannot exceed the latency's. */
+function frameWorkProblems(
+  cls: InteractionClass,
+  work: ClassSummary | undefined,
+  latency: ClassSummary,
+  measuredSamples: number,
+): string[] {
+  if (work === undefined) return [`${cls} frame work is missing from the report`];
+  if (work.count !== measuredSamples) {
+    return [`${cls} frame work count ${String(work.count)} does not match the protocol (${String(measuredSamples)})`];
+  }
+  if (work.p95 > latency.p95) {
+    return [`${cls} frame work p95 (${work.p95.toFixed(3)} ms) exceeds its input-to-frame p95 (${latency.p95.toFixed(3)} ms)`];
+  }
+  return [];
+}
+
+function frameProblems(
+  cls: InteractionClass,
+  counters: FrameCounters,
+  measuredSamples: number,
+): string[] {
+  const problems: string[] = [];
+  for (const name of NO_WORK_ON_FRAME) {
+    if (counters[name] !== 0) {
+      problems.push(`${cls} ${name} is ${String(counters[name])}; ${cls} frames must do no store, JSON, React or raster work`);
+    }
+  }
+  if (counters.settles !== counters.moveends) {
+    problems.push(`${cls} settles (${String(counters.settles)}) must equal moveends (${String(counters.moveends)})`);
+  }
+  if (counters.moveends !== measuredSamples) {
+    problems.push(`${cls} moveends (${String(counters.moveends)}) must equal measured samples (${String(measuredSamples)})`);
+  }
+  if (counters.canvasArcs <= 0) {
+    problems.push(`${cls} canvasArcs is 0: no Pins were drawn, so the frame proof would be vacuous`);
+  }
+  return problems;
+}
+
+/**
+ * Every rule a published F2 browser report must meet, as human-readable problems.
+ * An empty list means the report is internally consistent. A red latency verdict is
+ * consistent when it matches the data; it is not a validation problem.
+ */
+export function validateViewportReport(report: ViewportBenchReport): string[] {
+  const problems: string[] = [];
+  try {
+    assertProtocol(report.protocol);
+  } catch (error: unknown) {
+    problems.push(error instanceof Error ? error.message : String(error));
+  }
+
+  const measuredSamples = report.protocol.interleavedPasses * report.protocol.samplesPerPass;
+  for (const cls of INTERACTION_CLASSES) {
+    const summary = report.results[cls];
+    if (summary.count !== measuredSamples) {
+      problems.push(`${cls} count ${String(summary.count)} does not match the protocol (${String(measuredSamples)})`);
+    }
+    if (!(summary.p50 <= summary.p95 && summary.p95 <= summary.max)) {
+      problems.push(`${cls} percentiles are out of order (p50 <= p95 <= max)`);
+    }
+    problems.push(...frameWorkProblems(cls, report.frameWork[cls], summary, measuredSamples));
+  }
+
+  for (const name of report.probeCheck.blindSpots) {
+    problems.push(`probe cannot see ${name}, so its zero counts prove nothing`);
+  }
+
+  const allUnderBudget = INTERACTION_CLASSES.every((cls) => report.results[cls].p95 < G4_P95_BUDGET_MS);
+  if (report.pass !== allUnderBudget) {
+    problems.push(`verdict pass=${String(report.pass)} contradicts the p95 budget (${String(G4_P95_BUDGET_MS)} ms)`);
+  }
+
+  for (const cls of FRAME_PATH_CLASSES) {
+    problems.push(...frameProblems(cls, report.frameCounters[cls], measuredSamples));
+  }
+
+  if (report.scene.pinCount <= 0) {
+    problems.push('scene has no Pins, so the F2 frame proof is meaningless');
+  }
+  if (!FIXTURE_ID.test(report.fixtureId)) {
+    problems.push(`fixture id ${report.fixtureId} is not F2-seed<n>-<sha256:12>`);
+  }
+  return problems;
+}

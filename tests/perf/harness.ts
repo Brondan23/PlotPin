@@ -58,6 +58,11 @@ export interface Sampler {
   measureSample(interactionClass: InteractionClass): number;
 }
 
+/** Same contract as `Sampler`, for samples that finish after a frame is painted. */
+export interface AsyncSampler {
+  measureSample(interactionClass: InteractionClass): Promise<number>;
+}
+
 /** Linear-interpolated percentile (type-7), the standard for latency p95. */
 export function percentile(samples: readonly number[], p: number): number {
   if (samples.length === 0) throw new Error('percentile requires at least one sample');
@@ -117,6 +122,37 @@ export interface RunOptions {
   onSample?: (interactionClass: InteractionClass, sampleIndex: number) => void;
 }
 
+/** One slot of the thermal-drift schedule: a warm-up run, or a measured sample. */
+interface ScheduledRun {
+  readonly interactionClass: InteractionClass;
+  /** Index within the measured run (`pass * samplesPerPass + i`); null while warming up. */
+  readonly sampleIndex: number | null;
+}
+
+/**
+ * The thermal-drift schedule, shared by both runners so the protocol cannot drift
+ * between the local sampler and the browser sampler: warm-up for every class first,
+ * then passes that run the classes in fixed order.
+ */
+function* thermalDriftSchedule(protocol: ProtocolConfig): Generator<ScheduledRun> {
+  for (const cls of INTERACTION_CLASSES) {
+    for (let i = 0; i < protocol.warmupRuns; i++) {
+      yield { interactionClass: cls, sampleIndex: null };
+    }
+  }
+  for (let pass = 0; pass < protocol.interleavedPasses; pass++) {
+    for (const cls of INTERACTION_CLASSES) {
+      for (let i = 0; i < protocol.samplesPerPass; i++) {
+        yield { interactionClass: cls, sampleIndex: pass * protocol.samplesPerPass + i };
+      }
+    }
+  }
+}
+
+function emptySamples(): Record<InteractionClass, number[]> {
+  return { pan: [], zoom: [], 'marker-add': [], 'marker-drag': [] };
+}
+
 /**
  * Runs warm-up (discarded), then interleaved passes:
  * pass 1 [pan, zoom, add, drag], pass 2 [pan, zoom, add, drag], ...
@@ -126,23 +162,34 @@ export function runHarness(sampler: Sampler, options: RunOptions = {}): Record<I
   const protocol = options.protocol ?? DEFAULT_PROTOCOL;
   assertProtocol(protocol);
 
-  for (const cls of INTERACTION_CLASSES) {
-    for (let i = 0; i < protocol.warmupRuns; i++) sampler.measureSample(cls);
+  const samples = emptySamples();
+  for (const run of thermalDriftSchedule(protocol)) {
+    const value = sampler.measureSample(run.interactionClass);
+    if (run.sampleIndex === null) continue;
+    samples[run.interactionClass].push(value);
+    options.onSample?.(run.interactionClass, run.sampleIndex);
   }
+  return samples;
+}
 
-  const samples: Record<InteractionClass, number[]> = {
-    pan: [],
-    zoom: [],
-    'marker-add': [],
-    'marker-drag': [],
-  };
-  for (let pass = 0; pass < protocol.interleavedPasses; pass++) {
-    for (const cls of INTERACTION_CLASSES) {
-      for (let i = 0; i < protocol.samplesPerPass; i++) {
-        samples[cls].push(sampler.measureSample(cls));
-        options.onSample?.(cls, pass * protocol.samplesPerPass + i);
-      }
-    }
+/**
+ * `runHarness` for samplers whose measurement completes asynchronously (the browser
+ * sampler waits for painted frames). Each sample is awaited before the next starts,
+ * so no two interactions ever overlap.
+ */
+export async function runHarnessAsync(
+  sampler: AsyncSampler,
+  options: RunOptions = {},
+): Promise<Record<InteractionClass, number[]>> {
+  const protocol = options.protocol ?? DEFAULT_PROTOCOL;
+  assertProtocol(protocol);
+
+  const samples = emptySamples();
+  for (const run of thermalDriftSchedule(protocol)) {
+    const value = await sampler.measureSample(run.interactionClass);
+    if (run.sampleIndex === null) continue;
+    samples[run.interactionClass].push(value);
+    options.onSample?.(run.interactionClass, run.sampleIndex);
   }
   return samples;
 }

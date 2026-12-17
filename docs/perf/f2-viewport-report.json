@@ -1,0 +1,135 @@
+{
+  "fixtureId": "F2-seed42-d57a7b916bd0",
+  "seed": 42,
+  "hardwareNote": "linux/x64 12th Gen Intel(R) Core(TM) i7-12800H cores=20 node=v26.15.0 browser=chromium/159.0.8154.6 leaflet=1.9.4 sampler=playwright-viewport",
+  "protocol": {
+    "warmupRuns": 25,
+    "interleavedPasses": 3,
+    "samplesPerPass": 30
+  },
+  "results": {
+    "pan": {
+      "interactionClass": "pan",
+      "count": 90,
+      "p50": 33.29999999701977,
+      "p95": 33.5,
+      "max": 33.69999999925494,
+      "mean": 33.26333333332506
+    },
+    "zoom": {
+      "interactionClass": "zoom",
+      "count": 90,
+      "p50": 33.30000000074506,
+      "p95": 33.599999997764826,
+      "max": 33.600000001490116,
+      "mean": 33.29555555544793
+    },
+    "marker-add": {
+      "interactionClass": "marker-add",
+      "count": 90,
+      "p50": 32.599999997764826,
+      "p95": 33.20000000130385,
+      "max": 33.599999997764826,
+      "mean": 32.56111111090415
+    },
+    "marker-drag": {
+      "interactionClass": "marker-drag",
+      "count": 90,
+      "p50": 32.65000000037253,
+      "p95": 33.30000000074506,
+      "max": 33.5,
+      "mean": 32.67222222238779
+    }
+  },
+  "pass": true,
+  "scene": {
+    "mapWidth": 8000,
+    "mapHeight": 6000,
+    "pinCount": 550,
+    "viewportWidth": 1600,
+    "viewportHeight": 1080
+  },
+  "frameWork": {
+    "pan": {
+      "interactionClass": "pan",
+      "count": 90,
+      "p50": 0.3999999985098839,
+      "p95": 0.5,
+      "max": 0.7000000029802322,
+      "mean": 0.3611111110283269
+    },
+    "zoom": {
+      "interactionClass": "zoom",
+      "count": 90,
+      "p50": 0.20000000298023224,
+      "p95": 0.5999999998137355,
+      "max": 1.2000000029802322,
+      "mean": 0.2877777776784367
+    },
+    "marker-add": {
+      "interactionClass": "marker-add",
+      "count": 90,
+      "p50": 0.6000000014901161,
+      "p95": 1,
+      "max": 1.6000000014901161,
+      "mean": 0.6255555553568735
+    },
+    "marker-drag": {
+      "interactionClass": "marker-drag",
+      "count": 90,
+      "p50": 0.5,
+      "p95": 0.8550000015646216,
+      "max": 1.2000000029802322,
+      "mean": 0.5033333335071802
+    }
+  },
+  "frameCounters": {
+    "pan": {
+      "storeNotifications": 0,
+      "jsonParse": 0,
+      "jsonStringify": 0,
+      "reactCommits": 0,
+      "rasterReads": 0,
+      "objectUrlsCreated": 0,
+      "settles": 90,
+      "moveends": 90,
+      "canvasArcs": 4545
+    },
+    "zoom": {
+      "storeNotifications": 0,
+      "jsonParse": 0,
+      "jsonStringify": 0,
+      "reactCommits": 0,
+      "rasterReads": 0,
+      "objectUrlsCreated": 0,
+      "settles": 90,
+      "moveends": 90,
+      "canvasArcs": 12780
+    },
+    "marker-add": {
+      "storeNotifications": 0,
+      "jsonParse": 0,
+      "jsonStringify": 0,
+      "reactCommits": 0,
+      "rasterReads": 0,
+      "objectUrlsCreated": 0,
+      "settles": 0,
+      "moveends": 0,
+      "canvasArcs": 4680
+    },
+    "marker-drag": {
+      "storeNotifications": 0,
+      "jsonParse": 0,
+      "jsonStringify": 0,
+      "reactCommits": 0,
+      "rasterReads": 0,
+      "objectUrlsCreated": 0,
+      "settles": 0,
+      "moveends": 0,
+      "canvasArcs": 4680
+    }
+  },
+  "probeCheck": {
+    "blindSpots": []
+  }
+}

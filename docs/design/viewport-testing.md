@@ -183,3 +183,32 @@ Tauri IPC transport is the only untested hop.
 | VE5 | `rejects an unsupported raster type` | extension gate end to end |
 | VE6 | `keeps the declared pixel bounds on the mounted layer` | declared dimensions reach the layer |
 | VE7 | `rejects a symlink escape through the real core` | containment enforced end to end |
+
+## Frame-path proof and advisory F2 report (pp-00049, #84)
+
+Evidence that the production viewport keeps the F2 frame path within budget. The
+browser numbers themselves are in [`docs/perf/F2-VIEWPORT-REPORT.md`](../perf/F2-VIEWPORT-REPORT.md);
+the rows below pin the rules the harness and the published report must satisfy.
+
+### Async harness runner (`tests/perf/harness.test.ts`)
+
+| Case | Test | Expectation |
+|---|---|---|
+| HR1 | `HR1 discards warm-up, interleaves passes and keeps only measured samples` | warm-up never recorded; classes run in fixed order per pass |
+| HR2 | `HR2 awaits every sample before starting the next one` | at most one sample in flight |
+| HR3 | `HR3 refuses a cold protocol before measuring anything` | `warmupRuns: 0` rejects before the first sample |
+
+### Report contract (`tests/perf/viewportReport.test.ts`)
+
+| Case | Test | Expectation |
+|---|---|---|
+| PF1 | `PF1 sums and diffs frame counters field by field` | counter arithmetic used to attribute work to one interaction |
+| PF2 | `PF2 accepts a report that is consistent with its protocol, verdict and frame-path claim` | a clean report validates with no problems |
+| PF3 | `PF3 flags any store, JSON, React or raster work during pan or zoom` | each forbidden counter is a separate problem |
+| PF4 | `PF4 requires exactly one move and one settle per measured interaction` | settles equal moveends, moveends equal samples |
+| PF5 | `PF5 refuses a pan or zoom that drew no Pins, since the frame proof would be vacuous` | `canvasArcs` must be positive |
+| PF6 | `PF6 flags a verdict, a percentile order or a sample count that contradicts the data` | verdict, percentile order and count are checked against the data |
+| PF7 | `PF7 accepts a red verdict when the data really is red` | a consistent red report is valid |
+| PF8 | `PF8 the committed F2 report is valid and its prose names the same fixture and verdict` | `docs/perf/` JSON validates and the prose matches it |
+| PF9 | `PF9 reports synchronous frame work, which cannot exceed the input-to-frame latency it is part of` | work p95 ≤ latency p95 per class; work present for every class |
+| PF10 | `PF10 requires the probe to have been shown to count every frame counter` | any blind spot in the positive control is a problem |
