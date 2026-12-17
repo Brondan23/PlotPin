@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { useAppStore, type SessionStorage } from '../store/index.js';
 import type { RasterSource } from '../viewport/RasterSource.js';
 import { MapViewport } from './MapViewport.js';
+import { OpenCampaignPanel } from './OpenCampaignPanel.js';
 import { RecoverySurface } from './RecoverySurface.js';
 import './App.css';
 
@@ -76,8 +77,14 @@ export function App({
           />
 
           <aside className="inspector" aria-label="Inspector">
-            <h2 className="inspector-title">Inspector</h2>
-            <p className="surface-hint">Pin details will appear here.</p>
+            {hasCampaign ? (
+              <>
+                <h2 className="inspector-title">Inspector</h2>
+                <p className="surface-hint">Pin details will appear here.</p>
+              </>
+            ) : (
+              <OpenCampaignPanel storage={storage} />
+            )}
           </aside>
         </main>
       )}
