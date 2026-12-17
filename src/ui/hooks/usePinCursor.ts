@@ -50,6 +50,8 @@ export interface PinCursorOptions {
   readonly selectedPinId: Uuid | null;
   /** Called with the Pin a click selects, or null for a click on empty Map. */
   readonly onSelectPin: (pinId: Uuid | null) => void;
+  /** Called whenever the cursor Pin changes (browsing preview). */
+  readonly onCursorChange: (pinId: Uuid | null) => void;
   /** The "Browse pins" focus proxy, focused after a click on the Map. */
   readonly proxyRef: RefObject<HTMLElement | null>;
   /** Dependency key only: a changed factory replaces the surface in the ref. */
@@ -58,7 +60,7 @@ export interface PinCursorOptions {
 
 export function usePinCursor(
   surfaceRef: RefObject<MapSurface | null>,
-  { markers, selectedPinId, onSelectPin, proxyRef, createSurface }: PinCursorOptions,
+  { markers, selectedPinId, onSelectPin, onCursorChange, proxyRef, createSurface }: PinCursorOptions,
 ): PinCursor {
   const [cursorId, setCursorId] = useState<Uuid | null>(null);
   const [announcedId, setAnnouncedId] = useState<Uuid | null>(null);
@@ -72,8 +74,10 @@ export function usePinCursor(
     const surface = surfaceRef.current;
     if (surface === null) return undefined;
     const unsubscribe = surface.onPinPick((pin) => {
-      setCursorId(pin?.id ?? null);
-      selectRef.current(pin?.id ?? null);
+      const nextId = pin?.id ?? null;
+      setCursorId(nextId);
+      onCursorChange(nextId);
+      selectRef.current(nextId);
       proxyRef.current?.focus({ preventScroll: true });
     });
     return () => {
@@ -108,7 +112,9 @@ export function usePinCursor(
     if (cursor !== null) return; // already browsing: the cursor stays where it is
     const surface = surfaceRef.current;
     if (surface === null) return;
-    setCursorId(surface.nearestPin()?.id ?? null);
+    const nextId = surface.nearestPin()?.id ?? null;
+    setCursorId(nextId);
+    onCursorChange(nextId);
   }
 
   return {
@@ -124,11 +130,15 @@ export function usePinCursor(
         return;
       }
       const next = surface.stepPinCursor(cursor.geometry, direction);
-      if (next !== null) setCursorId(next.id);
+      if (next !== null) {
+        setCursorId(next.id);
+        onCursorChange(next.id);
+      }
     },
 
     reset() {
       setCursorId(null);
+      onCursorChange(null);
     },
   };
 }

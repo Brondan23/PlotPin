@@ -33,6 +33,7 @@ import { useRasterLoading } from './hooks/useRasterLoading.js';
 const READ_FAILURE = "This Map's image could not be read from the Campaign folder.";
 const NO_MARKERS: readonly Marker[] = [];
 const NO_SELECTION: (pinId: Uuid | null) => void = () => undefined;
+const NO_CURSOR_CHANGE: (pinId: Uuid | null) => void = () => undefined;
 
 export interface MapViewportProps {
   /** Raster seam supplied by the composition root. */
@@ -49,6 +50,8 @@ export interface MapViewportProps {
   readonly selectedPinId?: Uuid | null;
   /** Called with the Pin that a click or Enter selects, or null to clear. */
   readonly onSelectPin?: (pinId: Uuid | null) => void;
+  /** Called whenever the virtual cursor changes (browsing preview). */
+  readonly onCursorChange?: (pinId: Uuid | null) => void;
   /** Test port; production uses the Leaflet surface. */
   readonly createSurface?: (container: HTMLElement) => MapSurface;
 }
@@ -61,6 +64,7 @@ export function MapViewport({
   placeholder = 'Choose a Map to begin.',
   selectedPinId = null,
   onSelectPin = NO_SELECTION,
+  onCursorChange = NO_CURSOR_CHANGE,
   createSurface = createLeafletMapSurface,
 }: MapViewportProps): ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -70,6 +74,7 @@ export function MapViewport({
     markers,
     selectedPinId,
     onSelectPin,
+    onCursorChange,
     proxyRef,
     createSurface,
   });

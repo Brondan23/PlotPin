@@ -1,4 +1,4 @@
-import { useCallback, useMemo, type ReactElement } from 'react';
+import { useCallback, useMemo, useEffect, useState, type ReactElement } from 'react';
 import { useAppStore, type Marker, type SessionStorage, type Uuid } from '../store/index.js';
 import type { RasterSource } from '../viewport/RasterSource.js';
 import { Inspector } from './Inspector.js';
@@ -34,6 +34,11 @@ export function App({
   const maps = useAppStore((state) => state.campaign?.maps ?? null);
   const markers = useAppStore((state) => state.campaign?.markers ?? NO_MARKERS);
   const activeMapId = useAppStore((state) => state.ui.activeMapId);
+  const [browsedPinId, setBrowsedPinId] = useState<Uuid | null>(null);
+  // Forget the cursor when the active Map changes: its Pins belong to a different Map.
+  useEffect(() => {
+    setBrowsedPinId(null);
+  }, [activeMapId]);
   const activeMap = useAppStore(
     (state) => state.campaign?.maps.find((map) => map.id === state.ui.activeMapId) ?? null,
   );
@@ -51,6 +56,16 @@ export function App({
   const onSelectPin = useCallback((pinId: Uuid | null) => {
     useAppStore.getState().selectPin(pinId);
   }, []);
+  const onBrowsePinChange = useCallback((pinId: Uuid | null) => {
+    setBrowsedPinId(pinId);
+  }, []);
+  const browsedPin = useAppStore(
+    (state) =>
+      browsedPinId === null
+        ? null
+        : state.campaign?.markers.find((marker) => marker.id === browsedPinId) ?? null,
+  );
+  const inspectorPin = browsedPin !== null ? browsedPin : selectedPin;
 
   return (
     <div className="app-shell">
@@ -94,11 +109,12 @@ export function App({
             placeholder={mapSurfaceMessage(hasCampaign)}
             selectedPinId={selectedPin?.id ?? null}
             onSelectPin={onSelectPin}
+            onCursorChange={onBrowsePinChange}
           />
 
           <aside className="inspector" aria-label="Inspector">
             {hasCampaign ? (
-              <Inspector pin={selectedPin} />
+              <Inspector pin={inspectorPin} />
             ) : (
               <OpenCampaignPanel storage={storage} />
             )}
