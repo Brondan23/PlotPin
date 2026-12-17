@@ -58,6 +58,11 @@ export interface ViewportBenchScene {
 }
 
 export interface ViewportBenchReport extends G4Report {
+  /**
+   * What this run does and does not establish, in one sentence. `pass` is the budget
+   * verdict of this run only; it is not the reference-machine criterion.
+   */
+  readonly scope: string;
   readonly scene: ViewportBenchScene;
   /**
    * Synchronous work per sample: from dispatch until the input handlers and the seam
@@ -118,7 +123,7 @@ function frameProblems(
   const problems: string[] = [];
   for (const name of FRAME_PATH_FORBIDDEN_COUNTERS) {
     if (counters[name] !== 0) {
-      problems.push(`${cls} ${name} is ${String(counters[name])}; ${cls} frames must do no store, JSON, React, raster or object-URL work`);
+      problems.push(`${cls} ${name} is ${String(counters[name])}; ${cls} frames must do none of this work`);
     }
   }
   if (counters.settles !== counters.moveends) {

@@ -227,7 +227,7 @@ export function buildReport(input: {
 }
 
 /**
- * Reference-workload sampler over the F2 marker set.
+ * Reference-workload sampler over the F2 Pin set.
  * Each sample times the actual per-interaction CPU work in the frame path
  * (transform all markers to screen space, bounds-window culling, and for
  * drag: nearest-marker hit-test), using `performance.now()`-equivalent

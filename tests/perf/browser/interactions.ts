@@ -41,9 +41,9 @@ const NO_RESTORE = (): void => undefined;
 /**
  * The input for one measured sample.
  *
- * `forward` alternates on every sample of a class. Pan and zoom step back and forth
- * (so the view stays bounded and needs no restore); the marker classes undo their
- * Pin-set change in `restore`, so every sample starts from `basePins`.
+ * `direction` alternates on every sample of a class. Pan and zoom step back and forth
+ * (so the view stays bounded and needs no restore); the Pin-set classes undo their
+ * change in `restore`, so every sample starts from `basePins`.
  */
 export function interactionFor(
   cls: InteractionClass,

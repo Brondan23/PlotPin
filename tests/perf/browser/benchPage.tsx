@@ -127,7 +127,8 @@ function createBenchApi(probe: FrameProbe): BenchApi {
   let lastDelta: FrameCounters = emptyFrameCounters();
   let lastWork = 0;
 
-  function nextDirection(cls: InteractionClass): Direction {
+  /** Steps the class to its next direction, records it, and returns it for this sample. */
+  function advanceDirection(cls: InteractionClass): Direction {
     const next: Direction = lastDirection[cls] === 'forward' ? 'back' : 'forward';
     lastDirection[cls] = next;
     return next;
@@ -161,7 +162,7 @@ function createBenchApi(probe: FrameProbe): BenchApi {
 
   const sampler: AsyncSampler = {
     async measureSample(cls: InteractionClass): Promise<number> {
-      const interaction = interactionFor(cls, nextDirection(cls), requireMounted().pins, scene);
+      const interaction = interactionFor(cls, advanceDirection(cls), requireMounted().pins, scene);
       const before = probe.snapshot();
       const started = performance.now();
       interaction.perform();

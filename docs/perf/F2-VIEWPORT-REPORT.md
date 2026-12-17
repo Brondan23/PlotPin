@@ -9,7 +9,7 @@ Produced by `npm run bench:viewport` (`tests/perf/browser/`). Protocol:
 Every interaction class is below the **100 ms p95** budget (G4 / P-1) on the F2
 fixture, measured in the production viewport path (`MapViewport`, the Leaflet
 surface and the contained raster read) in headless Chromium. The frame-path
-counters show no store, JSON, React or raster work during pan or zoom frames.
+counters show no store, React or raster work during pan or zoom frames, and no JSON calls through the globals the probe wraps (see *Counters see only global calls* below).
 
 **Not met yet: the #84 / pp-00018 criterion "500 Pins under 100 ms p95 on the
 reference machine".** This run used the reference host (CachyOS, the machine the
@@ -27,7 +27,7 @@ within the hardware note below.
 | Field | Value |
 |---|---|
 | Fixture | `F2-seed42-d57a7b916bd0` (seed 42, 8000×6000 px Map, 550 Pins) |
-| Hardware note | `linux/x64 12th Gen Intel(R) Core(TM) i7-12800H cores=20 node=v26.15.0` |
+| Hardware note | `linux/x64 12th Gen Intel(R) Core(TM) i7-12800H cores=20 node=v26.15.0 os="CachyOS" browser=chromium/159.0.8154.6 leaflet=1.9.4 sampler=playwright-viewport` (verbatim from the JSON) |
 | Browser / Leaflet | Chromium 159.0.8154.6 (headless, no GPU) / Leaflet 1.9.4 |
 | Viewport | 1920×1080 window; map container 1600×1080 (the app grid's 20 rem inspector column is reserved but left empty, so the map has the app's width) |
 | Protocol | 25 warm-up runs per class (discarded), then 3 interleaved passes × 30 samples per class (90 measured per class) |
@@ -39,10 +39,10 @@ within the hardware note below.
 
 | Class | n | p50 | p95 | max | mean | Budget p95 | Result |
 |---|---|---|---|---|---|---|---|
-| pan | 90 | 33.200 | 33.600 | 33.700 | 33.223 | < 100 | pass |
-| zoom | 90 | 33.300 | 33.500 | 33.800 | 33.297 | < 100 | pass |
-| marker-add | 90 | 32.300 | 33.255 | 33.700 | 32.367 | < 100 | pass |
-| marker-drag | 90 | 32.300 | 33.200 | 33.400 | 32.347 | < 100 | pass |
+| pan | 90 | 33.200 | 33.655 | 33.800 | 33.219 | < 100 | pass |
+| zoom | 90 | 33.300 | 33.500 | 33.600 | 33.296 | < 100 | pass |
+| marker-add | 90 | 32.300 | 33.255 | 33.800 | 32.379 | < 100 | pass |
+| marker-drag | 90 | 32.300 | 33.110 | 33.400 | 32.308 | < 100 | pass |
 
 Every class sits on the two-frame floor (about 33 ms at 60 Hz). The floor is the
 measurement's, not the viewport's: see the synchronous-work table below.
@@ -54,10 +54,10 @@ before any frame is painted. This is the JavaScript cost of the frame path itsel
 
 | Class | p50 | p95 | max | mean |
 |---|---|---|---|---|
-| pan | 0.500 | 0.700 | 0.800 | 0.489 |
-| zoom | 0.300 | 0.600 | 1.200 | 0.304 |
-| marker-add | 0.700 | 1.100 | 1.400 | 0.734 |
-| marker-drag | 0.800 | 1.000 | 1.300 | 0.712 |
+| pan | 0.500 | 0.700 | 0.900 | 0.496 |
+| zoom | 0.300 | 0.600 | 0.900 | 0.303 |
+| marker-add | 0.700 | 1.155 | 1.300 | 0.711 |
+| marker-drag | 0.700 | 1.100 | 1.700 | 0.730 |
 
 ## Frame-path counters
 
@@ -90,7 +90,7 @@ zeros as a clean frame, so this check is what makes the zeros evidence.
 ## What this does and does not show
 
 **Shows:** on this machine and fixture, the production viewport keeps the F2 frame
-path well inside the 100 ms p95 budget; pan and zoom run no store, JSON, React or
+path well inside the 100 ms p95 budget; pan and zoom run no store, React or
 raster work per frame; each completed move refreshes the settled view once.
 
 **Does not show:**

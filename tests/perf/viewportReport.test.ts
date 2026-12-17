@@ -47,6 +47,7 @@ function cleanReport(): ViewportBenchReport {
     'marker-drag': Array.from({ length: SAMPLES_PER_CLASS }, () => 3),
   };
   return {
+    scope: 'advisory test scope',
     ...buildReport({
       fixtureId: 'F2-seed42-d57a7b916bd0',
       seed: 42,
@@ -166,16 +167,16 @@ describe('F2 browser report contract (pp-00049)', () => {
     expect(validateViewportReport(slowerThanFrame)).toEqual([expect.stringContaining('pan frame work')]);
   });
 
-  it('PF11 refuses a scene below the 500-Pin F2 floor the frame claim is made for', () => {
-    const report = cleanReport();
-    const small: ViewportBenchReport = { ...report, scene: { ...report.scene, pinCount: 499 } };
-    expect(validateViewportReport(small)).toEqual([expect.stringContaining('500-Pin F2 floor')]);
-  });
-
   it('PF10 requires the probe to have been shown to count every frame counter', () => {
     const report = cleanReport();
     const blind: ViewportBenchReport = { ...report, probeCheck: { blindSpots: ['storeNotifications'] } };
     expect(validateViewportReport(blind)).toEqual([expect.stringContaining('probe cannot see storeNotifications')]);
+  });
+
+  it('PF11 refuses a scene below the 500-Pin F2 floor the frame claim is made for', () => {
+    const report = cleanReport();
+    const small: ViewportBenchReport = { ...report, scene: { ...report.scene, pinCount: 499 } };
+    expect(validateViewportReport(small)).toEqual([expect.stringContaining('500-Pin F2 floor')]);
   });
 
   it('PF8 the committed F2 report is valid and its prose names the same fixture and verdict', () => {

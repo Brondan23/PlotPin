@@ -34,6 +34,9 @@ const DEFAULT_REPORT = resolve(REPO_ROOT, 'docs/perf/f2-viewport-report.json');
 const BUNDLE_DIR = resolve(REPO_ROOT, 'node_modules/.cache/plotpin-viewport-bench');
 const VIEWPORT = { width: 1920, height: 1080 };
 const SAMPLER_NAME = 'playwright-viewport';
+/** Written into every report so a copied JSON cannot be read as the reference-machine result. */
+const SCOPE_STATEMENT =
+  'Advisory: headless Chromium on the reference host. The #84 reference-machine criterion (WebKitGTK, the shipped webview) is not measured by this report.';
 
 async function buildBenchPage(): Promise<void> {
   await build({
@@ -50,13 +53,15 @@ interface Measured {
   readonly pageErrors: readonly string[];
 }
 
-/** Host OS as the distribution names itself, e.g. "CachyOS". */
-function hostOsName(): string {
+const UNKNOWN_OS = 'unknown-os';
+
+/** Host OS as the distribution names itself, e.g. "CachyOS". Read once by `main`. */
+function readHostOsName(): string {
   try {
     const match = /^PRETTY_NAME="?([^"\n]+)"?$/m.exec(readFileSync('/etc/os-release', 'utf8'));
-    return match?.[1] ?? 'unknown-os';
+    return match?.[1] ?? UNKNOWN_OS;
   } catch {
-    return 'unknown-os';
+    return UNKNOWN_OS;
   }
 }
 
@@ -81,16 +86,18 @@ async function measureInBrowser(page: BenchPage, url: string, input: BenchPrepar
 function assembleReport(args: {
   fixtureId: string;
   seed: number;
+  hostOs: string;
   browserVersion: string;
   map: CampaignMap;
   measured: Measured;
 }): ViewportBenchReport {
   const { prepared, result } = args.measured;
   return {
+    scope: SCOPE_STATEMENT,
     ...buildReport({
       fixtureId: args.fixtureId,
       seed: args.seed,
-      hardwareNote: `${hardwareNote()} os="${hostOsName()}" browser=chromium/${args.browserVersion} leaflet=${prepared.leafletVersion} sampler=${SAMPLER_NAME}`,
+      hardwareNote: `${hardwareNote()} os="${args.hostOs}" browser=chromium/${args.browserVersion} leaflet=${prepared.leafletVersion} sampler=${SAMPLER_NAME}`,
       protocol: DEFAULT_PROTOCOL,
       samples: result.samples,
     }),
@@ -142,6 +149,7 @@ async function main(): Promise<void> {
     const report = assembleReport({
       fixtureId,
       seed,
+      hostOs: readHostOsName(),
       browserVersion: browser.version(),
       map,
       measured,
