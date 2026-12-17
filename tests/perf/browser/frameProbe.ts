@@ -29,16 +29,17 @@ export interface FrameProbe {
   /**
    * Positive control: fires each counted event once and returns the counters that did
    * not move. Zero counts from a blind probe would look identical to a clean frame.
-   * React commits are not fired here; the driver proves them with the mount commit.
+   * `forceCommit` must cause one synchronous React commit (e.g. a flushed re-render).
    */
-  blindSpots(leaflet: LeafletMap): FrameCounterName[];
+  blindSpots(leaflet: LeafletMap, forceCommit: () => void): FrameCounterName[];
 }
 
-/** Counters `blindSpots` must see move. `reactCommits` is proven separately. */
+/** Counters `blindSpots` must see move. */
 const PROBED_COUNTERS: readonly FrameCounterName[] = [
   'storeNotifications',
   'jsonParse',
   'jsonStringify',
+  'reactCommits',
   'objectUrlsCreated',
   'rasterReads',
   'settles',
@@ -56,6 +57,9 @@ export function createFrameProbe(): FrameProbe {
     bump('storeNotifications');
   });
 
+  // The wrappers below forward every argument and the return value unchanged; they only
+  // count. They are installed once per page, before the bench runs, so every later call
+  // is counted and no caller holds a reference to the originals.
   const originalParse = JSON.parse;
   JSON.parse = ((...args: Parameters<typeof JSON.parse>) => {
     bump('jsonParse');
@@ -118,7 +122,7 @@ export function createFrameProbe(): FrameProbe {
       });
     },
 
-    blindSpots(leaflet: LeafletMap): FrameCounterName[] {
+    blindSpots(leaflet: LeafletMap, forceCommit: () => void): FrameCounterName[] {
       const before = probe.snapshot();
       JSON.parse('0');
       JSON.stringify(0);
@@ -129,6 +133,7 @@ export function createFrameProbe(): FrameProbe {
       probe.countRasterRead();
       probe.countSettles(createCoordMapper()).settle('probe', [0, 0], 0);
       leaflet.fire('moveend');
+      forceCommit();
       const moved = diffFrameCounters(before, probe.snapshot());
       return PROBED_COUNTERS.filter((name) => moved[name] === 0);
     },

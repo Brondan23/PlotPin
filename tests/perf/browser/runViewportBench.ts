@@ -6,7 +6,8 @@
  * Builds the bench page with the production bundler, drives it in headless Chromium
  * through the thermal-drift protocol (tests/perf/README.md), and writes a
  * machine-readable report. Exits non-zero when the verdict is red, when the report is
- * internally inconsistent, or when the page throws. CI wiring is pp-00035.
+ * internally inconsistent (nothing is written in that case), or when the page throws.
+ * CI wiring is pp-00035.
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -18,14 +19,12 @@ import {
   G4_P95_BUDGET_MS,
   INTERACTION_CLASSES,
   buildReport,
-  summarize,
-  type ClassSummary,
-  type InteractionClass,
+  summarizeClasses,
 } from '../harness.js';
 import { hardwareNote } from '../run.js';
 import { validateViewportReport, type ViewportBenchReport } from '../viewportReport.js';
 import type { BenchPrepareInput, BenchPrepared, BenchRunResult } from './benchPage.js';
-import { launchSpikeChromium, serveDirectory } from './browserHarness.js';
+import { launchSpikeChromium, serveDirectory, type BenchPage } from './browserHarness.js';
 import { generateGridPng } from './f2Raster.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -43,10 +42,61 @@ async function buildBenchPage(): Promise<void> {
   });
 }
 
-function summariesOf(samples: Record<InteractionClass, number[]>): Record<InteractionClass, ClassSummary> {
-  return Object.fromEntries(
-    INTERACTION_CLASSES.map((cls) => [cls, summarize(cls, samples[cls])]),
-  ) as Record<InteractionClass, ClassSummary>;
+interface Measured {
+  readonly prepared: BenchPrepared;
+  readonly result: BenchRunResult;
+}
+
+/** Drives one page through prepare and run; the caller owns the browser and the server. */
+async function measureInBrowser(
+  page: BenchPage,
+  url: string,
+  input: BenchPrepareInput,
+  pageErrors: string[],
+): Promise<Measured> {
+  page.on('pageerror', (error) => {
+    pageErrors.push(error.message);
+  });
+  await page.goto(url);
+  const prepared: BenchPrepared = await page.evaluate((arg) => window.__PP_BENCH__.prepare(arg), input);
+  if (prepared.reactCommitsSeen === 0) {
+    throw new Error('the React commit hook saw no commits, so the frame counters cannot be trusted');
+  }
+  const result: BenchRunResult = await page.evaluate(
+    (protocol) => window.__PP_BENCH__.run(protocol),
+    DEFAULT_PROTOCOL,
+  );
+  return { prepared, result };
+}
+
+function assembleReport(args: {
+  fixtureId: string;
+  seed: number;
+  browserVersion: string;
+  mapWidth: number;
+  mapHeight: number;
+  measured: Measured;
+}): ViewportBenchReport {
+  const { prepared, result } = args.measured;
+  return {
+    ...buildReport({
+      fixtureId: args.fixtureId,
+      seed: args.seed,
+      hardwareNote: `${hardwareNote()} browser=chromium/${args.browserVersion} leaflet=${prepared.leafletVersion} sampler=${SAMPLER_NAME}`,
+      protocol: DEFAULT_PROTOCOL,
+      samples: result.samples,
+    }),
+    scene: {
+      mapWidth: args.mapWidth,
+      mapHeight: args.mapHeight,
+      pinCount: prepared.pinCount,
+      viewportWidth: prepared.containerWidth,
+      viewportHeight: prepared.containerHeight,
+    },
+    frameWork: summarizeClasses(result.frameWork),
+    frameCounters: result.frameCounters,
+    probeCheck: { blindSpots: prepared.probeBlindSpots },
+  };
 }
 
 function printSummary(report: ViewportBenchReport, reportPath: string): void {
@@ -81,51 +131,31 @@ async function main(): Promise<void> {
   const pageErrors: string[] = [];
   try {
     const page = await browser.newPage({ viewport: VIEWPORT });
-    page.on('pageerror', (error) => {
-      pageErrors.push(error.message);
+    const measured = await measureInBrowser(page, server.url, { campaign, rasterPngBase64 }, pageErrors);
+    const report = assembleReport({
+      fixtureId,
+      seed,
+      browserVersion: browser.version(),
+      mapWidth: map.imageWidth,
+      mapHeight: map.imageHeight,
+      measured,
     });
-    await page.goto(server.url);
-
-    const input: BenchPrepareInput = { campaign, rasterPngBase64 };
-    const prepared: BenchPrepared = await page.evaluate((arg) => window.__PP_BENCH__.prepare(arg), input);
-    if (prepared.reactCommitsSeen === 0) {
-      throw new Error('the React commit hook saw no commits, so the frame counters cannot be trusted');
-    }
-    const result: BenchRunResult = await page.evaluate(
-      (protocol) => window.__PP_BENCH__.run(protocol),
-      DEFAULT_PROTOCOL,
-    );
-
-    const report: ViewportBenchReport = {
-      ...buildReport({
-        fixtureId,
-        seed,
-        hardwareNote: `${hardwareNote()} browser=chromium/${browser.version()} leaflet=${prepared.leafletVersion} sampler=${SAMPLER_NAME}`,
-        protocol: DEFAULT_PROTOCOL,
-        samples: result.samples,
-      }),
-      scene: {
-        mapWidth: map.imageWidth,
-        mapHeight: map.imageHeight,
-        pinCount: prepared.pinCount,
-        viewportWidth: prepared.containerWidth,
-        viewportHeight: prepared.containerHeight,
-      },
-      frameWork: summariesOf(result.frameWork),
-      frameCounters: result.frameCounters,
-      probeCheck: { blindSpots: prepared.probeBlindSpots },
-    };
-
-    mkdirSync(dirname(reportPath), { recursive: true });
-    writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
-    printSummary(report, reportPath);
 
     const problems = [
       ...pageErrors.map((message) => `page error: ${message}`),
       ...validateViewportReport(report),
     ];
-    for (const problem of problems) console.error(problem);
-    if (problems.length > 0 || !report.pass) process.exitCode = 1;
+    if (problems.length > 0) {
+      // An inconsistent report is never published; the committed one stays as it was.
+      for (const problem of problems) console.error(problem);
+      process.exitCode = 1;
+      return;
+    }
+
+    mkdirSync(dirname(reportPath), { recursive: true });
+    writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, 'utf8');
+    printSummary(report, reportPath);
+    if (!report.pass) process.exitCode = 1;
   } finally {
     await browser.close();
     await server.close();

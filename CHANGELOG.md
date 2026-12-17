@@ -6,7 +6,7 @@ Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `
 
 - Added `npm run bench:viewport`: drives the production `MapViewport`, Leaflet surface and contained raster read in headless Chromium on the F2 fixture, through the binding thermal-drift protocol. It reports input-to-frame p50/p95/max/mean, the synchronous frame work per interaction, and frame-path counters (store notifications, JSON parse/stringify, React commits, raster reads, object URLs, settles, `moveend`s and canvas Pin draws). A positive control must move every probed counter before a zero is accepted.
 - Published `docs/perf/f2-viewport-report.json` and `docs/perf/F2-VIEWPORT-REPORT.md`: **advisory green** (every class below 100 ms p95; zero store, JSON, React and raster work during pan or zoom; one settle per completed move). Advisory until the pp-00035 CI gate. Not measured here: WebKitGTK, pointer drag and wheel/pinch.
-- `runHarnessAsync` shares the thermal-drift schedule with `runHarness`, so the local and browser samplers cannot drift apart. The G4 local sampler and the archived spike verdict are unchanged.
+- `runHarnessAsync` shares the thermal-drift schedule with `runHarness`, so the local and browser samplers cannot drift apart. Local sampler behaviour and the archived spike verdict are unchanged; the spike's `PlaywrightSampler` placeholder type is replaced by `AsyncSampler`.
 - Dev-only: the browser bench loads its Playwright from the quarantined spike install; the root package gains no dependency.
 
 ## 2026-12-15 — Complete generated fixture set (pp-00016, M1)

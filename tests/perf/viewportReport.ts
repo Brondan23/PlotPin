@@ -32,7 +32,7 @@ export type FrameCounterName = (typeof FRAME_COUNTER_NAMES)[number];
 export type FrameCounters = Readonly<Record<FrameCounterName, number>>;
 
 /** Work a pan or zoom frame must never do: the frame-path discipline (ADR-002). */
-const NO_WORK_ON_FRAME: readonly FrameCounterName[] = [
+export const FRAME_PATH_FORBIDDEN_COUNTERS: readonly FrameCounterName[] = [
   'storeNotifications',
   'jsonParse',
   'jsonStringify',
@@ -113,7 +113,7 @@ function frameProblems(
   measuredSamples: number,
 ): string[] {
   const problems: string[] = [];
-  for (const name of NO_WORK_ON_FRAME) {
+  for (const name of FRAME_PATH_FORBIDDEN_COUNTERS) {
     if (counters[name] !== 0) {
       problems.push(`${cls} ${name} is ${String(counters[name])}; ${cls} frames must do no store, JSON, React or raster work`);
     }

@@ -6,11 +6,11 @@
  * thermal-drift protocol (warm-up + interleaved passes).
  * A single cold run is NEVER a pass — `assertProtocol` enforces this.
  *
- * The harness is sampler-agnostic: `createLocalSampler` measures the
- * reference workload (coordinate transform + bounds culling + hit-test
- * over the F2 marker set) until the pp-00002 map prototype lands, at
- * which point a Playwright sampler (`PlaywrightSampler`) measuring real
- * browser input-to-frame is dropped in behind the same interface.
+ * The harness is sampler-agnostic. `createLocalSampler` measures the reference
+ * workload (coordinate transform + bounds culling + hit-test over the F2 Pin set)
+ * without a browser: the cheap CPU signal (`bench:g4`). The browser sampler measures
+ * real input-to-frame on the production viewport through `runHarnessAsync`
+ * (`tests/perf/browser/`, pp-00049). Both share the schedule and statistics below.
  * Code identifiers keep the spec's `marker-*` class names; user-facing
  * copy says "Pin".
  */
@@ -194,6 +194,15 @@ export async function runHarnessAsync(
   return samples;
 }
 
+/** One summary per interaction class, from the samples of each class. */
+export function summarizeClasses(
+  samples: Readonly<Record<InteractionClass, readonly number[]>>,
+): Record<InteractionClass, ClassSummary> {
+  return Object.fromEntries(
+    INTERACTION_CLASSES.map((cls) => [cls, summarize(cls, samples[cls])]),
+  ) as Record<InteractionClass, ClassSummary>;
+}
+
 export function buildReport(input: {
   fixtureId: string;
   seed: number;
@@ -202,9 +211,7 @@ export function buildReport(input: {
   samples: Record<InteractionClass, readonly number[]>;
 }): G4Report {
   assertProtocol(input.protocol);
-  const results = Object.fromEntries(
-    INTERACTION_CLASSES.map((cls) => [cls, summarize(cls, input.samples[cls])]),
-  ) as Record<InteractionClass, ClassSummary>;
+  const results = summarizeClasses(input.samples);
   const pass = INTERACTION_CLASSES.every((cls) => results[cls].p95 < G4_P95_BUDGET_MS);
   return {
     fixtureId: input.fixtureId,
@@ -223,8 +230,8 @@ export function buildReport(input: {
  * drag: nearest-marker hit-test), using `performance.now()`-equivalent
  * injected clock so tests can use a fake timer.
  *
- * This is a stand-in until the real map prototype (pp-00002) exists;
- * replace with a Playwright sampler for true input-to-frame numbers.
+ * Browser-less by design: its numbers are not input-to-frame and must not be quoted
+ * as such (tests/perf/README.md).
  */
 export function createLocalSampler(
   doc: CampaignDoc,
@@ -278,12 +285,3 @@ export function createLocalSampler(
   };
 }
 
-/**
- * Playwright sampler slot (pp-00002): measures real browser
- * input-to-frame for each class against a running map prototype.
- * Kept as a structural interface so no Playwright dependency is needed
- * until the prototype exists.
- */
-export interface PlaywrightSampler {
-  measureSample(cls: InteractionClass): Promise<number>;
-}

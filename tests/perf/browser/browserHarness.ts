@@ -9,7 +9,7 @@
 import { createReadStream } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer, type Server } from 'node:http';
-import { extname, join, normalize, resolve } from 'node:path';
+import { extname, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 /** The subset of Playwright's API the bench uses; the real objects carry more. */
@@ -54,25 +54,36 @@ export interface StaticServer {
   close(): Promise<void>;
 }
 
+/** Resolves a request path inside `base`, or null when it is malformed or escapes it. */
+function resolveInside(base: string, requestPath: string): string | null {
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(requestPath);
+  } catch {
+    return null;
+  }
+  const candidate = resolve(base, normalize(decoded).replace(/^[/\\]+/, ''));
+  return candidate === base || candidate.startsWith(base + sep) ? candidate : null;
+}
+
 /** Serves one built directory on 127.0.0.1 with a random free port. */
 export async function serveDirectory(directory: string): Promise<StaticServer> {
   const base = resolve(directory);
   const server: Server = createServer((request, response) => {
     const requested = new URL(request.url ?? '/', 'http://127.0.0.1').pathname;
-    const relative = requested === '/' ? 'index.html' : normalize(decodeURIComponent(requested)).slice(1);
-    const path = join(base, relative);
-    if (!path.startsWith(base)) {
-      response.writeHead(403).end();
-      return;
-    }
-    const contentType = CONTENT_TYPES[extname(path)];
-    if (contentType === undefined) {
+    const path = resolveInside(base, requested === '/' ? '/index.html' : requested);
+    const contentType = path === null ? undefined : CONTENT_TYPES[extname(path)];
+    if (path === null || contentType === undefined) {
       response.writeHead(404).end();
       return;
     }
     response.writeHead(200, { 'content-type': contentType });
     createReadStream(path)
-      .on('error', () => { response.writeHead(404).end(); })
+      .on('error', (error) => {
+        // The bench must not hide a broken bundle as a silent 404.
+        console.error(`bench server could not read ${path}: ${error.message}`);
+        response.destroy(error);
+      })
       .pipe(response);
   });
 

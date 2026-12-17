@@ -5,17 +5,12 @@
  * `createFullImageRasterSource` and Leaflet surface, feeds it the F2 Map and its 550
  * Pins, and exposes `window.__PP_BENCH__` for the Node driver. Everything measured
  * runs in this page: each sample is timed from dispatch until two frames are painted,
- * and the frame probe attributes work to each sample.
- *
- * Interaction classes map onto the frame path as follows (see the report caveats):
- * - pan / zoom: a keydown DOM event dispatched on the "Browse pins" focus proxy. The
- *   React handler and the seam's `handleKey` take it exactly as they would a key press.
- * - marker-add / marker-drag: Pin-set updates through the seam's `setMarkers` port.
- *   There is no Pin CRUD or drag gesture yet (#16, #17, #19); these measure the work a
- *   changed Pin set costs on the canvas layer.
+ * and the frame probe attributes work to each sample. The interactions themselves
+ * live in `interactions.ts`.
  */
 import './reactCommitHook.js'; // Must load before react-dom so the commit hook is in place.
 import { version as leafletVersion } from 'leaflet';
+import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import type { CampaignDoc, CampaignMap, Marker } from '../../../src/domain/campaign.js';
 import { MapViewport } from '../../../src/ui/MapViewport.js';
@@ -39,6 +34,7 @@ import {
   type FrameCounters,
 } from '../viewportReport.js';
 import { createFrameProbe, type FrameProbe } from './frameProbe.js';
+import { interactionFor, type SceneInput } from './interactions.js';
 import { reactCommits } from './reactCommitHook.js';
 
 export interface BenchPrepareInput {
@@ -80,26 +76,8 @@ declare global {
 
 /** Basepath handed to the raster port; the port ignores it and serves the F2 bytes. */
 const BENCH_BASE_PATH = 'bench://f2';
-/** Pin id for the extra Pin the marker-add class adds, outside the F2 id space. */
-const EXTRA_PIN_ID = '00000000-0000-4000-8000-00000000f2ff';
-/** Pixels the marker-drag class moves the first Pin by, alternating direction. */
-const DRAG_OFFSET_PX = 40;
 /** How long to wait for the F2 raster to decode before failing the run. */
 const RASTER_DECODE_TIMEOUT_MS = 30_000;
-
-interface Interaction {
-  /** The timed input. Dispatched synchronously; the sample ends after two painted frames. */
-  perform(): void;
-  /** Returns the scene to its base state after the timed window. Not measured. */
-  restore(): void;
-}
-
-const noop = (): void => undefined;
-
-/** One fresh value per interaction class, keyed like the harness results. */
-function perClass<T>(make: () => T): Record<InteractionClass, T> {
-  return Object.fromEntries(INTERACTION_CLASSES.map((cls) => [cls, make()])) as Record<InteractionClass, T>;
-}
 
 function nextFrame(): Promise<void> {
   return new Promise((resolve) => {
@@ -129,16 +107,16 @@ async function waitForRasterDecoded(): Promise<void> {
   throw new Error('F2 raster did not decode within the bench timeout');
 }
 
+/** One fresh value per interaction class, keyed like the harness results. */
+function perClass<T>(make: () => T): Record<InteractionClass, T> {
+  return Object.fromEntries(INTERACTION_CLASSES.map((cls) => [cls, make()])) as Record<InteractionClass, T>;
+}
+
 function createBenchApi(probe: FrameProbe): BenchApi {
   let surface: MapSurface | null = null;
   let mounted: { readonly mapId: string; readonly pins: readonly Marker[] } | null = null;
-  /** Alternates each class's direction so pan, zoom and drag return to their base state. */
-  const turn: Record<InteractionClass, boolean> = {
-    pan: false,
-    zoom: false,
-    'marker-add': false,
-    'marker-drag': false,
-  };
+  /** Each class's last direction; flipped once per sample so pan, zoom and drag alternate. */
+  const forwardNext: Record<InteractionClass, boolean> = perClass(() => false);
   /** Counters and synchronous work of the sample that just finished; read in `onSample`. */
   let lastDelta: FrameCounters = emptyFrameCounters();
   let lastWork = 0;
@@ -154,44 +132,25 @@ function createBenchApi(probe: FrameProbe): BenchApi {
   }
 
   /** The "Browse pins" proxy is the only keyboard entry to the Map surface (pp-00048). */
-  function pressKey(key: string, shiftKey: boolean): void {
+  function pressKey(key: string, options: { shiftKey: boolean }): void {
     const proxy = document.querySelector<HTMLElement>('.map-pin-proxy');
     if (proxy === null) throw new Error('Browse pins proxy is not mounted');
-    proxy.dispatchEvent(new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true }));
+    proxy.dispatchEvent(
+      new KeyboardEvent('keydown', { key, shiftKey: options.shiftKey, bubbles: true, cancelable: true }),
+    );
   }
 
-  function setPins(pins: readonly Marker[]): void {
-    requireSurface().setMarkers(requireMounted().mapId, pins);
-  }
-
-  function interactionFor(cls: InteractionClass): Interaction {
-    turn[cls] = !turn[cls];
-    const forward = turn[cls];
-    const { pins } = requireMounted();
-    switch (cls) {
-      case 'pan':
-        return { perform: () => { pressKey(forward ? 'ArrowRight' : 'ArrowLeft', true); }, restore: noop };
-      case 'zoom':
-        return { perform: () => { pressKey(forward ? '+' : '-', false); }, restore: noop };
-      case 'marker-add': {
-        const [first] = pins;
-        if (first === undefined) throw new Error('F2 Map has no Pins to add beside');
-        const extra: Marker = { ...first, id: EXTRA_PIN_ID };
-        return { perform: () => { setPins([...pins, extra]); }, restore: () => { setPins(pins); } };
-      }
-      case 'marker-drag': {
-        const [first, ...rest] = pins;
-        if (first === undefined) throw new Error('F2 Map has no Pins to move');
-        const offset = forward ? DRAG_OFFSET_PX : -DRAG_OFFSET_PX;
-        const moved: Marker = { ...first, geometry: { ...first.geometry, x: first.geometry.x + offset } };
-        return { perform: () => { setPins([moved, ...rest]); }, restore: () => { setPins(pins); } };
-      }
-    }
-  }
+  const scene: SceneInput = {
+    pressKey,
+    setPins(pins: readonly Marker[]): void {
+      requireSurface().setMarkers(requireMounted().mapId, pins);
+    },
+  };
 
   const sampler: AsyncSampler = {
     async measureSample(cls: InteractionClass): Promise<number> {
-      const interaction = interactionFor(cls);
+      forwardNext[cls] = !forwardNext[cls];
+      const interaction = interactionFor(cls, forwardNext[cls], requireMounted().pins, scene);
       const before = probe.snapshot();
       const started = performance.now();
       interaction.perform();
@@ -230,7 +189,7 @@ function createBenchApi(probe: FrameProbe): BenchApi {
       const rootElement = document.getElementById('root');
       if (rootElement === null) throw new Error('bench page is missing #root');
       const root: Root = createRoot(rootElement);
-      root.render(
+      const view = (
         <div className="app-shell">
           <main className="workspace">
             <MapViewport
@@ -241,8 +200,9 @@ function createBenchApi(probe: FrameProbe): BenchApi {
               createSurface={createSurface}
             />
           </main>
-        </div>,
+        </div>
       );
+      root.render(view);
       await waitForRasterDecoded();
 
       const container = document.querySelector<HTMLElement>('.map-surface-canvas');
@@ -252,7 +212,12 @@ function createBenchApi(probe: FrameProbe): BenchApi {
         containerWidth: container?.clientWidth ?? 0,
         containerHeight: container?.clientHeight ?? 0,
         reactCommitsSeen: reactCommits.count,
-        probeBlindSpots: probe.blindSpots(requireSurface().leaflet),
+        probeBlindSpots: probe.blindSpots(requireSurface().leaflet, () => {
+          // A synchronous re-render of the same tree: React must commit it.
+          flushSync(() => {
+            root.render(view);
+          });
+        }),
       };
     },
 

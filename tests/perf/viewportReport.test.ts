@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INTERACTION_CLASSES, buildReport, summarize, type InteractionClass } from './harness.js';
 import {
+  FRAME_PATH_FORBIDDEN_COUNTERS,
   diffFrameCounters,
   emptyFrameCounters,
   sumFrameCounters,
@@ -84,7 +85,7 @@ describe('F2 browser report contract (pp-00049)', () => {
   });
 
   it('PF3 flags any store, JSON, React or raster work during pan or zoom', () => {
-    for (const field of ['storeNotifications', 'jsonParse', 'jsonStringify', 'reactCommits', 'rasterReads', 'objectUrlsCreated'] as const) {
+    for (const field of FRAME_PATH_FORBIDDEN_COUNTERS) {
       const report = cleanReport();
       const violated = { ...report, frameCounters: { ...report.frameCounters, zoom: counters({ ...report.frameCounters.zoom, [field]: 1 }) } };
       expect(validateViewportReport(violated), field).toEqual([expect.stringContaining(`zoom ${field}`)]);
@@ -153,6 +154,8 @@ describe('F2 browser report contract (pp-00049)', () => {
 
   it('PF9 reports synchronous frame work, which cannot exceed the input-to-frame latency it is part of', () => {
     const report = cleanReport();
+    // A report read from disk can lack a class; the typed shape cannot express that, so the
+    // cast is deliberate: it is exactly the input the validator must reject.
     const missing = { ...report, frameWork: { ...report.frameWork, zoom: undefined } } as unknown as ViewportBenchReport;
     expect(validateViewportReport(missing)).toEqual([expect.stringContaining('zoom frame work')]);
 

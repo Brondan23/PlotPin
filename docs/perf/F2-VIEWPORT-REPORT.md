@@ -11,6 +11,13 @@ fixture, measured in the production viewport path (`MapViewport`, the Leaflet
 surface and the contained raster read) in headless Chromium. The frame-path
 counters show no store, JSON, React or raster work during pan or zoom frames.
 
+**Not met yet: the #84 / pp-00018 criterion "500 Pins under 100 ms p95 on the
+reference machine".** This run used the reference host (CachyOS, the machine the
+CHANGELOG 2026-12-03 entry calls the reference machine) but a different engine:
+headless Chromium, not the Tauri WebKitGTK webview that ships. That criterion stays
+open until the same protocol runs in WebKitGTK. The 500-Pin figure is also met by
+the F2 fixture's 550 Pins, which is within the "500+" F2 definition in Tech Spec §8.
+
 This report is evidence toward the pp-00035 hard CI gate. It is **not** that gate:
 it runs on one machine, is not wired into CI, and its numbers are only comparable
 within the hardware note below.
@@ -25,16 +32,17 @@ within the hardware note below.
 | Viewport | 1920×1080 window; map container 1600×1080 (inspector column of the app grid) |
 | Protocol | 25 warm-up runs per class (discarded), then 3 interleaved passes × 30 samples per class (90 measured per class) |
 | Sample | dispatch → two painted frames (`requestAnimationFrame`×2), as in the G4 spike |
-| Production code | `MapViewport`, `createLeafletMapSurface`, `createFullImageRasterSource`, `CoordMapper`, `pinLayer` — built with the app's Vite/React production toolchain |
+| Production code | `MapViewport`, `createLeafletMapSurface`, `createFullImageRasterSource`, `CoordMapper`, `pinLayer`, run from a production bundle of the bench page (React and Leaflet minified, via the bench's own Vite config in `tests/perf/browser/`) |
+| Host | CachyOS (reference host); the hardware note below records CPU, cores and Node |
 
 ### Input-to-frame latency (ms)
 
 | Class | n | p50 | p95 | max | mean | Budget p95 | Result |
 |---|---|---|---|---|---|---|---|
-| pan | 90 | 33.300 | 33.500 | 33.700 | 33.263 | < 100 | pass |
-| zoom | 90 | 33.300 | 33.600 | 33.600 | 33.296 | < 100 | pass |
-| marker-add | 90 | 32.600 | 33.200 | 33.600 | 32.561 | < 100 | pass |
-| marker-drag | 90 | 32.650 | 33.300 | 33.500 | 32.672 | < 100 | pass |
+| pan | 90 | 33.300 | 33.600 | 34.000 | 33.228 | < 100 | pass |
+| zoom | 90 | 33.300 | 33.555 | 33.800 | 33.297 | < 100 | pass |
+| marker-add | 90 | 32.300 | 33.300 | 33.500 | 32.450 | < 100 | pass |
+| marker-drag | 90 | 32.300 | 32.855 | 33.000 | 32.307 | < 100 | pass |
 
 Every class sits on the two-frame floor (about 33 ms at 60 Hz). The floor is the
 measurement's, not the viewport's: see the synchronous-work table below.
@@ -46,10 +54,10 @@ before any frame is painted. This is the JavaScript cost of the frame path itsel
 
 | Class | p50 | p95 | max | mean |
 |---|---|---|---|---|
-| pan | 0.400 | 0.500 | 0.700 | 0.361 |
-| zoom | 0.200 | 0.600 | 1.200 | 0.288 |
-| marker-add | 0.600 | 1.000 | 1.600 | 0.626 |
-| marker-drag | 0.500 | 0.855 | 1.200 | 0.503 |
+| pan | 0.500 | 0.700 | 0.900 | 0.497 |
+| zoom | 0.300 | 0.700 | 1.500 | 0.321 |
+| marker-add | 0.700 | 1.000 | 1.600 | 0.674 |
+| marker-drag | 0.700 | 1.155 | 1.700 | 0.752 |
 
 ## Frame-path counters
 
@@ -75,9 +83,9 @@ event fire and nothing else happened; see the positive control below.
 
 **Positive control.** Before measuring, the page fires each counted event once
 (JSON parse and stringify, a store update, an object URL, a canvas arc, a raster
-read, a settle and a `moveend`). Every counter moved (`probeCheck.blindSpots` is empty).
-React commits are shown by the mount commit (`reactCommitsSeen > 0`), since a
-synthetic commit would itself be work.
+read, a settle, a `moveend`, and a forced synchronous React re-render of the same tree).
+Every counter moved (`probeCheck.blindSpots` is empty). A blind probe would show the same
+zeros as a clean frame, so this check is what makes the zeros evidence.
 
 ## What this does and does not show
 
