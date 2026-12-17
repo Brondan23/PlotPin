@@ -17,27 +17,11 @@ import { App } from '../../src/ui/App.js';
 import { generateF0 } from '../fixtures/generateF0.js';
 import { must } from '../fixtures/shared.js';
 import { fakeMapSurface } from '../support/fakeMapSurface.js';
+import { resetStore } from '../support/resetStore.js';
 
 const F0 = generateF0();
 const ACTIVE_MAP = must(F0.maps[0], 'Map');
 const PIN_ON_ACTIVE_MAP = must(F0.markers.find((marker) => marker.mapId === ACTIVE_MAP.id), 'Pin');
-
-function resetStore(): void {
-  useAppStore.setState({
-    campaign: null,
-    ui: { activeMapId: null, selection: [], lookup: { open: false, query: '' } },
-    status: {
-      dirty: false,
-      saving: 'idle',
-      lastSavedAt: null,
-      dir: null,
-      lock: { state: 'none' },
-      recovery: { kind: 'none' },
-    },
-    undo: { past: [], future: [] },
-    deletionSession: null,
-  });
-}
 
 /** Any storage call from the selection path is a defect. */
 const guardedStorage: SessionStorage = {

@@ -176,17 +176,16 @@ export function createPinLayer(map: LeafletMap) {
       minX: clicked.x - reach, minY: clicked.y - reach,
       maxX: clicked.x + reach, maxY: clicked.y + reach,
     });
-    // Reading order first, then strict comparison: an exact tie goes to the
+    // Reading order first, then a strict comparison: an exact tie goes to the
     // earlier Pin in the document, the same rule `step` applies.
     candidates.sort((a, b) => a.order - b.order);
+    const reachSquared = reach ** 2;
     let nearest: IndexedPin | null = null;
-    let nearestDistance = reach ** 2;
     for (const candidate of candidates) {
       const distance = distanceSquared(clicked, candidate.geometry);
-      if (distance <= nearestDistance) {
-        nearest = candidate;
-        nearestDistance = distance;
-      }
+      const withinReach = distance <= reachSquared;
+      const closerThanBest = nearest === null || distance < distanceSquared(clicked, nearest.geometry);
+      if (withinReach && closerThanBest) nearest = candidate;
     }
     return nearest;
   }

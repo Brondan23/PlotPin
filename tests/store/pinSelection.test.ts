@@ -10,6 +10,7 @@ import { generateF0, serializeF0 } from '../fixtures/generateF0.js';
 import { useAppStore } from '../../src/store/index.js';
 import { createInMemoryStorageClient } from '../support/InMemoryStorageClient.js';
 import { must } from '../fixtures/shared.js';
+import { resetStore } from '../support/resetStore.js';
 
 const DIR = '/campaigns/barovia';
 const NO_LOCK = { state: 'none' } as const;
@@ -17,23 +18,6 @@ const F0 = generateF0();
 const F0_JSON = serializeF0(F0);
 const FIRST_PIN = must(F0.markers[0], 'Pin');
 const SECOND_PIN = must(F0.markers[1], 'Pin');
-
-function resetStore(): void {
-  useAppStore.setState({
-    campaign: null,
-    ui: { activeMapId: null, selection: [], lookup: { open: false, query: '' } },
-    status: {
-      dirty: false,
-      saving: 'idle',
-      lastSavedAt: null,
-      dir: null,
-      lock: { state: 'none' },
-      recovery: { kind: 'none' },
-    },
-    undo: { past: [], future: [] },
-    deletionSession: null,
-  });
-}
 
 beforeEach(resetStore);
 

@@ -18,16 +18,10 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Marker, Uuid } from '../../store/index.js';
 import type { MapSurface, PinCursorDirection } from '../../viewport/leafletMapSurface.js';
+import { describePin } from '../pinLabels.js';
 
 /** Pause before the cursor Pin is announced, so a burst of arrows says one thing. */
 export const PIN_ANNOUNCE_DELAY_MS = 120;
-
-/** Screen-reader text for a Pin: name, category, visibility, visited state. */
-export function describePin(pin: Marker): string {
-  const visibility = pin.playerVisible === true ? 'visible to players' : 'hidden from players';
-  const visited = pin.visitedAt === null ? 'not visited' : 'visited';
-  return `${pin.name}, ${pin.category}, ${visibility}, ${visited}`;
-}
 
 const CURSOR_KEYS: Readonly<Record<string, PinCursorDirection>> = {
   ArrowUp: 'up',
@@ -41,7 +35,7 @@ export interface PinCursor {
   readonly pin: Marker | null;
   /** Live-region text; empty until the cursor Pin has been announced. */
   readonly announcement: string;
-  /** Put the cursor on the Pin nearest the middle of the view. */
+  /** Start browsing: put the cursor on the Pin nearest the middle of the view. */
   enter(): void;
   /** Step from the cursor Pin to the next Pin in a direction (entering first). */
   step(direction: PinCursorDirection): void;
@@ -95,7 +89,8 @@ export function usePinCursor(
   }, [surfaceRef, createSurface, ringPinId]);
 
   // Announce after a pause; a cleared cursor forgets the announcement, so
-  // coming back to the same Pin later is announced again, also after the pause.
+  // coming back to that Pin later is announced again, also after the pause.
+  // Keyed on the id: a fresh Pin object for the same Pin must not restart the pause.
   useEffect(() => {
     if (cursor === null) {
       setAnnouncedId(null);
@@ -107,9 +102,10 @@ export function usePinCursor(
     return () => {
       clearTimeout(timer);
     };
-  }, [cursor]);
+  }, [cursor?.id]);
 
   function enter(): void {
+    if (cursor !== null) return; // already browsing: the cursor stays where it is
     const surface = surfaceRef.current;
     if (surface === null) return;
     setCursorId(surface.nearestPin()?.id ?? null);

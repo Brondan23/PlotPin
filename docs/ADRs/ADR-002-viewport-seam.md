@@ -126,10 +126,15 @@ selection resolve through one coordinate mapping:
   margin (WCAG 2.4.11). The surface never decides which Pin is ringed: the UI
   passes the cursor Pin, or the selected Pin when nothing is browsed.
 - **Focus proxy.** One visible button, accessible name "Browse pins", is the only
-  Tab stop for Pins. Plain arrows step the cursor, Enter selects it, Escape clears
-  and returns focus to the proxy; other keys are forwarded to `handleKey`. A
-  polite, atomic live region announces the cursor Pin after a short pause. The
-  canvas stays `aria-hidden`; the proxy and the live region carry the meaning.
+  Tab stop for Pins. Plain arrows step the cursor, Enter selects the Pin under it
+  (or starts browsing when the cursor is nowhere), Escape clears the selection
+  and the cursor and returns focus to the proxy; other keys are forwarded to
+  `handleKey`. Activating the proxy starts browsing and never moves a cursor
+  that already exists. A press on the Map is default-prevented on `mousedown`
+  and hands focus to the proxy, so Escape and the viewport keys still work after
+  a drag-pan (Leaflet fires no click after a drag). A polite, atomic live region
+  announces the cursor Pin after a short pause. The canvas stays `aria-hidden`;
+  the proxy and the live region carry the meaning.
 - **Selection is session state.** `store.selectPin(pinId)` sets `ui.selection`
   and nothing else: no command, no dirty flag, no autosave.
 

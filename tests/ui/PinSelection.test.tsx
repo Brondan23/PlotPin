@@ -121,6 +121,25 @@ describe('virtual Pin cursor', () => {
     expect(spies.focusPin).toHaveBeenLastCalledWith('old-mill');
   });
 
+  it('PB16 moving a press on the Map to the proxy keeps the keys alive after a drag', () => {
+    const { proxy, spies, onSelectPin } = renderViewport();
+    const canvas = screen.getByLabelText('Map').querySelector('.map-surface-canvas');
+    if (canvas === null) throw new Error('canvas container missing');
+    fireEvent.keyDown(proxy, { key: 'ArrowRight' });
+    fireEvent.keyDown(proxy, { key: 'Enter' });
+    expect(onSelectPin).toHaveBeenLastCalledWith('old-mill');
+
+    // A drag starts with a press on the Map; browsers move focus on mousedown.
+    const pressDefault = fireEvent.mouseDown(canvas, { button: 0 });
+    expect(pressDefault).toBe(false); // the default focus loss was prevented
+    expect(document.activeElement).toBe(proxy);
+
+    // After a drag Leaflet fires no click, so Escape must still reach the Map.
+    fireEvent.keyDown(screen.getByLabelText('Map'), { key: 'Escape' });
+    expect(onSelectPin).toHaveBeenLastCalledWith(null);
+    expect(spies.focusPin).toHaveBeenLastCalledWith(null);
+  });
+
   it('PB6 does nothing on a Map without Pins', () => {
     const { proxy, spies, liveRegion } = renderViewport({ pins: [] });
 
@@ -187,10 +206,13 @@ describe('announcements', () => {
 });
 
 describe('selecting', () => {
-  it('PB9 Enter selects the cursor Pin and does nothing while the cursor is nowhere', () => {
-    const { proxy, onSelectPin } = renderViewport();
+  it('PB9 Enter selects the cursor Pin, or starts browsing while the cursor is nowhere', () => {
+    const { proxy, spies, onSelectPin } = renderViewport();
 
-    fireEvent.keyDown(proxy, { key: 'Enter' });
+    const enterHandled = fireEvent.keyDown(proxy, { key: 'Enter' });
+    // Consumed here: the native button must not also fire its own click.
+    expect(enterHandled).toBe(false);
+    expect(spies.nearestPin).toHaveBeenCalledTimes(1);
     expect(onSelectPin).not.toHaveBeenCalled();
 
     fireEvent.keyDown(proxy, { key: 'ArrowRight' });

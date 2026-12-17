@@ -10,12 +10,18 @@
  * switches re-project, never re-load).
  *
  * Pin selection (pp-00048) enters the Map through one "Browse pins" focus proxy:
- * arrows move the virtual cursor, Enter selects the Pin under it (nothing happens
- * while the cursor is nowhere), Escape clears and returns focus to the proxy,
- * and a click selects through the same seam. The canvas stays `aria-hidden`;
- * the proxy and the live region carry the meaning.
+ * arrows move the virtual cursor, Enter selects the Pin under it (or starts
+ * browsing when the cursor is nowhere), Escape clears and returns focus to the
+ * proxy, and a click selects through the same seam. Pressing on the Map moves
+ * focus to the proxy, so the keys work after a drag too. The canvas stays
+ * `aria-hidden`; the proxy and the live region carry the meaning.
  */
-import { useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
+import {
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactElement,
+} from 'react';
 import type { Marker, Uuid } from '../store/index.js';
 import { createLeafletMapSurface, type MapSurface } from '../viewport/leafletMapSurface.js';
 import type { RasterMapRef, RasterSource } from '../viewport/RasterSource.js';
@@ -86,17 +92,28 @@ export function MapViewport({
       cursor.step(direction);
       return;
     }
-    if (event.key === 'Enter' && cursor.pin !== null) {
+    if (event.key === 'Enter') {
+      // The proxy is a native button: without preventDefault it would also fire
+      // its own click here, so one key press would act twice.
       event.preventDefault();
-      onSelectPin(cursor.pin.id);
+      if (cursor.pin !== null) onSelectPin(cursor.pin.id);
+      else cursor.enter();
       return;
     }
     surfaceRef.current?.handleKey(event.nativeEvent);
   };
 
+  // A press on the Map would drop focus to the page (the Leaflet container is not
+  // focusable), leaving Escape and the viewport keys dead after a drag. The proxy
+  // takes the focus instead; the press itself is unaffected.
+  const onMouseDown = (event: ReactMouseEvent<HTMLElement>): void => {
+    event.preventDefault();
+    proxyRef.current?.focus({ preventScroll: true });
+  };
+
   return (
     <section className="map-surface" aria-label="Map" onKeyDown={onKeyDown}>
-      <div ref={containerRef} className="map-surface-canvas" />
+      <div ref={containerRef} className="map-surface-canvas" onMouseDown={onMouseDown} />
       {map !== null ? (
         <button
           ref={proxyRef}

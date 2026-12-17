@@ -22,6 +22,7 @@ import { must } from '../fixtures/shared.js';
 import { SECOND_MAP, TWO_MAP_CAMPAIGN, TWO_MAP_CAMPAIGN_JSON } from '../fixtures/twoMapCampaign.js';
 import { createInMemoryStorageClient } from '../support/InMemoryStorageClient.js';
 import { fakeMapSurface } from '../support/fakeMapSurface.js';
+import { resetStore } from '../support/resetStore.js';
 
 afterEach(() => {
   cleanup();
@@ -30,23 +31,6 @@ afterEach(() => {
 
 const F0 = generateF0();
 const NO_LOCK = { state: 'none' } as const;
-
-function resetStore(): void {
-  useAppStore.setState({
-    campaign: null,
-    ui: { activeMapId: null, selection: [], lookup: { open: false, query: '' } },
-    status: {
-      dirty: false,
-      saving: 'idle',
-      lastSavedAt: null,
-      dir: null,
-      lock: { state: 'none' },
-      recovery: { kind: 'none' },
-    },
-    undo: { past: [], future: [] },
-    deletionSession: null,
-  });
-}
 
 beforeEach(resetStore);
 

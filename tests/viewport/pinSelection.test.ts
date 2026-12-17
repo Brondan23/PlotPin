@@ -228,6 +228,26 @@ describe('click pick', () => {
     surface.destroy();
   });
 
+  it('PK16 breaks an exact tie in document order', () => {
+    const left = marker('left', 594, 300);
+    const right = marker('right', 606, 300);
+    // Both sit 6 image pixels from the click at image (600, 300) → container (200, 300).
+    const forward = setup([left, right]);
+    const pickedForward: Array<string | null> = [];
+    forward.surface.onPinPick((pin) => pickedForward.push(pin?.id ?? null));
+    clickAt(forward.surface, 200, 300);
+    forward.surface.destroy();
+
+    const reversed = setup([right, left]);
+    const pickedReversed: Array<string | null> = [];
+    reversed.surface.onPinPick((pin) => pickedReversed.push(pin?.id ?? null));
+    clickAt(reversed.surface, 200, 300);
+    reversed.surface.destroy();
+
+    expect(pickedForward).toEqual(['left']);
+    expect(pickedReversed).toEqual(['right']);
+  });
+
   it('PK12 stops reporting picks once unsubscribed or destroyed', () => {
     const { surface } = setup([marker('pin', 600, 300)]);
     const listener = vi.fn();
