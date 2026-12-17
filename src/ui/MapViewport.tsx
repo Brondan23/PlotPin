@@ -8,17 +8,32 @@
  * The raster effect is keyed on the Map's declared fields rather than the Map object's
  * identity, so editing unrelated Campaign state never reloads the image (FR-1: mode
  * switches re-project, never re-load).
+ *
+ * Pin selection (pp-00048) enters the Map through one "Browse pins" focus proxy:
+ * arrows move the virtual cursor, Enter selects the Pin under it (or starts
+ * browsing when the cursor is nowhere), Escape clears and returns focus to the
+ * proxy, and a click selects through the same seam. Pressing on the Map moves
+ * focus to the proxy, so the keys work after a drag too. The canvas stays
+ * `aria-hidden`; the proxy and the live region carry the meaning.
  */
-import { useRef, type ReactElement } from 'react';
-import type { Marker } from '../store/index.js';
+import {
+  useRef,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type MouseEvent as ReactMouseEvent,
+  type ReactElement,
+} from 'react';
+import type { Marker, Uuid } from '../store/index.js';
 import { createLeafletMapSurface, type MapSurface } from '../viewport/leafletMapSurface.js';
 import type { RasterMapRef, RasterSource } from '../viewport/RasterSource.js';
 import { useLeafletSurface } from './hooks/useLeafletSurface.js';
+import { usePinCursor, cursorDirectionForKey } from './hooks/usePinCursor.js';
 import { useRasterLoading } from './hooks/useRasterLoading.js';
 
 /** Shown instead of a mounted raster; the detail stays in the console for diagnosis. */
 const READ_FAILURE = "This Map's image could not be read from the Campaign folder.";
 const NO_MARKERS: readonly Marker[] = [];
+const NO_SELECTION: (pinId: Uuid | null) => void = () => undefined;
+const NO_CURSOR_CHANGE: (pinId: Uuid | null) => void = () => undefined;
 
 export interface MapViewportProps {
   /** Raster seam supplied by the composition root. */
@@ -31,6 +46,12 @@ export interface MapViewportProps {
   readonly basePath: string | null;
   /** Guidance for the empty state (e.g. "Choose a Map to begin."). */
   readonly placeholder?: string;
+  /** The selected Pin, rung on the canvas when no Pin is being browsed. */
+  readonly selectedPinId?: Uuid | null;
+  /** Called with the Pin that a click or Enter selects, or null to clear. */
+  readonly onSelectPin?: (pinId: Uuid | null) => void;
+  /** Called whenever the virtual cursor changes (browsing preview). */
+  readonly onCursorChange?: (pinId: Uuid | null) => void;
   /** Test port; production uses the Leaflet surface. */
   readonly createSurface?: (container: HTMLElement) => MapSurface;
 }
@@ -41,17 +62,85 @@ export function MapViewport({
   markers = NO_MARKERS,
   basePath,
   placeholder = 'Choose a Map to begin.',
+  selectedPinId = null,
+  onSelectPin = NO_SELECTION,
+  onCursorChange = NO_CURSOR_CHANGE,
   createSurface = createLeafletMapSurface,
 }: MapViewportProps): ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const proxyRef = useRef<HTMLButtonElement | null>(null);
   const surfaceRef = useLeafletSurface(createSurface, containerRef);
+  const cursor = usePinCursor(surfaceRef, {
+    markers,
+    selectedPinId,
+    onSelectPin,
+    onCursorChange,
+    proxyRef,
+    createSurface,
+  });
 
   // Raster loading: mounted once, cleared on unmount, cleared when map changes
   const { failed } = useRasterLoading(surfaceRef, createSurface, rasterSource, map, basePath, markers);
 
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
+    if (event.key === 'Escape') {
+      cursor.reset();
+      onSelectPin(null);
+      proxyRef.current?.focus();
+      return;
+    }
+    // Other keys are the surface's (zoom, pan) and are handled by the seam itself.
+    if (event.target !== proxyRef.current) return;
+    const direction = cursorDirectionForKey(event.key);
+    if (
+      direction !== null
+      && !event.shiftKey
+      && !event.ctrlKey
+      && !event.metaKey
+      && !event.altKey
+    ) {
+      event.preventDefault();
+      cursor.step(direction);
+      return;
+    }
+    if (event.key === 'Enter') {
+      // The proxy is a native button: without preventDefault it would also fire
+      // its own click here, so one key press would act twice.
+      event.preventDefault();
+      if (cursor.pin !== null) onSelectPin(cursor.pin.id);
+      else cursor.enter();
+      return;
+    }
+    surfaceRef.current?.handleKey(event.nativeEvent);
+  };
+
+  // A press on the Map would drop focus to the page (the Leaflet container is not
+  // focusable), leaving Escape and the viewport keys dead after a drag. The proxy
+  // takes the focus instead; the press itself is unaffected.
+  const onMouseDown = (event: ReactMouseEvent<HTMLElement>): void => {
+    event.preventDefault();
+    proxyRef.current?.focus({ preventScroll: true });
+  };
+
   return (
-    <section className="map-surface" aria-label="Map">
-      <div ref={containerRef} className="map-surface-canvas" />
+    <section className="map-surface" aria-label="Map" onKeyDown={onKeyDown}>
+      <div ref={containerRef} className="map-surface-canvas" onMouseDown={onMouseDown} />
+      {map !== null ? (
+        <button
+          ref={proxyRef}
+          type="button"
+          className="map-pin-proxy visually-hidden"
+          aria-label="Browse pins"
+          onClick={() => {
+            cursor.enter();
+          }}
+        >
+          Pins
+        </button>
+      ) : null}
+      <div className="visually-hidden" aria-live="polite" aria-atomic="true">
+        {cursor.announcement}
+      </div>
       {map === null || failed ? (
         <p className="map-surface-hint" role={failed ? 'status' : undefined}>
           {failed ? READ_FAILURE : placeholder}

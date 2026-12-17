@@ -80,10 +80,10 @@ outside `viewport/` does zoom arithmetic:
   `keyboard` (replaced by the seam handler below), `doubleClickZoom`,
   `boxZoom`, `zoomAnimation`, `fadeAnimation`, `markerZoomAnimation`, and
   drag `inertia` (settle stays deterministic). Wheel, pinch and drag stay on.
-- Keys on the focused map container: `+`/`=`/`-` zoom by `KEY_ZOOM_STEP` (0.5),
-  `Shift+Arrow` pans by `KEY_PAN_DELTA_PX` (80). Plain arrows are reserved for
-  the Pin cursor (pp-00047). `#83`-level accessibility work replaces this interim
-  focus target with the "Browse pins" proxy.
+- Viewport keys: `+`/`=`/`-` zoom by `KEY_ZOOM_STEP` (0.5), `Shift+Arrow` pans by
+  `KEY_PAN_DELTA_PX` (80). They are one key model, `MapSurface.handleKey(event)`,
+  reached from the "Browse pins" focus proxy (pp-00048), which forwards every key
+  it does not own. The Leaflet container is not a keyboard stop.
 - The frame path is unchanged: pan/zoom frames do no store, JSON or React work.
   `CoordMapper` (`src/viewport/coordMapper.ts`) is the seam's settled-view cache;
   it is refreshed only on `moveend` (Leaflet fires it synchronously from `setView`,
@@ -96,9 +96,6 @@ outside `viewport/` does zoom arithmetic:
   tests — the canvas overlay (#82) needs both. `ui/` must not read either; the seam
   remains the only supported path into Leaflet for the rest of the app. There is no
   lint gate for this yet; it is a contract, reviewed in PR review.
-- Interim focus target: the Leaflet container is `tabIndex=0`,
-  `role="region"`, `aria-label="Map view"`, with a `:focus-visible` outline;
-  pointerdown focuses it. This is deliberately minimal until pp-00047 lands.
 
 ### Neutral Pin renderer (pp-00047)
 
@@ -108,7 +105,42 @@ raster loading. An RBush of image-pixel positions is rebuilt when the snapshot
 changes; a padded viewport query limits the Pins painted on each redraw. The canvas
 uses one neutral filled glyph for every Pin. Frozen double-ring, category palette,
 and hollow visibility treatment remain with the later Pin styling work (#17).
-Pin hit-testing and keyboard selection remain with #83.
+
+### Pin selection: click, virtual cursor, focus ring (pp-00048)
+
+The pp-00006 verdict is implemented behind the seam, so click and keyboard
+selection resolve through one coordinate mapping:
+
+- **Hit-testing** stays in the canvas layer. A canvas click is resolved through
+  Leaflet's `click` event (which suppresses the click after a drag) and
+  `containerPointToMapPixel`; reach is a screen distance converted once per click
+  so it survives every zoom level. `MapSurface.onPinPick(listener)` reports the
+  Pin, or null for empty map.
+- **Virtual cursor.** `nearestPin()` starts at the Pin nearest the middle of the
+  view; `stepPinCursor(from, direction)` moves to the nearest Pin in a direction
+  (lateral offset weighted so straight-ahead wins; document order breaks ties).
+  Both work on image pixels, which are uniformly scaled, so no zoom arithmetic
+  leaves `CoordMapper`.
+- **Focus ring.** `focusPin(pinId)` paints a two-tone ring (dark casing, then a
+  high-contrast stroke) on the same canvas and pans the Pin into view with a
+  margin (WCAG 2.4.11). The surface never decides which Pin is ringed: the UI
+  passes the cursor Pin, or the selected Pin when nothing is browsed.
+- **Focus proxy.** One visually hidden button, accessible name "Browse pins", is the only
+  Tab stop for Pins. Plain arrows step the cursor, Enter selects the Pin under it
+  (or starts browsing when the cursor is nowhere), Escape clears the selection
+  and the cursor and returns focus to the proxy; other keys are forwarded to
+  `handleKey`. Activating the proxy starts browsing and never moves a cursor
+  that already exists. A press on the Map is default-prevented on `mousedown`
+  and hands focus to the proxy, so Escape and the viewport keys still work after
+  a drag-pan (Leaflet fires no click after a drag). A polite, atomic live region
+  announces the cursor Pin after a short pause. The canvas stays `aria-hidden`;
+  the proxy and the live region carry the meaning.
+- **Selection is session state.** `store.selectPin(pinId)` sets `ui.selection`
+  and nothing else: no command, no dirty flag, no autosave.
+
+Manual assistive-technology testing (NVDA/Orca/VoiceOver) and a forced-colors
+ring fallback remain open before accessibility conformance is claimed (pp-00006
+caveats); DD-5, DD-6 and DD-7 are untouched.
 
 The canvas is fixed to the Map container, not the moving Leaflet pane. Mapper
 conversion functions use Leaflet's current container transform for drawing and

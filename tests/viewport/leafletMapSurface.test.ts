@@ -45,9 +45,10 @@ function raster(url: string, width = 800, height = 600): LoadedRaster {
   };
 }
 
-function keydown(container: HTMLElement, key: string, shiftKey = false): KeyboardEvent {
+/** The viewport key model is reached through `handleKey` (the proxy forwards to it). */
+function keydown(surface: { handleKey(event: KeyboardEvent): boolean }, key: string, shiftKey = false): KeyboardEvent {
   const event = new KeyboardEvent('keydown', { key, shiftKey, bubbles: true, cancelable: true });
-  container.dispatchEvent(event);
+  surface.handleKey(event);
   return event;
 }
 
@@ -182,16 +183,16 @@ describe('Pan and zoom plumbing (pp-00045)', () => {
     surface.show(raster('blob:keys'), MAP);
     expect(surface.leaflet.getZoom()).toBe(-1);
 
-    keydown(element, '=');
+    keydown(surface, '=');
     expect(surface.leaflet.getZoom()).toBeCloseTo(-1 + KEY_ZOOM_STEP, 9);
-    keydown(element, '+');
+    keydown(surface, '+');
     expect(surface.leaflet.getZoom()).toBeCloseTo(-1 + 2 * KEY_ZOOM_STEP, 9);
-    keydown(element, '-');
+    keydown(surface, '-');
     expect(surface.leaflet.getZoom()).toBeCloseTo(-1 + KEY_ZOOM_STEP, 9);
 
-    for (let i = 0; i < 100; i += 1) keydown(element, '+');
+    for (let i = 0; i < 100; i += 1) keydown(surface, '+');
     expect(surface.leaflet.getZoom()).toBe(MAX_ZOOM);
-    for (let i = 0; i < 100; i += 1) keydown(element, '-');
+    for (let i = 0; i < 100; i += 1) keydown(surface, '-');
     expect(surface.leaflet.getZoom()).toBeCloseTo(MIN_ZOOM, 9);
     surface.destroy();
   });
@@ -202,23 +203,23 @@ describe('Pan and zoom plumbing (pp-00045)', () => {
     surface.show(raster('blob:pan'), MAP);
     const before = surface.leaflet.getCenter();
 
-    keydown(element, 'ArrowUp', true);
+    keydown(surface, 'ArrowUp', true);
     const afterShiftUp = surface.leaflet.getCenter();
     expect(afterShiftUp.lat).toBeGreaterThan(before.lat);
     expect(afterShiftUp.lng).toBeCloseTo(before.lng, 9);
 
-    keydown(element, 'ArrowLeft', true);
+    keydown(surface, 'ArrowLeft', true);
     const afterShiftLeft = surface.leaflet.getCenter();
     expect(afterShiftLeft.lng).toBeLessThan(afterShiftUp.lng);
     expect(afterShiftLeft.lat).toBeCloseTo(afterShiftUp.lat, 9);
 
     const zoomBefore = surface.leaflet.getZoom();
-    const event = keydown(element, 'ArrowUp');
+    const event = keydown(surface, 'ArrowUp');
     expect(surface.leaflet.getCenter().lat).toBe(afterShiftLeft.lat);
     expect(surface.leaflet.getZoom()).toBe(zoomBefore);
     expect(event.defaultPrevented).toBe(false);
 
-    const panEvent = keydown(element, 'ArrowDown', true);
+    const panEvent = keydown(surface, 'ArrowDown', true);
     expect(panEvent.defaultPrevented).toBe(true);
     surface.destroy();
   });
@@ -230,7 +231,7 @@ describe('Pan and zoom plumbing (pp-00045)', () => {
     const before = surface.leaflet.getCenter();
     const zoom = surface.leaflet.getZoom();
 
-    keydown(element, 'ArrowRight', true);
+    keydown(surface, 'ArrowRight', true);
 
     const after = surface.leaflet.getCenter();
     // At zoom z one screen pixel is 2^-z CRS units; the viewport moved right by
@@ -252,14 +253,14 @@ describe('Pan and zoom plumbing (pp-00045)', () => {
     surface.destroy();
   });
 
-  it('PZ8 stops listening for keys after destroy', () => {
+  it('PZ8 ignores keys after destroy', () => {
     const element = container();
     const surface = createLeafletMapSurface(element);
     surface.show(raster('blob:destroy'), MAP);
     const zoom = surface.leaflet.getZoom();
 
     surface.destroy();
-    keydown(element, '+');
+    keydown(surface, '+');
     expect(surface.leaflet.getZoom()).toBe(zoom);
   });
 

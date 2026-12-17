@@ -1,0 +1,27 @@
+/**
+ * User-facing wording for a Pin (pp-00048).
+ *
+ * One source for the inspector line and the screen-reader announcement, so
+ * the two never drift apart in meaning.
+ */
+import type { Marker } from '../store/index.js';
+
+/** Player visibility as the GM reads it. Unset reads as hidden (S7). */
+export function pinVisibilityLabel(pin: Marker): string {
+  return pin.playerVisible === true ? 'Visible to players' : 'Hidden from players';
+}
+
+/** Whether the party has visited the Pin. */
+export function pinVisitedLabel(pin: Marker): string {
+  return pin.visitedAt === null ? 'Not visited' : 'Visited';
+}
+
+/** The Pin as the inspector shows it: name on its own line, then the details. */
+export function pinDetails(pin: Marker): string {
+  return `${pin.category} · ${pinVisibilityLabel(pin)} · ${pinVisitedLabel(pin)}`;
+}
+
+/** The Pin as a screen reader hears it announced. */
+export function describePin(pin: Marker): string {
+  return `${pin.name}, ${pin.category}, ${pinVisibilityLabel(pin).toLowerCase()}, ${pinVisitedLabel(pin).toLowerCase()}`;
+}

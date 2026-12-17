@@ -1,6 +1,7 @@
-import { useMemo, type ReactElement } from 'react';
-import { useAppStore, type Marker, type SessionStorage } from '../store/index.js';
+import { useCallback, useMemo, useEffect, useState, type ReactElement } from 'react';
+import { useAppStore, type Marker, type SessionStorage, type Uuid } from '../store/index.js';
 import type { RasterSource } from '../viewport/RasterSource.js';
+import { Inspector } from './Inspector.js';
 import { MapViewport } from './MapViewport.js';
 import { OpenCampaignPanel } from './OpenCampaignPanel.js';
 import { RecoverySurface } from './RecoverySurface.js';
@@ -13,8 +14,9 @@ function mapSurfaceMessage(hasCampaign: boolean): string {
 }
 
 /**
- * Minimal Stage 1 shell. The inspector surface is a placeholder until Pin
- * authoring (pp-00019) lands; the Map surface is the live Viewport Seam.
+ * Minimal Stage 1 shell. The Map surface is the live Viewport Seam; the
+ * inspector echoes the Pin selected on it. Both stay read-only until Pin
+ * authoring (pp-00019) lands.
  *
  * A recovery, Safe Mode or load-stop state replaces the workspace entirely: the
  * normal surfaces must never appear over a Campaign that did not hydrate.
@@ -32,6 +34,11 @@ export function App({
   const maps = useAppStore((state) => state.campaign?.maps ?? null);
   const markers = useAppStore((state) => state.campaign?.markers ?? NO_MARKERS);
   const activeMapId = useAppStore((state) => state.ui.activeMapId);
+  const [browsedPinId, setBrowsedPinId] = useState<Uuid | null>(null);
+  // Forget the cursor when the active Map changes: its Pins belong to a different Map.
+  useEffect(() => {
+    setBrowsedPinId(null);
+  }, [activeMapId]);
   const activeMap = useAppStore(
     (state) => state.campaign?.maps.find((map) => map.id === state.ui.activeMapId) ?? null,
   );
@@ -42,6 +49,23 @@ export function App({
   );
   const campaignDir = useAppStore((state) => state.status.dir);
   const hasRecovery = useAppStore((state) => state.status.recovery.kind !== 'none');
+  const selectedPin = useAppStore(
+    (state) =>
+      state.campaign?.markers.find((marker) => marker.id === state.ui.selection[0]) ?? null,
+  );
+  const onSelectPin = useCallback((pinId: Uuid | null) => {
+    useAppStore.getState().selectPin(pinId);
+  }, []);
+  const onBrowsePinChange = useCallback((pinId: Uuid | null) => {
+    setBrowsedPinId(pinId);
+  }, []);
+  const browsedPin = useAppStore(
+    (state) =>
+      browsedPinId === null
+        ? null
+        : state.campaign?.markers.find((marker) => marker.id === browsedPinId) ?? null,
+  );
+  const inspectorPin = browsedPin !== null ? browsedPin : selectedPin;
 
   return (
     <div className="app-shell">
@@ -83,14 +107,14 @@ export function App({
             markers={activeMapMarkers}
             basePath={campaignDir}
             placeholder={mapSurfaceMessage(hasCampaign)}
+            selectedPinId={selectedPin?.id ?? null}
+            onSelectPin={onSelectPin}
+            onCursorChange={onBrowsePinChange}
           />
 
           <aside className="inspector" aria-label="Inspector">
             {hasCampaign ? (
-              <>
-                <h2 className="inspector-title">Inspector</h2>
-                <p className="surface-hint">Pin details will appear here.</p>
-              </>
+              <Inspector pin={inspectorPin} />
             ) : (
               <OpenCampaignPanel storage={storage} />
             )}

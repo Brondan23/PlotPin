@@ -10,7 +10,7 @@
 
 The recommended model:
 
-- **one** DOM focus stop for the Pin layer (a visible “Pins” button next to/over the map, accessible name “Browse pins”);
+- **one** DOM focus stop for the Pin layer (a screen‑reader‑only “Pins” button next to/over the map, accessible name “Browse pins”);
 - **arrows** move the active Pin (no Home/End bindings — dropped as
   non-essential for this tool);
 - **Enter** opens the Pin card, **Escape** closes it and returns focus;
@@ -61,7 +61,7 @@ Only the single-proxy technique was built. The other rows are desk evaluations a
 
 ## Recommendations for M2
 
-1. **Keyboard surface:** add one visible button labelled “Pins” (accessible name “Browse pins”) adjacent to or over the map. It is the single focus proxy. Do not create a Tab stop per Pin.
+1. **Keyboard surface:** add one visually hidden button labelled “Pins” (accessible name “Browse pins”) adjacent to or over the map. It is the single focus proxy. Do not create a Tab stop per Pin.
 2. **Key model:** arrows move spatially; Enter opens the read-only Pin card; Escape closes it and returns focus to the proxy; Tab leaves the browser without a trap. Home/End were prototyped and dropped: they are not common end-user inputs for this tool, and the arrow cursor plus Pin list cover the need. Plain arrows must **always** mean “move between Pins”.
 3. **Do not use Leaflet's keyboard handler.** It makes the map container focusable, focuses it on mousedown, and binds document-level arrows to panning, so any click on empty canvas silently steals the Pin cursor. Disable it (`keyboard: false`) and own the key model: Shift+Arrow pans, `+`/`-` zooms.
 4. **Focus ring:** draw the active ring in the canvas using a two-tone stroke (dark casing + high-contrast gold) so it survives parchment, mid-tone, and dark terrain. Reuse the frozen pin double-ring language rather than inventing a new visual.

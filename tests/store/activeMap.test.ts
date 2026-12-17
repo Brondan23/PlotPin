@@ -11,27 +11,11 @@ import { generateF0 } from '../fixtures/generateF0.js';
 import { SECOND_MAP, TWO_MAP_CAMPAIGN_JSON } from '../fixtures/twoMapCampaign.js';
 import { useAppStore } from '../../src/store/index.js';
 import { createInMemoryStorageClient } from '../support/InMemoryStorageClient.js';
+import { resetStore } from '../support/resetStore.js';
 
 const DIR = '/campaigns/barovia';
 const F0 = generateF0();
 const NO_LOCK = { state: 'none' } as const;
-
-function resetStore(): void {
-  useAppStore.setState({
-    campaign: null,
-    ui: { activeMapId: null, selection: [], lookup: { open: false, query: '' } },
-    status: {
-      dirty: false,
-      saving: 'idle',
-      lastSavedAt: null,
-      dir: null,
-      lock: { state: 'none' },
-      recovery: { kind: 'none' },
-    },
-    undo: { past: [], future: [] },
-    deletionSession: null,
-  });
-}
 
 beforeEach(resetStore);
 
