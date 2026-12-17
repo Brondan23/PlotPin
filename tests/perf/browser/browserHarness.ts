@@ -62,6 +62,8 @@ function resolveInside(base: string, requestPath: string): string | null {
   } catch {
     return null;
   }
+  // Node rejects NUL bytes in file paths by throwing, which would escape the handler.
+  if (decoded.includes('\0')) return null;
   const candidate = resolve(base, normalize(decoded).replace(/^[/\\]+/, ''));
   return candidate === base || candidate.startsWith(base + sep) ? candidate : null;
 }

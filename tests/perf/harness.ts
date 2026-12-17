@@ -149,8 +149,13 @@ function* thermalDriftSchedule(protocol: ProtocolConfig): Generator<ScheduledRun
   }
 }
 
+/** One value per interaction class, built from that class, keyed like every harness result. */
+export function perInteractionClass<T>(make: (cls: InteractionClass) => T): Record<InteractionClass, T> {
+  return Object.fromEntries(INTERACTION_CLASSES.map((cls) => [cls, make(cls)])) as Record<InteractionClass, T>;
+}
+
 function emptySamples(): Record<InteractionClass, number[]> {
-  return { pan: [], zoom: [], 'marker-add': [], 'marker-drag': [] };
+  return perInteractionClass(() => []);
 }
 
 /**
@@ -198,9 +203,7 @@ export async function runHarnessAsync(
 export function summarizeClasses(
   samples: Readonly<Record<InteractionClass, readonly number[]>>,
 ): Record<InteractionClass, ClassSummary> {
-  return Object.fromEntries(
-    INTERACTION_CLASSES.map((cls) => [cls, summarize(cls, samples[cls])]),
-  ) as Record<InteractionClass, ClassSummary>;
+  return perInteractionClass((cls) => summarize(cls, samples[cls]));
 }
 
 export function buildReport(input: {

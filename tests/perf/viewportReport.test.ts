@@ -11,7 +11,6 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INTERACTION_CLASSES, buildReport, summarize, type InteractionClass } from './harness.js';
 import {
-  FRAME_PATH_FORBIDDEN_COUNTERS,
   diffFrameCounters,
   emptyFrameCounters,
   sumFrameCounters,
@@ -85,7 +84,8 @@ describe('F2 browser report contract (pp-00049)', () => {
   });
 
   it('PF3 flags any store, JSON, React or raster work during pan or zoom', () => {
-    for (const field of FRAME_PATH_FORBIDDEN_COUNTERS) {
+    // Literal on purpose: a counter dropped from the production list must fail here too.
+    for (const field of ['storeNotifications', 'jsonParse', 'jsonStringify', 'reactCommits', 'rasterReads', 'objectUrlsCreated'] as const) {
       const report = cleanReport();
       const violated = { ...report, frameCounters: { ...report.frameCounters, zoom: counters({ ...report.frameCounters.zoom, [field]: 1 }) } };
       expect(validateViewportReport(violated), field).toEqual([expect.stringContaining(`zoom ${field}`)]);
@@ -164,6 +164,12 @@ describe('F2 browser report contract (pp-00049)', () => {
       frameWork: { ...report.frameWork, pan: { ...report.frameWork.pan, p95: report.results.pan.p95 + 1, max: report.results.pan.p95 + 1 } },
     };
     expect(validateViewportReport(slowerThanFrame)).toEqual([expect.stringContaining('pan frame work')]);
+  });
+
+  it('PF11 refuses a scene below the 500-Pin F2 floor the frame claim is made for', () => {
+    const report = cleanReport();
+    const small: ViewportBenchReport = { ...report, scene: { ...report.scene, pinCount: 499 } };
+    expect(validateViewportReport(small)).toEqual([expect.stringContaining('500-Pin F2 floor')]);
   });
 
   it('PF10 requires the probe to have been shown to count every frame counter', () => {

@@ -14,9 +14,12 @@ import type { Marker } from '../../../src/domain/campaign.js';
 import type { InteractionClass } from '../harness.js';
 
 /** Pin id for the extra Pin marker-add adds, outside the F2 id space. */
-export const EXTRA_PIN_ID = '00000000-0000-4000-8000-00000000f2ff';
+const EXTRA_PIN_ID = '00000000-0000-4000-8000-00000000f2ff';
 /** Pixels marker-drag moves the first Pin by, alternating direction. */
-export const DRAG_OFFSET_PX = 40;
+const DRAG_OFFSET_PX = 40;
+
+/** Which way a sample steps: pan right or left, zoom in or out, drag right or left. */
+export type Direction = 'forward' | 'back';
 
 /** The two ways the bench can change the scene. */
 export interface SceneInput {
@@ -44,10 +47,11 @@ const NO_RESTORE = (): void => undefined;
  */
 export function interactionFor(
   cls: InteractionClass,
-  forward: boolean,
+  direction: Direction,
   basePins: readonly Marker[],
   scene: SceneInput,
 ): Interaction {
+  const forward = direction === 'forward';
   switch (cls) {
     case 'pan':
       return {

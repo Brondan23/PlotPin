@@ -10,6 +10,7 @@
  */
 import './reactCommitHook.js'; // Must load before react-dom so the commit hook is in place.
 import { version as leafletVersion } from 'leaflet';
+import { type ReactElement } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot, type Root } from 'react-dom/client';
 import type { CampaignDoc, CampaignMap, Marker } from '../../../src/domain/campaign.js';
@@ -20,7 +21,7 @@ import { createFullImageRasterSource } from '../../../src/viewport/fullImageRast
 import { createLeafletMapSurface, type MapSurface } from '../../../src/viewport/leafletMapSurface.js';
 import type { RasterSource } from '../../../src/viewport/RasterSource.js';
 import {
-  INTERACTION_CLASSES,
+  perInteractionClass,
   runHarnessAsync,
   type AsyncSampler,
   type InteractionClass,
@@ -34,7 +35,7 @@ import {
   type FrameCounters,
 } from '../viewportReport.js';
 import { createFrameProbe, type FrameProbe } from './frameProbe.js';
-import { interactionFor, type SceneInput } from './interactions.js';
+import { interactionFor, type Direction, type SceneInput } from './interactions.js';
 import { reactCommits } from './reactCommitHook.js';
 
 export interface BenchPrepareInput {
@@ -107,26 +108,37 @@ async function waitForRasterDecoded(): Promise<void> {
   throw new Error('F2 raster did not decode within the bench timeout');
 }
 
-/** One fresh value per interaction class, keyed like the harness results. */
-function perClass<T>(make: () => T): Record<InteractionClass, T> {
-  return Object.fromEntries(INTERACTION_CLASSES.map((cls) => [cls, make()])) as Record<InteractionClass, T>;
+/** The Map under test and its Pin set. */
+interface MountedMap {
+  readonly mapId: string;
+  readonly pins: readonly Marker[];
 }
 
 function createBenchApi(probe: FrameProbe): BenchApi {
   let surface: MapSurface | null = null;
-  let mounted: { readonly mapId: string; readonly pins: readonly Marker[] } | null = null;
-  /** Each class's last direction; flipped once per sample so pan, zoom and drag alternate. */
-  const forwardNext: Record<InteractionClass, boolean> = perClass(() => false);
-  /** Counters and synchronous work of the sample that just finished; read in `onSample`. */
+  let mounted: MountedMap | null = null;
+  /** Each class's direction on its last sample. Flipped before every sample, so consecutive samples alternate. */
+  const lastDirection = perInteractionClass<Direction>(() => 'back');
+  /**
+   * Counters and synchronous work of the sample that just finished. Written by
+   * `measureSample` and read by `onSample` for the same sample: the runner calls them
+   * in strict pairs, so one slot per value is enough.
+   */
   let lastDelta: FrameCounters = emptyFrameCounters();
   let lastWork = 0;
+
+  function nextDirection(cls: InteractionClass): Direction {
+    const next: Direction = lastDirection[cls] === 'forward' ? 'back' : 'forward';
+    lastDirection[cls] = next;
+    return next;
+  }
 
   function requireSurface(): MapSurface {
     if (surface === null) throw new Error('bench surface is not mounted; call prepare first');
     return surface;
   }
 
-  function requireMounted(): { readonly mapId: string; readonly pins: readonly Marker[] } {
+  function requireMounted(): MountedMap {
     if (mounted === null) throw new Error('bench scene is not prepared; call prepare first');
     return mounted;
   }
@@ -149,8 +161,7 @@ function createBenchApi(probe: FrameProbe): BenchApi {
 
   const sampler: AsyncSampler = {
     async measureSample(cls: InteractionClass): Promise<number> {
-      forwardNext[cls] = !forwardNext[cls];
-      const interaction = interactionFor(cls, forwardNext[cls], requireMounted().pins, scene);
+      const interaction = interactionFor(cls, nextDirection(cls), requireMounted().pins, scene);
       const before = probe.snapshot();
       const started = performance.now();
       interaction.perform();
@@ -189,7 +200,9 @@ function createBenchApi(probe: FrameProbe): BenchApi {
       const rootElement = document.getElementById('root');
       if (rootElement === null) throw new Error('bench page is missing #root');
       const root: Root = createRoot(rootElement);
-      const view = (
+      // A fresh element each time: a new props object makes React reconcile MapViewport
+      // and its subtree, where re-rendering one reused element would bail out at the root.
+      const renderScene = (): ReactElement => (
         <div className="app-shell">
           <main className="workspace">
             <MapViewport
@@ -202,7 +215,7 @@ function createBenchApi(probe: FrameProbe): BenchApi {
           </main>
         </div>
       );
-      root.render(view);
+      root.render(renderScene());
       await waitForRasterDecoded();
 
       const container = document.querySelector<HTMLElement>('.map-surface-canvas');
@@ -213,9 +226,8 @@ function createBenchApi(probe: FrameProbe): BenchApi {
         containerHeight: container?.clientHeight ?? 0,
         reactCommitsSeen: reactCommits.count,
         probeBlindSpots: probe.blindSpots(requireSurface().leaflet, () => {
-          // A synchronous re-render of the same tree: React must commit it.
           flushSync(() => {
-            root.render(view);
+            root.render(renderScene());
           });
         }),
       };
@@ -223,8 +235,8 @@ function createBenchApi(probe: FrameProbe): BenchApi {
 
     async run(protocol: ProtocolConfig): Promise<BenchRunResult> {
       requireMounted();
-      const frameCounters = perClass(() => emptyFrameCounters());
-      const frameWork = perClass<number[]>(() => []);
+      const frameCounters = perInteractionClass(() => emptyFrameCounters());
+      const frameWork = perInteractionClass<number[]>(() => []);
       const samples = await runHarnessAsync(sampler, {
         protocol,
         // Only measured samples reach here; warm-up deltas are dropped with the sample.

@@ -90,13 +90,13 @@ Chromium through the spike's Playwright (kept out of the root package, as
 
 ## Current scope & next step
 
-Until the map prototype (pp-00002) exists, the harness measures the
-**reference workload** per interaction over the F2 marker set
+The local sampler (`createLocalSampler`, behind `bench:g4`) measures the
+**reference workload** per interaction over the F2 Pin set
 (coordinate transform + bounds-window culling; spatial-index rebuild
 for Pin-add; nearest-Pin hit-test for Pin-drag) via `Sampler` in
 `harness.ts`.
 
-**Update (pp-00002 landed):** the disposable prototype lives in
+**Spike (pp-00002):** the disposable prototype lives in
 `spike/leaflet-prototype/` and its Playwright sampler
 (`measure-g4.mjs`) measures real browser input-to-frame behind the
 same protocol/statistics/report — it imports `harness.ts`, it does

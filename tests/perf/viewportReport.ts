@@ -46,6 +46,9 @@ const FRAME_PATH_CLASSES: readonly InteractionClass[] = ['pan', 'zoom'];
 
 const FIXTURE_ID = /^F2-seed\d+-[a-f0-9]{12}$/;
 
+/** Tech Spec §8 defines F2 as 500+ Pins; a smaller scene does not support the #84 claim. */
+const F2_PIN_FLOOR = 500;
+
 export interface ViewportBenchScene {
   readonly mapWidth: number;
   readonly mapHeight: number;
@@ -115,7 +118,7 @@ function frameProblems(
   const problems: string[] = [];
   for (const name of FRAME_PATH_FORBIDDEN_COUNTERS) {
     if (counters[name] !== 0) {
-      problems.push(`${cls} ${name} is ${String(counters[name])}; ${cls} frames must do no store, JSON, React or raster work`);
+      problems.push(`${cls} ${name} is ${String(counters[name])}; ${cls} frames must do no store, JSON, React, raster or object-URL work`);
     }
   }
   if (counters.settles !== counters.moveends) {
@@ -168,8 +171,10 @@ export function validateViewportReport(report: ViewportBenchReport): string[] {
     problems.push(...frameProblems(cls, report.frameCounters[cls], measuredSamples));
   }
 
-  if (report.scene.pinCount <= 0) {
-    problems.push('scene has no Pins, so the F2 frame proof is meaningless');
+  if (report.scene.pinCount < F2_PIN_FLOOR) {
+    problems.push(
+      `scene has ${String(report.scene.pinCount)} Pins, below the ${String(F2_PIN_FLOOR)}-Pin F2 floor the frame claim is made for`,
+    );
   }
   if (!FIXTURE_ID.test(report.fixtureId)) {
     problems.push(`fixture id ${report.fixtureId} is not F2-seed<n>-<sha256:12>`);

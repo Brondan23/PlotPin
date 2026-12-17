@@ -212,3 +212,4 @@ the rows below pin the rules the harness and the published report must satisfy.
 | PF8 | `PF8 the committed F2 report is valid and its prose names the same fixture and verdict` | `docs/perf/` JSON validates and the prose matches it |
 | PF9 | `PF9 reports synchronous frame work, which cannot exceed the input-to-frame latency it is part of` | work p95 ≤ latency p95 per class; work present for every class |
 | PF10 | `PF10 requires the probe to have been shown to count every frame counter` | any blind spot in the positive control is a problem |
+| PF11 | `PF11 refuses a scene below the 500-Pin F2 floor the frame claim is made for` | a scene under 500 Pins is a problem, so the claim cannot rest on a smaller fixture |

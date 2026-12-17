@@ -4,7 +4,7 @@ Machine-readable companion: [`f2-viewport-report.json`](./f2-viewport-report.jso
 Produced by `npm run bench:viewport` (`tests/perf/browser/`). Protocol:
 [`tests/perf/README.md`](../../tests/perf/README.md) (thermal-drift, binding).
 
-## Verdict: GREEN (advisory, not a CI gate)
+## Verdict: GREEN (advisory, not a CI gate); reference-machine criterion NOT MET
 
 Every interaction class is below the **100 ms p95** budget (G4 / P-1) on the F2
 fixture, measured in the production viewport path (`MapViewport`, the Leaflet
@@ -29,20 +29,20 @@ within the hardware note below.
 | Fixture | `F2-seed42-d57a7b916bd0` (seed 42, 8000×6000 px Map, 550 Pins) |
 | Hardware note | `linux/x64 12th Gen Intel(R) Core(TM) i7-12800H cores=20 node=v26.15.0` |
 | Browser / Leaflet | Chromium 159.0.8154.6 (headless, no GPU) / Leaflet 1.9.4 |
-| Viewport | 1920×1080 window; map container 1600×1080 (inspector column of the app grid) |
+| Viewport | 1920×1080 window; map container 1600×1080 (the app grid's 20 rem inspector column is reserved but left empty, so the map has the app's width) |
 | Protocol | 25 warm-up runs per class (discarded), then 3 interleaved passes × 30 samples per class (90 measured per class) |
 | Sample | dispatch → two painted frames (`requestAnimationFrame`×2), as in the G4 spike |
 | Production code | `MapViewport`, `createLeafletMapSurface`, `createFullImageRasterSource`, `CoordMapper`, `pinLayer`, run from a production bundle of the bench page (React and Leaflet minified, via the bench's own Vite config in `tests/perf/browser/`) |
-| Host | CachyOS (reference host); the hardware note below records CPU, cores and Node |
+| Host | CachyOS (reference host), recorded as `os=` in the hardware note |
 
 ### Input-to-frame latency (ms)
 
 | Class | n | p50 | p95 | max | mean | Budget p95 | Result |
 |---|---|---|---|---|---|---|---|
-| pan | 90 | 33.300 | 33.600 | 34.000 | 33.228 | < 100 | pass |
-| zoom | 90 | 33.300 | 33.555 | 33.800 | 33.297 | < 100 | pass |
-| marker-add | 90 | 32.300 | 33.300 | 33.500 | 32.450 | < 100 | pass |
-| marker-drag | 90 | 32.300 | 32.855 | 33.000 | 32.307 | < 100 | pass |
+| pan | 90 | 33.200 | 33.600 | 33.700 | 33.223 | < 100 | pass |
+| zoom | 90 | 33.300 | 33.500 | 33.800 | 33.297 | < 100 | pass |
+| marker-add | 90 | 32.300 | 33.255 | 33.700 | 32.367 | < 100 | pass |
+| marker-drag | 90 | 32.300 | 33.200 | 33.400 | 32.347 | < 100 | pass |
 
 Every class sits on the two-frame floor (about 33 ms at 60 Hz). The floor is the
 measurement's, not the viewport's: see the synchronous-work table below.
@@ -54,10 +54,10 @@ before any frame is painted. This is the JavaScript cost of the frame path itsel
 
 | Class | p50 | p95 | max | mean |
 |---|---|---|---|---|
-| pan | 0.500 | 0.700 | 0.900 | 0.497 |
-| zoom | 0.300 | 0.700 | 1.500 | 0.321 |
-| marker-add | 0.700 | 1.000 | 1.600 | 0.674 |
-| marker-drag | 0.700 | 1.155 | 1.700 | 0.752 |
+| pan | 0.500 | 0.700 | 0.800 | 0.489 |
+| zoom | 0.300 | 0.600 | 1.200 | 0.304 |
+| marker-add | 0.700 | 1.100 | 1.400 | 0.734 |
+| marker-drag | 0.800 | 1.000 | 1.300 | 0.712 |
 
 ## Frame-path counters
 
@@ -101,10 +101,14 @@ raster work per frame; each completed move refreshes the settled view once.
 - **Inputs are DOM events, not OS input.** Pan and zoom are dispatched as keydown
   events on the "Browse pins" focus proxy, so the React handler, `handleKey` and Leaflet
   run exactly as for a key press. Pointer drag and wheel/pinch are not measured here;
-  they remain manual checks.
-- **marker-add and marker-drag are Pin-set updates, not CRUD or a drag gesture.** They
-  call the seam's `setMarkers` port with 551 Pins (add) or one Pin moved (drag). Pin
-  creation, editing and drag belong to #16, #17 and #19.
+  they remain manual checks (pp-00018 covers wheel zoom, so that criterion stays open too).
+- **The add and drag classes are Pin-set updates, not CRUD or a drag gesture.** The
+  `marker-add` and `marker-drag` classes call the seam's `setMarkers` port with 551 Pins
+  (add) or one Pin moved (drag). Pin creation, editing and drag belong to #16, #17 and #19.
+- **Counters see only global calls.** The probe wraps `JSON.parse`, `JSON.stringify`,
+  `URL.createObjectURL` and the canvas `arc` on their globals. A caller that captured
+  a reference before the probe was installed would not be counted. The positive
+  control proves the probe sees calls through the globals, not every possible path.
 - **Headless and GPU-less.** A desktop GPU, WebKitGTK (the Tauri webview) or a
   different display may change the absolute numbers. Re-measure there before quoting
   them for the reference machine.
@@ -113,6 +117,18 @@ raster work per frame; each completed move refreshes the settled view once.
   this subtree and any other React root in the page.
 - **Single run.** The protocol's warm-up and interleaved passes control thermal drift
   within the run. Variation between runs or machines is not measured here.
+
+## Verification
+
+Heavy-tier gates for pp-00049, as run during development:
+
+- On the final code of this branch: `npm run typecheck`, `npm run lint`, `npm test`
+  (362 unit tests), `npm run bench:g4` and `npm run bench:viewport` (this report).
+- On the first commit of this branch (`8eb193f`): `npm run schema:check`,
+  `npm run test:core`, `npm run test:persistence`, `npm run test:leak` and
+  `npm run frontend:build`, all green. The later review fixes changed only test
+  tooling, docs and the bench page, so no Rust, `src/` or schema code changed since.
+  CI re-runs all of them on the pull request.
 
 ## Relationship to other measurements
 

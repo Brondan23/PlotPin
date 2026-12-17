@@ -9,10 +9,11 @@
  * internally inconsistent (nothing is written in that case), or when the page throws.
  * CI wiring is pp-00035.
  */
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'vite';
+import type { CampaignMap } from '../../../src/domain/campaign.js';
 import { F2_DEFAULT_SEED, fixtureIdFor, generateF2, serializeF2 } from '../../fixtures/generateF2.js';
 import {
   DEFAULT_PROTOCOL,
@@ -45,15 +46,23 @@ async function buildBenchPage(): Promise<void> {
 interface Measured {
   readonly prepared: BenchPrepared;
   readonly result: BenchRunResult;
+  /** Uncaught errors the page threw while it was measured. Any entry invalidates the run. */
+  readonly pageErrors: readonly string[];
+}
+
+/** Host OS as the distribution names itself, e.g. "CachyOS". */
+function hostOsName(): string {
+  try {
+    const match = /^PRETTY_NAME="?([^"\n]+)"?$/m.exec(readFileSync('/etc/os-release', 'utf8'));
+    return match?.[1] ?? 'unknown-os';
+  } catch {
+    return 'unknown-os';
+  }
 }
 
 /** Drives one page through prepare and run; the caller owns the browser and the server. */
-async function measureInBrowser(
-  page: BenchPage,
-  url: string,
-  input: BenchPrepareInput,
-  pageErrors: string[],
-): Promise<Measured> {
+async function measureInBrowser(page: BenchPage, url: string, input: BenchPrepareInput): Promise<Measured> {
+  const pageErrors: string[] = [];
   page.on('pageerror', (error) => {
     pageErrors.push(error.message);
   });
@@ -66,15 +75,14 @@ async function measureInBrowser(
     (protocol) => window.__PP_BENCH__.run(protocol),
     DEFAULT_PROTOCOL,
   );
-  return { prepared, result };
+  return { prepared, result, pageErrors };
 }
 
 function assembleReport(args: {
   fixtureId: string;
   seed: number;
   browserVersion: string;
-  mapWidth: number;
-  mapHeight: number;
+  map: CampaignMap;
   measured: Measured;
 }): ViewportBenchReport {
   const { prepared, result } = args.measured;
@@ -82,13 +90,13 @@ function assembleReport(args: {
     ...buildReport({
       fixtureId: args.fixtureId,
       seed: args.seed,
-      hardwareNote: `${hardwareNote()} browser=chromium/${args.browserVersion} leaflet=${prepared.leafletVersion} sampler=${SAMPLER_NAME}`,
+      hardwareNote: `${hardwareNote()} os="${hostOsName()}" browser=chromium/${args.browserVersion} leaflet=${prepared.leafletVersion} sampler=${SAMPLER_NAME}`,
       protocol: DEFAULT_PROTOCOL,
       samples: result.samples,
     }),
     scene: {
-      mapWidth: args.mapWidth,
-      mapHeight: args.mapHeight,
+      mapWidth: args.map.imageWidth,
+      mapHeight: args.map.imageHeight,
       pinCount: prepared.pinCount,
       viewportWidth: prepared.containerWidth,
       viewportHeight: prepared.containerHeight,
@@ -128,21 +136,19 @@ async function main(): Promise<void> {
   await buildBenchPage();
   const server = await serveDirectory(BUNDLE_DIR);
   const browser = await launchSpikeChromium();
-  const pageErrors: string[] = [];
   try {
     const page = await browser.newPage({ viewport: VIEWPORT });
-    const measured = await measureInBrowser(page, server.url, { campaign, rasterPngBase64 }, pageErrors);
+    const measured = await measureInBrowser(page, server.url, { campaign, rasterPngBase64 });
     const report = assembleReport({
       fixtureId,
       seed,
       browserVersion: browser.version(),
-      mapWidth: map.imageWidth,
-      mapHeight: map.imageHeight,
+      map,
       measured,
     });
 
     const problems = [
-      ...pageErrors.map((message) => `page error: ${message}`),
+      ...measured.pageErrors.map((message) => `page error: ${message}`),
       ...validateViewportReport(report),
     ];
     if (problems.length > 0) {
