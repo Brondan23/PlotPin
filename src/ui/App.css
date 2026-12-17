@@ -63,6 +63,39 @@ body {
   font-size: 0.85rem;
 }
 
+.map-switch {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.3rem 0.6rem;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+}
+
+.map-switch-label {
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.map-switch-select {
+  max-width: 18rem;
+  padding: 0.25rem 0.4rem;
+  background: transparent;
+  border: none;
+  color: var(--text-strong);
+  font: inherit;
+  cursor: pointer;
+}
+
+.map-switch-select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 0.2rem;
+}
+
 .build-label {
   color: var(--accent);
   font-size: 0.75rem;
@@ -126,6 +159,54 @@ body {
   margin: 0;
   color: var(--text-muted);
   font-size: 0.9rem;
+}
+
+.open-campaign-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.open-campaign-input {
+  padding: 0.45rem 0.6rem;
+  background: var(--surface-0);
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+.open-campaign-input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.open-campaign-button {
+  padding: 0.45rem 0.75rem;
+  background: transparent;
+  border: 1px solid var(--accent);
+  border-radius: 0.35rem;
+  color: var(--accent);
+  font: inherit;
+  cursor: pointer;
+}
+
+.open-campaign-button:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--surface-0);
+}
+
+.open-campaign-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.open-campaign-error {
+  margin: 0.75rem 0 0;
+  color: #f0b4b4;
+  font-size: 0.85rem;
 }
 
 .workspace-recovery {

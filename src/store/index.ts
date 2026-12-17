@@ -99,7 +99,7 @@ export interface UndoState {
   future: UndoEntry[];
 }
 
-/** Load/recovery actions. UI components call these; they never set state directly. */
+/** Session actions. UI components call these; they never set state directly. */
 export interface SessionActions {
   /** Load a Campaign folder from disk. Returns the decision for callers/tests. */
   openCampaign(dir: string, storage: StorageClient): Promise<CampaignLoadDecision['kind']>;
@@ -115,6 +115,12 @@ export interface SessionActions {
   redoDelete(): void;
   /** Confirm all pending deletions, marking them dirty for the next save. */
   confirmPendingDeletions(): void;
+  /**
+   * Switch the active Map. UI/session state only (pp-00046): the Campaign
+   * document, selection, dirty state, undo, deletion session and lookup stay
+   * exactly as they were, and no save or autosave is triggered.
+   */
+  setActiveMap(mapId: Uuid): void;
   /**
    * Save the current campaign through the INV-4-aware path: unconfirmed deletions
    * are restored in the save view, and only a save whose bytes match the confirmed
@@ -321,6 +327,15 @@ export const useAppStore = create<AppState>((set, get) => ({
         ? {}
         : withSession(state, confirmSessionDeletions(state.deletionSession)),
     );
+  },
+
+  setActiveMap(mapId) {
+    set((state) => {
+      if (state.campaign === null) return {};
+      if (!state.campaign.maps.some((map) => map.id === mapId)) return {};
+      if (state.ui.activeMapId === mapId) return {};
+      return { ui: { ...state.ui, activeMapId: mapId } };
+    });
   },
 
   async saveNow(dir, storage) {

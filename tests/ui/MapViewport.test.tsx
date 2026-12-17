@@ -121,6 +121,65 @@ describe('MapViewport', () => {
     expect(reported).toHaveBeenCalledOnce();
   });
 
+  it('MV6 rebinds through the seam when the active Map changes, without recreating the surface', async () => {
+    const SECOND_MAP: RasterMapRef = {
+      ...MAP,
+      id: '33333333-3333-4333-8333-333333333333',
+      imagePath: 'maps/second.png',
+      initialView: { x: 100, y: 200, zoom: 0.5 },
+    };
+    const { createSurface, show, clear, destroy } = fakeSurface();
+    const { loaded: rasterA } = loadedRaster();
+    const { loaded: rasterB } = loadedRaster();
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce(rasterA)
+      .mockResolvedValueOnce(rasterB)
+      .mockResolvedValueOnce(loadedRaster().loaded);
+    const source: RasterSource = { kind: 'single-image', load };
+    const createSurfaceSpy = vi.fn(createSurface);
+
+    const view = render(
+      <MapViewport
+        rasterSource={source}
+        map={MAP}
+        basePath="/c"
+        createSurface={createSurfaceSpy}
+      />,
+    );
+    await waitFor(() => {
+      expect(show).toHaveBeenCalledWith(rasterA, MAP);
+    });
+
+    view.rerender(
+      <MapViewport
+        rasterSource={source}
+        map={SECOND_MAP}
+        basePath="/c"
+        createSurface={createSurfaceSpy}
+      />,
+    );
+    await waitFor(() => {
+      expect(show).toHaveBeenCalledWith(rasterB, SECOND_MAP);
+    });
+
+    view.rerender(
+      <MapViewport
+        rasterSource={source}
+        map={MAP}
+        basePath="/c"
+        createSurface={createSurfaceSpy}
+      />,
+    );
+    await waitFor(() => {
+      expect(load).toHaveBeenCalledTimes(3);
+    });
+
+    expect(createSurfaceSpy).toHaveBeenCalledTimes(1);
+    expect(destroy).not.toHaveBeenCalled();
+    expect(clear).toHaveBeenCalled();
+  });
+
   it('MV4 clears the surface when the active Map goes away', async () => {
     const { createSurface, show, clear } = fakeSurface();
     const { source } = sourceReturning(loadedRaster().loaded);

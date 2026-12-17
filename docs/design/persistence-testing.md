@@ -423,3 +423,13 @@ be silent instead of loud.
 | HY3 | a containment violation is not hydratable |
 | HY4 | a hard integrity finding is not hydratable |
 | HY5 | a quarantine-class finding stays hydratable and is repaired by the assessment |
+
+### 4.23 Active Map switching (`tests/store/activeMap.test.ts`)
+
+| ID | Case |
+|---|---|
+| AM1 | switching the active Map away and back preserves selection, lookup, dirty state, status, undo, deletion session and the Campaign document |
+| AM2 | a Map id that is not in the Campaign is ignored |
+| AM3 | switching to the already-active Map is a no-op |
+| AM4 | switching without a hydrated Campaign is a no-op |
+| AM5 | switching never triggers a save or autosave and leaves `dirty` false |
