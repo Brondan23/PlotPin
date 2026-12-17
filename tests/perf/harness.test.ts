@@ -5,7 +5,9 @@ import {
   buildReport,
   percentile,
   runHarness,
+  runHarnessAsync,
   summarize,
+  type AsyncSampler,
   type InteractionClass,
   type Sampler,
 } from './harness.js';
@@ -21,6 +23,28 @@ function cannedSampler(value: number): Sampler & { calls: InteractionClass[] } {
       return value;
     },
   };
+}
+
+/** Async sampler that records how many samples were in flight at once. */
+function asyncCannedSampler(value: number): AsyncSampler & {
+  calls: InteractionClass[];
+  maxInFlight: number;
+} {
+  const calls: InteractionClass[] = [];
+  let inFlight = 0;
+  const sampler = {
+    calls,
+    maxInFlight: 0,
+    async measureSample(cls: InteractionClass): Promise<number> {
+      calls.push(cls);
+      inFlight += 1;
+      sampler.maxInFlight = Math.max(sampler.maxInFlight, inFlight);
+      await Promise.resolve();
+      inFlight -= 1;
+      return value;
+    },
+  };
+  return sampler;
 }
 
 describe('G4 harness statistics', () => {
@@ -93,5 +117,42 @@ describe('G4 harness statistics', () => {
     );
     expect(() => runHarness(cannedSampler(1), { protocol: { warmupRuns: 0, interleavedPasses: 1, samplesPerPass: 1 } })).toThrow();
     expect(() => { assertProtocol(PROTOCOL); }).not.toThrow();
+  });
+});
+
+describe('G4 async harness runner (pp-00049)', () => {
+  it('HR1 discards warm-up, interleaves passes and keeps only measured samples', async () => {
+    const sampler = asyncCannedSampler(7);
+    const order: string[] = [];
+    const samples = await runHarnessAsync(sampler, {
+      protocol: PROTOCOL,
+      onSample: (cls) => order.push(cls),
+    });
+
+    for (const cls of INTERACTION_CLASSES) {
+      expect(samples[cls]).toEqual(Array.from({ length: PROTOCOL.interleavedPasses * PROTOCOL.samplesPerPass }, () => 7));
+    }
+    const warmupCount = PROTOCOL.warmupRuns * INTERACTION_CLASSES.length;
+    const measuredCount = PROTOCOL.interleavedPasses * INTERACTION_CLASSES.length * PROTOCOL.samplesPerPass;
+    expect(sampler.calls).toHaveLength(warmupCount + measuredCount);
+    expect(order).toHaveLength(measuredCount);
+    // Each pass runs the classes in fixed order, the same shape as the sync runner.
+    const firstPass = order.slice(0, INTERACTION_CLASSES.length * PROTOCOL.samplesPerPass);
+    expect([...new Set(firstPass.slice(0, PROTOCOL.samplesPerPass))]).toEqual(['pan']);
+    expect(firstPass.at(-1)).toBe('marker-drag');
+  });
+
+  it('HR2 awaits every sample before starting the next one', async () => {
+    const sampler = asyncCannedSampler(1);
+    await runHarnessAsync(sampler, { protocol: PROTOCOL });
+    expect(sampler.maxInFlight).toBe(1);
+  });
+
+  it('HR3 refuses a cold protocol before measuring anything', async () => {
+    const sampler = asyncCannedSampler(1);
+    await expect(
+      runHarnessAsync(sampler, { protocol: { warmupRuns: 0, interleavedPasses: 3, samplesPerPass: 1 } }),
+    ).rejects.toThrow(/cold run/);
+    expect(sampler.calls).toEqual([]);
   });
 });

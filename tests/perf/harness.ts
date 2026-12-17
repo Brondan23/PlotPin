@@ -6,11 +6,11 @@
  * thermal-drift protocol (warm-up + interleaved passes).
  * A single cold run is NEVER a pass — `assertProtocol` enforces this.
  *
- * The harness is sampler-agnostic: `createLocalSampler` measures the
- * reference workload (coordinate transform + bounds culling + hit-test
- * over the F2 marker set) until the pp-00002 map prototype lands, at
- * which point a Playwright sampler (`PlaywrightSampler`) measuring real
- * browser input-to-frame is dropped in behind the same interface.
+ * The harness is sampler-agnostic. `createLocalSampler` measures the reference
+ * workload (coordinate transform + bounds culling + hit-test over the F2 Pin set)
+ * without a browser: the cheap CPU signal (`bench:g4`). The browser sampler measures
+ * real input-to-frame on the production viewport through `runHarnessAsync`
+ * (`tests/perf/browser/`, pp-00049). Both share the schedule and statistics below.
  * Code identifiers keep the spec's `marker-*` class names; user-facing
  * copy says "Pin".
  */
@@ -56,6 +56,11 @@ export interface G4Report {
 /** One input-to-frame sample source per interaction class. */
 export interface Sampler {
   measureSample(interactionClass: InteractionClass): number;
+}
+
+/** Same contract as `Sampler`, for samples that finish after a frame is painted. */
+export interface AsyncSampler {
+  measureSample(interactionClass: InteractionClass): Promise<number>;
 }
 
 /** Linear-interpolated percentile (type-7), the standard for latency p95. */
@@ -117,6 +122,42 @@ export interface RunOptions {
   onSample?: (interactionClass: InteractionClass, sampleIndex: number) => void;
 }
 
+/** One slot of the thermal-drift schedule: a warm-up run, or a measured sample. */
+interface ScheduledRun {
+  readonly interactionClass: InteractionClass;
+  /** Index within the measured run (`pass * samplesPerPass + i`); null while warming up. */
+  readonly sampleIndex: number | null;
+}
+
+/**
+ * The thermal-drift schedule, shared by both runners so the protocol cannot drift
+ * between the local sampler and the browser sampler: warm-up for every class first,
+ * then passes that run the classes in fixed order.
+ */
+function* thermalDriftSchedule(protocol: ProtocolConfig): Generator<ScheduledRun> {
+  for (const cls of INTERACTION_CLASSES) {
+    for (let i = 0; i < protocol.warmupRuns; i++) {
+      yield { interactionClass: cls, sampleIndex: null };
+    }
+  }
+  for (let pass = 0; pass < protocol.interleavedPasses; pass++) {
+    for (const cls of INTERACTION_CLASSES) {
+      for (let i = 0; i < protocol.samplesPerPass; i++) {
+        yield { interactionClass: cls, sampleIndex: pass * protocol.samplesPerPass + i };
+      }
+    }
+  }
+}
+
+/** One value per interaction class, built from that class, keyed like every harness result. */
+export function perInteractionClass<T>(make: (cls: InteractionClass) => T): Record<InteractionClass, T> {
+  return Object.fromEntries(INTERACTION_CLASSES.map((cls) => [cls, make(cls)])) as Record<InteractionClass, T>;
+}
+
+function emptySamples(): Record<InteractionClass, number[]> {
+  return perInteractionClass(() => []);
+}
+
 /**
  * Runs warm-up (discarded), then interleaved passes:
  * pass 1 [pan, zoom, add, drag], pass 2 [pan, zoom, add, drag], ...
@@ -126,25 +167,43 @@ export function runHarness(sampler: Sampler, options: RunOptions = {}): Record<I
   const protocol = options.protocol ?? DEFAULT_PROTOCOL;
   assertProtocol(protocol);
 
-  for (const cls of INTERACTION_CLASSES) {
-    for (let i = 0; i < protocol.warmupRuns; i++) sampler.measureSample(cls);
-  }
-
-  const samples: Record<InteractionClass, number[]> = {
-    pan: [],
-    zoom: [],
-    'marker-add': [],
-    'marker-drag': [],
-  };
-  for (let pass = 0; pass < protocol.interleavedPasses; pass++) {
-    for (const cls of INTERACTION_CLASSES) {
-      for (let i = 0; i < protocol.samplesPerPass; i++) {
-        samples[cls].push(sampler.measureSample(cls));
-        options.onSample?.(cls, pass * protocol.samplesPerPass + i);
-      }
-    }
+  const samples = emptySamples();
+  for (const run of thermalDriftSchedule(protocol)) {
+    const value = sampler.measureSample(run.interactionClass);
+    if (run.sampleIndex === null) continue;
+    samples[run.interactionClass].push(value);
+    options.onSample?.(run.interactionClass, run.sampleIndex);
   }
   return samples;
+}
+
+/**
+ * `runHarness` for samplers whose measurement completes asynchronously (the browser
+ * sampler waits for painted frames). Each sample is awaited before the next starts,
+ * so no two interactions ever overlap.
+ */
+export async function runHarnessAsync(
+  sampler: AsyncSampler,
+  options: RunOptions = {},
+): Promise<Record<InteractionClass, number[]>> {
+  const protocol = options.protocol ?? DEFAULT_PROTOCOL;
+  assertProtocol(protocol);
+
+  const samples = emptySamples();
+  for (const run of thermalDriftSchedule(protocol)) {
+    const value = await sampler.measureSample(run.interactionClass);
+    if (run.sampleIndex === null) continue;
+    samples[run.interactionClass].push(value);
+    options.onSample?.(run.interactionClass, run.sampleIndex);
+  }
+  return samples;
+}
+
+/** One summary per interaction class, from the samples of each class. */
+export function summarizeClasses(
+  samples: Readonly<Record<InteractionClass, readonly number[]>>,
+): Record<InteractionClass, ClassSummary> {
+  return perInteractionClass((cls) => summarize(cls, samples[cls]));
 }
 
 export function buildReport(input: {
@@ -155,9 +214,7 @@ export function buildReport(input: {
   samples: Record<InteractionClass, readonly number[]>;
 }): G4Report {
   assertProtocol(input.protocol);
-  const results = Object.fromEntries(
-    INTERACTION_CLASSES.map((cls) => [cls, summarize(cls, input.samples[cls])]),
-  ) as Record<InteractionClass, ClassSummary>;
+  const results = summarizeClasses(input.samples);
   const pass = INTERACTION_CLASSES.every((cls) => results[cls].p95 < G4_P95_BUDGET_MS);
   return {
     fixtureId: input.fixtureId,
@@ -170,14 +227,14 @@ export function buildReport(input: {
 }
 
 /**
- * Reference-workload sampler over the F2 marker set.
+ * Reference-workload sampler over the F2 Pin set.
  * Each sample times the actual per-interaction CPU work in the frame path
  * (transform all markers to screen space, bounds-window culling, and for
  * drag: nearest-marker hit-test), using `performance.now()`-equivalent
  * injected clock so tests can use a fake timer.
  *
- * This is a stand-in until the real map prototype (pp-00002) exists;
- * replace with a Playwright sampler for true input-to-frame numbers.
+ * Browser-less by design: its numbers are not input-to-frame and must not be quoted
+ * as such (tests/perf/README.md).
  */
 export function createLocalSampler(
   doc: CampaignDoc,
@@ -231,12 +288,3 @@ export function createLocalSampler(
   };
 }
 
-/**
- * Playwright sampler slot (pp-00002): measures real browser
- * input-to-frame for each class against a running map prototype.
- * Kept as a structural interface so no Playwright dependency is needed
- * until the prototype exists.
- */
-export interface PlaywrightSampler {
-  measureSample(cls: InteractionClass): Promise<number>;
-}

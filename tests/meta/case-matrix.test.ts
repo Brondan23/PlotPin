@@ -50,7 +50,8 @@ const MATRIX_DOCS: readonly MatrixDoc[] = [
     minimum: leakMatrixFloor(),
   },
   {
-    // 99 documented rows for the Viewport Seam (pp-00044, pp-00046, pp-00047, pp-00048).
+    // 113 documented rows for the Viewport Seam and the F2 frame-path proof (pp-00044,
+    // pp-00046, pp-00047, pp-00048, pp-00049). The floor below is deliberately lower.
     path: join(REPO_ROOT, 'docs/design/viewport-testing.md'),
     label: 'viewport',
     minimum: 98,

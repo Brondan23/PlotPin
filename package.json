@@ -24,6 +24,7 @@
     "fixture:f4": "tsx tests/fixtures/generateF4.ts",
     "fixture:f-leak": "tsx tests/fixtures/generateFLeak.ts",
     "bench:g4": "tsx tests/perf/run.ts",
+    "bench:viewport": "tsx tests/perf/browser/runViewportBench.ts",
     "build:probe": "cargo build -p plotpin-core --example probe --features test-support --manifest-path src-tauri/Cargo.toml",
     "test:core": "cargo test -p plotpin-core --manifest-path src-tauri/Cargo.toml",
     "test:leak": "vitest run tests/domain/playerProjection.test.ts tests/domain/playerProjection.types.test.ts tests/meta/player-boundary-lint.test.ts",

@@ -2,6 +2,13 @@
 
 Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `AGENTS.md` outrank anything written here.
 
+## 2026-12-17 — F2 frame-path proof and advisory browser report (pp-00049, #84, M2)
+
+- Added `npm run bench:viewport`: drives the production `MapViewport`, Leaflet surface and contained raster read in headless Chromium on the F2 fixture, through the binding thermal-drift protocol. It reports input-to-frame p50/p95/max/mean, the synchronous frame work per interaction, and frame-path counters (store notifications, JSON parse/stringify, React commits, raster reads, object URLs, settles, `moveend`s and canvas Pin draws). A positive control must move every probed counter before a zero is accepted.
+- Published `docs/perf/f2-viewport-report.json` and `docs/perf/F2-VIEWPORT-REPORT.md`: **advisory green** (every class below 100 ms p95; zero store, React and raster work during pan or zoom, and no JSON calls through the globals the probe wraps; one settle per completed move). Advisory until the pp-00035 CI gate. **The 500-Pin, 100 ms p95 criterion on the reference machine is not met yet**: the run used Chromium, not the WebKitGTK webview that ships. Not measured here: WebKitGTK, pointer drag and wheel/pinch.
+- `runHarnessAsync` shares the thermal-drift schedule with `runHarness`, so the local and browser samplers cannot drift apart. Local sampler behaviour and the archived spike verdict are unchanged; the spike's `PlaywrightSampler` placeholder type is replaced by `AsyncSampler`.
+- Dev-only: the browser bench loads its Playwright from the quarantined spike install; the root package gains no dependency.
+
 ## 2026-12-15 — Complete generated fixture set (pp-00016, M1)
 
 - Added deterministic `generateF3.ts` (advisory mid-size 3-map campaign: 220 Pins, 120 panels, 320 Event Links, 4 routes) and `generateF4.ts` (advisory extreme single 12000×9000 image: 350 Pins, 150 panels, 450 Event Links, 2 routes), sharing the seeded `profileFixture.ts` builder and one parameterized fixture suite; both schema-valid, integrity-clean and unit-tested. F0 now meets the issue's 1000×800 tiny-map dimensions.

@@ -76,6 +76,15 @@ archived verdict (**green**, p95 < 100 ms on all classes) in
 [`docs/spike/G4-REPORT.md`](docs/spike/G4-REPORT.md). Nothing from
 the prototype graduates to Stage 1 except the numbers.
 
+### F2 viewport frame-path report (pp-00049, advisory)
+
+```bash
+npm run bench:viewport   # production viewport in headless Chromium -> docs/perf/f2-viewport-report.json
+```
+Measures input-to-frame and the frame-path counters on the real `MapViewport` and
+Leaflet surface. Verdict and caveats: [`docs/perf/F2-VIEWPORT-REPORT.md`](docs/perf/F2-VIEWPORT-REPORT.md).
+Advisory until the pp-00035 CI gate.
+
 ## Schema v1 (frozen, pp-00004)
 
 ```bash
