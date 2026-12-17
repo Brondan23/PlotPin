@@ -277,8 +277,24 @@ function toStorageError(error: unknown): StorageError {
 
   return new StorageError({
     kind: 'Transport',
-    detail: error instanceof Error ? error.message : JSON.stringify(error ?? null),
+    detail: describeUnexpected(error),
   });
+}
+
+/**
+ * Translate an unexpected throw into a detail string. Tauri runtime
+ * unavailability (window.__TAURI_INTERNALS__ missing) produces a cryptic
+ * "Cannot read properties of undefined (reading 'invoke')" TypeError;
+ * surface a clear message instead.
+ */
+function describeUnexpected(error: unknown): string {
+  if (
+    error instanceof TypeError &&
+    error.message.includes("Cannot read properties of undefined (reading 'invoke')")
+  ) {
+    return 'The Tauri desktop runtime is not available; opening a Campaign from the filesystem requires the PlotPin desktop app.';
+  }
+  return error instanceof Error ? error.message : JSON.stringify(error ?? null);
 }
 
 function asFailure(value: unknown): StorageFailure | null {
