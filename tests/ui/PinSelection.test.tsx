@@ -303,13 +303,28 @@ describe('viewport keys from the proxy', () => {
     const { proxy, spies } = renderViewport();
     spies.handleKey.mockReturnValue(true);
 
+    fireEvent.keyDown(proxy, { key: '+', ctrlKey: true });
+    fireEvent.keyDown(proxy, { key: '+', metaKey: true });
+    fireEvent.keyDown(proxy, { key: '+', altKey: true });
     fireEvent.keyDown(proxy, { key: '+' });
     fireEvent.keyDown(proxy, { key: '-' });
     fireEvent.keyDown(proxy, { key: 'ArrowLeft', shiftKey: true });
 
-    expect(spies.handleKey).toHaveBeenCalledTimes(3);
-    expect(spies.handleKey.mock.calls.map(([event]) => event.key)).toEqual(['+', '-', 'ArrowLeft']);
+    expect(spies.handleKey).toHaveBeenCalledTimes(6);
+    expect(spies.handleKey.mock.calls.map(([event]) => event.key)).toEqual(['+', '+', '+', '+', '-', 'ArrowLeft']);
     expect(spies.stepPinCursor).not.toHaveBeenCalled();
     expect(spies.nearestPin).not.toHaveBeenCalled();
+  });
+
+  it('PB17 leaves modified arrow chords alone instead of moving the Pin cursor', () => {
+    const { proxy, spies } = renderViewport();
+
+    fireEvent.keyDown(proxy, { key: 'ArrowLeft', ctrlKey: true });
+    fireEvent.keyDown(proxy, { key: 'ArrowRight', metaKey: true });
+    fireEvent.keyDown(proxy, { key: 'ArrowUp', altKey: true });
+
+    expect(spies.stepPinCursor).not.toHaveBeenCalled();
+    expect(spies.nearestPin).not.toHaveBeenCalled();
+    expect(spies.handleKey).toHaveBeenCalledTimes(3);
   });
 });

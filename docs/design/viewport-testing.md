@@ -159,6 +159,7 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 | PB14 | `PB14 forwards zoom and pan keys to the seam instead of the Pin cursor` | `handleKey` gets `+`, `-`, Shift+Arrow; the cursor does not |
 | PB15 | `PB15 announces the next Pin after the pause once the cursor was cleared` | after Escape, a new cursor Pin waits for the debounce again |
 | PB16 | `PB16 moving a press on the Map to the proxy keeps the keys alive after a drag` | mousedown on the Map is default-prevented and focuses the proxy; Escape then clears from the Map |
+| PB17 | `PB17 leaves modified arrow chords alone instead of moving the Pin cursor` | Ctrl/Meta/Alt+Arrow are not consumed by the Pin cursor and reach the guarded seam handler |
 
 ### App shell (`tests/ui/AppPinSelection.test.tsx`)
 

@@ -87,7 +87,13 @@ export function MapViewport({
     // Other keys are the surface's (zoom, pan) and are handled by the seam itself.
     if (event.target !== proxyRef.current) return;
     const direction = cursorDirectionForKey(event.key);
-    if (direction !== null && !event.shiftKey) {
+    if (
+      direction !== null
+      && !event.shiftKey
+      && !event.ctrlKey
+      && !event.metaKey
+      && !event.altKey
+    ) {
       event.preventDefault();
       cursor.step(direction);
       return;
