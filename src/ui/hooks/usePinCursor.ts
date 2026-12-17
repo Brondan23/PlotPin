@@ -6,17 +6,18 @@
  * - the cursor Pin is rung on the canvas and announced politely after a short
  *   pause, so rapid arrow presses do not spam a screen reader;
  * - with no cursor, the ring falls back to the selected Pin;
- * - a click on the Map puts the cursor on the clicked Pin and selects it
- *   through the same seam mapping the keyboard uses;
- * - the cursor is forgotten when the active Map changes.
+ * - a click on the Map puts the cursor on the clicked Pin, selects it and hands
+ *   focus to the proxy, so arrows continue from there and Escape clears at once;
+ * - the cursor is only an id, resolved against the active Map's Pins on every
+ *   render: a Pin set that changes or a Map that switches never leaves a stale
+ *   cursor behind.
  *
  * The seam does all geometry (picking, stepping, panning into view). This hook
  * only remembers the Pin it returned and forwards the next verb.
  */
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Marker, Uuid } from '../../store/index.js';
-import type { PinCursorDirection } from '../../viewport/pinLayer.js';
-import type { MapSurface } from '../../viewport/leafletMapSurface.js';
+import type { MapSurface, PinCursorDirection } from '../../viewport/leafletMapSurface.js';
 
 /** Pause before the cursor Pin is announced, so a burst of arrows says one thing. */
 export const PIN_ANNOUNCE_DELAY_MS = 120;
@@ -42,15 +43,15 @@ export interface PinCursor {
   readonly announcement: string;
   /** Put the cursor on the Pin nearest the middle of the view. */
   enter(): void;
-  /** Step from the cursor Pin to the next Pin in a direction. */
+  /** Step from the cursor Pin to the next Pin in a direction (entering first). */
   step(direction: PinCursorDirection): void;
-  /** Take the cursor off the Map. */
+  /** Take the cursor off the Map and forget what was announced. */
   reset(): void;
 }
 
 export interface PinCursorOptions {
-  /** Active Map id; a cursor on another Map is forgotten. */
-  readonly mapId: string | null;
+  /** Pins of the active Map; the cursor only exists while its id is among them. */
+  readonly markers: readonly Marker[];
   /** Ringed when there is no cursor Pin. */
   readonly selectedPinId: Uuid | null;
   /** Called with the Pin a click selects, or null for a click on empty Map. */
@@ -63,23 +64,21 @@ export interface PinCursorOptions {
 
 export function usePinCursor(
   surfaceRef: RefObject<MapSurface | null>,
-  { mapId, selectedPinId, onSelectPin, proxyRef, createSurface }: PinCursorOptions,
+  { markers, selectedPinId, onSelectPin, proxyRef, createSurface }: PinCursorOptions,
 ): PinCursor {
-  const [cursorPin, setCursorPin] = useState<Marker | null>(null);
-  const [announcedPinId, setAnnouncedPinId] = useState<Uuid | null>(null);
-  const cursor = cursorPin !== null && cursorPin.mapId === mapId ? cursorPin : null;
+  const [cursorId, setCursorId] = useState<Uuid | null>(null);
+  const [announcedId, setAnnouncedId] = useState<Uuid | null>(null);
+  const cursor = cursorId === null ? null : markers.find((marker) => marker.id === cursorId) ?? null;
   const selectRef = useRef(onSelectPin);
   useEffect(() => {
     selectRef.current = onSelectPin;
   }, [onSelectPin]);
 
-  // A click selects through the seam; the cursor follows and the proxy takes
-  // focus, so arrows continue from the clicked Pin and Escape clears at once.
   useEffect(() => {
     const surface = surfaceRef.current;
     if (surface === null) return undefined;
     const unsubscribe = surface.onPinPick((pin) => {
-      setCursorPin(pin);
+      setCursorId(pin?.id ?? null);
       selectRef.current(pin?.id ?? null);
       proxyRef.current?.focus({ preventScroll: true });
     });
@@ -93,40 +92,47 @@ export function usePinCursor(
   useEffect(() => {
     const surface = surfaceRef.current;
     if (surface !== null) surface.focusPin(ringPinId);
-  }, [surfaceRef, createSurface, ringPinId, mapId]);
+  }, [surfaceRef, createSurface, ringPinId]);
 
+  // Announce after a pause; a cleared cursor forgets the announcement, so
+  // coming back to the same Pin later is announced again, also after the pause.
   useEffect(() => {
-    if (cursor === null) return undefined;
+    if (cursor === null) {
+      setAnnouncedId(null);
+      return undefined;
+    }
     const timer = setTimeout(() => {
-      setAnnouncedPinId(cursor.id);
+      setAnnouncedId(cursor.id);
     }, PIN_ANNOUNCE_DELAY_MS);
     return () => {
       clearTimeout(timer);
     };
   }, [cursor]);
 
+  function enter(): void {
+    const surface = surfaceRef.current;
+    if (surface === null) return;
+    setCursorId(surface.nearestPin()?.id ?? null);
+  }
+
   return {
     pin: cursor,
-    announcement: cursor !== null && announcedPinId === cursor.id ? describePin(cursor) : '',
-
-    enter() {
-      const nearest = surfaceRef.current?.nearestPin() ?? null;
-      setCursorPin(nearest);
-    },
+    announcement: cursor !== null && announcedId === cursor.id ? describePin(cursor) : '',
+    enter,
 
     step(direction) {
       const surface = surfaceRef.current;
       if (surface === null) return;
       if (cursor === null) {
-        setCursorPin(surface.nearestPin());
+        enter();
         return;
       }
       const next = surface.stepPinCursor(cursor.geometry, direction);
-      if (next !== null) setCursorPin(next);
+      if (next !== null) setCursorId(next.id);
     },
 
     reset() {
-      setCursorPin(null);
+      setCursorId(null);
     },
   };
 }

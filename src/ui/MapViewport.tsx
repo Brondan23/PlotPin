@@ -10,9 +10,10 @@
  * switches re-project, never re-load).
  *
  * Pin selection (pp-00048) enters the Map through one "Browse pins" focus proxy:
- * arrows move the virtual cursor, Enter selects it, Escape clears and returns
- * focus to the proxy, and a click selects through the same seam. The canvas
- * stays `aria-hidden`; the proxy and the live region carry the meaning.
+ * arrows move the virtual cursor, Enter selects the Pin under it (nothing happens
+ * while the cursor is nowhere), Escape clears and returns focus to the proxy,
+ * and a click selects through the same seam. The canvas stays `aria-hidden`;
+ * the proxy and the live region carry the meaning.
  */
 import { useRef, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
 import type { Marker, Uuid } from '../store/index.js';
@@ -60,7 +61,7 @@ export function MapViewport({
   const proxyRef = useRef<HTMLButtonElement | null>(null);
   const surfaceRef = useLeafletSurface(createSurface, containerRef);
   const cursor = usePinCursor(surfaceRef, {
-    mapId: map?.id ?? null,
+    markers,
     selectedPinId,
     onSelectPin,
     proxyRef,
@@ -85,9 +86,9 @@ export function MapViewport({
       cursor.step(direction);
       return;
     }
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && cursor.pin !== null) {
       event.preventDefault();
-      onSelectPin(cursor.pin?.id ?? null);
+      onSelectPin(cursor.pin.id);
       return;
     }
     surfaceRef.current?.handleKey(event.nativeEvent);

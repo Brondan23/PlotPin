@@ -261,16 +261,7 @@ describe('viewport key model', () => {
     surface.destroy();
   });
 
-  it('PK14 is inert after destroy', () => {
-    const { surface } = setup();
-    const zoom = surface.leaflet.getZoom();
-    surface.destroy();
-
-    expect(surface.handleKey(key('+'))).toBe(false);
-    expect(surface.leaflet.getZoom()).toBe(zoom);
-  });
-
-  it('PK15 makes the focus proxy the only keyboard entry, not the map container', () => {
+  it('PK14 makes the focus proxy the only keyboard entry, not the map container', () => {
     const { container } = setup();
 
     expect(container.getAttribute('tabindex')).toBeNull();

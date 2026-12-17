@@ -42,6 +42,9 @@ import {
   type CoordMapper,
 } from './coordMapper.js';
 
+/** Direction of one virtual-cursor step; part of the bridge's vocabulary. */
+export type { PinCursorDirection } from './pinLayer.js';
+
 /** Imperative handle the React shell drives instead of re-rendering Leaflet. */
 export interface MapSurface {
   /**
@@ -119,8 +122,9 @@ export function createLeafletMapSurface(
     inertia: false, // settle deterministically on release
   });
 
-  // The container is not a keyboard stop: the UI's "Browse pins" focus proxy is
-  // the single entry to `handleKey`, so a click on the map never steals focus.
+  // The Leaflet container is not a keyboard stop. The UI's "Browse pins" focus
+  // proxy is the single entry to `handleKey`, and a click on the Map hands focus
+  // to that proxy (usePinCursor), so keys never reach a bare container.
   let overlay: Layer | null = null;
   let currentMapId: string | null = null;
   const pinLayer = createPinLayer(leaflet);
@@ -134,6 +138,7 @@ export function createLeafletMapSurface(
   // setView fires moveend synchronously, so the initial settle happens inside show().
   leaflet.on('moveend', settle);
 
+  // Guards `handleKey` after destroy(): the seam's caller may still hold the handle.
   let destroyed = false;
   const handleKey = (event: KeyboardEvent): boolean => {
     if (destroyed) return false;
@@ -172,8 +177,6 @@ export function createLeafletMapSurface(
     leaflet.panBy(offset, { animate: false });
     return true;
   };
-
-  container.addEventListener('keydown', handleKey);
 
   function clear(): void {
     pinLayer.clear();
@@ -236,7 +239,6 @@ export function createLeafletMapSurface(
     destroy() {
       destroyed = true;
       leaflet.off('moveend', settle);
-      container.removeEventListener('keydown', handleKey);
       clear();
       pinLayer.destroy();
       // The Map is gone; cached views are meaningless, drop them.

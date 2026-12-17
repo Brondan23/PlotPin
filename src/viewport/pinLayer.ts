@@ -30,42 +30,50 @@ export type PinCursorDirection = 'up' | 'down' | 'left' | 'right';
 
 type PinPickListener = (pin: Marker | null) => void;
 
-interface IndexedMarker {
+/** A Pin as the spatial index stores it: its point as a box, plus reading order. */
+type IndexedPin = Marker & {
   readonly minX: number;
   readonly minY: number;
   readonly maxX: number;
   readonly maxY: number;
   readonly order: number;
-  readonly marker: Marker;
-}
+};
 
-function indexEntry(marker: Marker, order: number): IndexedMarker {
-  const { x, y } = marker.geometry;
-  return { minX: x, minY: y, maxX: x, maxY: y, order, marker };
+function indexEntry(pin: Marker, order: number): IndexedPin {
+  const { x, y } = pin.geometry;
+  return { ...pin, minX: x, minY: y, maxX: x, maxY: y, order };
 }
 
 function distanceSquared(from: Point, to: Point): number {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2;
 }
 
+/** How much a sideways offset counts against a candidate, per pixel. */
+const LATERAL_OFFSET_WEIGHT = 3;
+
 /**
- * How far a candidate is from moving exactly in `direction`. Lateral offset is
- * weighted so the Pin straight ahead wins over a nearer one far off-axis.
+ * Cost of moving from `from` to `candidate` in `direction`: distance ahead plus
+ * weighted lateral offset, so the Pin straight ahead wins over a nearer one far
+ * off-axis. null when the candidate does not lie that way.
  */
-function directionalDistance(from: Point, candidate: Point, direction: PinCursorDirection): number | null {
+function directionalCost(
+  from: Point,
+  candidate: Point,
+  direction: PinCursorDirection,
+): number | null {
   const dx = candidate.x - from.x;
   const dy = candidate.y - from.y;
   switch (direction) {
-    case 'right': return dx <= 0 ? null : dx + 3 * Math.abs(dy);
-    case 'left': return dx >= 0 ? null : -dx + 3 * Math.abs(dy);
-    case 'down': return dy <= 0 ? null : dy + 3 * Math.abs(dx);
-    case 'up': return dy >= 0 ? null : -dy + 3 * Math.abs(dx);
+    case 'right': return dx <= 0 ? null : dx + LATERAL_OFFSET_WEIGHT * Math.abs(dy);
+    case 'left': return dx >= 0 ? null : -dx + LATERAL_OFFSET_WEIGHT * Math.abs(dy);
+    case 'down': return dy <= 0 ? null : dy + LATERAL_OFFSET_WEIGHT * Math.abs(dx);
+    case 'up': return dy >= 0 ? null : -dy + LATERAL_OFFSET_WEIGHT * Math.abs(dx);
   }
 }
 
 /** Canvas overlay owned by the Viewport Seam, independent of React and the store. */
 export function createPinLayer(map: LeafletMap) {
-  const index = new RBush<IndexedMarker>();
+  const index = new RBush<IndexedPin>();
   const pickListeners = new Set<PinPickListener>();
   let markerMapId: string | null = null;
   let activeMap: RasterMapRef | null = null;
@@ -80,7 +88,7 @@ export function createPinLayer(map: LeafletMap) {
   }
 
   /** Every Pin in reading order (document order), so ties resolve deterministically. */
-  function orderedPins(): IndexedMarker[] {
+  function orderedPins(): IndexedPin[] {
     return activePinMap() === null ? [] : index.all().sort((a, b) => a.order - b.order);
   }
 
@@ -130,7 +138,7 @@ export function createPinLayer(map: LeafletMap) {
     let focused: ContainerPoint | null = null;
     for (const entry of visible) {
       const position = mapPixelToContainerPoint(map, entry.minX, entry.minY, imageHeight);
-      if (entry.marker.id === focusedId) focused = position;
+      if (entry.id === focusedId) focused = position;
       context.beginPath();
       context.arc(position.x, position.y, PIN_RADIUS, 0, 2 * Math.PI);
       context.fill();
@@ -168,16 +176,19 @@ export function createPinLayer(map: LeafletMap) {
       minX: clicked.x - reach, minY: clicked.y - reach,
       maxX: clicked.x + reach, maxY: clicked.y + reach,
     });
-    let nearest: IndexedMarker | null = null;
+    // Reading order first, then strict comparison: an exact tie goes to the
+    // earlier Pin in the document, the same rule `step` applies.
+    candidates.sort((a, b) => a.order - b.order);
+    let nearest: IndexedPin | null = null;
     let nearestDistance = reach ** 2;
     for (const candidate of candidates) {
-      const distance = distanceSquared(clicked, candidate.marker.geometry);
+      const distance = distanceSquared(clicked, candidate.geometry);
       if (distance <= nearestDistance) {
         nearest = candidate;
         nearestDistance = distance;
       }
     }
-    return nearest === null ? null : nearest.marker;
+    return nearest;
   }
 
   /** Where browsing starts: the Pin nearest the middle of what the GM sees. */
@@ -190,27 +201,27 @@ export function createPinLayer(map: LeafletMap) {
     const size = map.getSize();
     const centre = containerPointToMapPixel(map, [size.x / 2, size.y / 2], imageHeight);
     return pins.reduce((nearest, entry) =>
-      distanceSquared(centre, entry.marker.geometry) < distanceSquared(centre, nearest.marker.geometry)
-        ? entry : nearest, first).marker;
+      distanceSquared(centre, entry.geometry) < distanceSquared(centre, nearest.geometry)
+        ? entry : nearest, first);
   }
 
   function step(from: Point, direction: PinCursorDirection): Marker | null {
-    let nearest: IndexedMarker | null = null;
-    let nearestDistance = Number.POSITIVE_INFINITY;
+    let best: IndexedPin | null = null;
+    let bestCost = Number.POSITIVE_INFINITY;
     for (const entry of orderedPins()) {
-      const distance = directionalDistance(from, entry.marker.geometry, direction);
-      if (distance !== null && distance < nearestDistance) {
-        nearest = entry;
-        nearestDistance = distance;
+      const cost = directionalCost(from, entry.geometry, direction);
+      if (cost !== null && cost < bestCost) {
+        best = entry;
+        bestCost = cost;
       }
     }
-    return nearest === null ? null : nearest.marker;
+    return best;
   }
 
   function focus(pinId: Uuid | null): void {
     focusedId = pinId;
     const pinMap = activePinMap();
-    const entry = pinId === null ? undefined : orderedPins().find((pin) => pin.marker.id === pinId);
+    const entry = pinId === null ? undefined : orderedPins().find((pin) => pin.id === pinId);
     if (entry !== undefined && pinMap !== null) {
       reveal(mapPixelToContainerPoint(map, entry.minX, entry.minY, pinMap.imageHeight));
     }

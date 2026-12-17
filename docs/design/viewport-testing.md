@@ -87,7 +87,7 @@ Seams under test (and what they miss):
 | PZ5 | `Pan and zoom plumbing (pp-00045) > PZ5 +/- zoom by one step and clamp at the bounds` | `+`/`=`/`-` step by `KEY_ZOOM_STEP`; clamped at both ends |
 | PZ6 | `Pan and zoom plumbing (pp-00045) > PZ6 Shift+Arrow pans by the seam delta and plain arrows do nothing` | Shift+Arrow pans by `KEY_PAN_DELTA_PX`; plain arrows are inert; default-prevented only for handled keys |
 | PZ7 | `Pan and zoom plumbing (pp-00045) > PZ7 pans by exactly the keyboard delta through the key handler` | Shift+ArrowRight moves the centre by exactly `KEY_PAN_DELTA_PX / 2^zoom`; lat unchanged |
-| PZ8 | `Pan and zoom plumbing (pp-00045) > PZ8 stops listening for keys after destroy` | keydown after destroy is inert |
+| PZ8 | `Pan and zoom plumbing (pp-00045) > PZ8 ignores keys after destroy` | `handleKey` is inert after `destroy()` |
 | PZ9 | `Pan and zoom plumbing (pp-00045) > PZ9 refreshes the mapper on moveend, never per move frame` | 25 `move` events never call `settle`; one `moveend` does |
 | PZ10 | `Pan and zoom plumbing (pp-00045) > PZ10 clamps a declared initialView above the maximum scale` | `initialView.zoom` of 16 mounts at MAX_ZOOM (4x) |
 
@@ -135,9 +135,8 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 | PK10 | `PK10 has no Pin to move to while the active Map has none` | `stepPinCursor()` returns null |
 | PK11 | `PK11 picks the Pin under the click using the live seam transform` | click reach is a screen distance at every zoom; empty map picks null |
 | PK12 | `PK12 stops reporting picks once unsubscribed or destroyed` | no listener call after unsubscribe or `destroy()` |
-| PK13 | `PK13 consumes zoom and pan keys and leaves Pin cursor keys to the focus proxy` | `+`/`-`/Shift+Arrow consumed; arrows, Enter, Escape are not |
-| PK14 | `PK14 is inert after destroy` | no key reaches Leaflet after `destroy()` |
-| PK15 | `PK15 makes the focus proxy the only keyboard entry, not the map container` | the Leaflet container has no `tabindex` or `role` |
+| PK13 | `PK13 consumes zoom and pan keys and leaves Pin cursor keys to the focus proxy` | `handleKey` consumes `+`/`-`/Shift+Arrow; arrows, Enter, Escape are left to the proxy |
+| PK14 | `PK14 makes the focus proxy the only keyboard entry, not the map container` | the Leaflet container has no `tabindex` or `role` |
 
 ### Focus proxy (`tests/ui/PinSelection.test.tsx`)
 
@@ -151,12 +150,13 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 | PB6 | `PB6 does nothing on a Map without Pins` | no ring, no announcement |
 | PB7 | `PB7 announces the cursor Pin politely after a short pause` | name, category, visibility and visited state after the debounce |
 | PB8 | `PB8 clears the announcement with the cursor so the same Pin can be announced again` | empty live region after Escape |
-| PB9 | `PB9 Enter selects the cursor Pin` | `onSelectPin(pinId)` |
+| PB9 | `PB9 Enter selects the cursor Pin and does nothing while the cursor is nowhere` | `onSelectPin(pinId)` only for the Pin under the cursor |
 | PB10 | `PB10 a click selects the Pin through the same seam and moves the cursor onto it` | seam pick selects, rings, announces and focuses the proxy; empty click clears |
 | PB11 | `PB11 Escape clears the selection and the ring, and returns focus to the proxy` | clears from anywhere on the Map surface |
 | PB12 | `PB12 rings the selected Pin when no cursor is on the Map` | ring falls back to `selectedPinId` |
-| PB13 | `PB13 forgets the cursor when the active Map changes` | a cursor on another Map is not ringed |
+| PB13 | `PB13 forgets the cursor when the active Map changes` | a cursor id that is not in the active Map's Pins is not ringed |
 | PB14 | `PB14 forwards zoom and pan keys to the seam instead of the Pin cursor` | `handleKey` gets `+`, `-`, Shift+Arrow; the cursor does not |
+| PB15 | `PB15 announces the next Pin after the pause once the cursor was cleared` | after Escape, a new cursor Pin waits for the debounce again |
 
 ### App shell (`tests/ui/AppPinSelection.test.tsx`)
 

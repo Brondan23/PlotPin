@@ -353,10 +353,11 @@ export const useAppStore = create<AppState>((set, get) => ({
   selectPin(pinId) {
     set((state) => {
       if (pinId !== null && !markerExists(state.campaign, pinId)) return {};
-      if (state.ui.selection.length === (pinId === null ? 0 : 1) && state.ui.selection[0] === pinId) {
-        return {};
-      }
-      return { ui: { ...state.ui, selection: pinId === null ? [] : [pinId] } };
+      const nextSelection = pinId === null ? [] : [pinId];
+      const unchanged = state.ui.selection.length === nextSelection.length
+        && state.ui.selection.every((id, position) => id === nextSelection[position]);
+      if (unchanged) return {};
+      return { ui: { ...state.ui, selection: nextSelection } };
     });
   },
 

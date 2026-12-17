@@ -57,6 +57,7 @@ function renderViewport(options: { pins?: Marker[]; selectedPinId?: string | nul
       map={MAP}
       basePath="/c"
       createSurface={fake.createSurface}
+      markers={options.pins ?? [pin()]}
       selectedPinId={options.selectedPinId ?? null}
       onSelectPin={onSelectPin}
     />,
@@ -151,7 +152,7 @@ describe('announcements', () => {
 
   it('PB8 clears the announcement with the cursor so the same Pin can be announced again', () => {
     vi.useFakeTimers();
-    const { proxy, liveRegion } = renderViewport();
+    const { proxy, spies, liveRegion } = renderViewport();
 
     fireEvent.keyDown(proxy, { key: 'ArrowLeft' });
     act(() => {
@@ -160,12 +161,37 @@ describe('announcements', () => {
     fireEvent.keyDown(proxy, { key: 'Escape' });
 
     expect(liveRegion.textContent).toBe('');
+    expect(spies.focusPin).toHaveBeenLastCalledWith(null);
+  });
+
+  it('PB15 announces the next Pin after the pause once the cursor was cleared', () => {
+    vi.useFakeTimers();
+    // The fake's cursor script yields Old Mill first, then River Ford.
+    const { proxy, liveRegion } = renderViewport({
+      pins: [pin(), pin({ id: 'river-ford', name: 'River Ford', geometry: { type: 'point', x: 100, y: 100 } })],
+    });
+
+    fireEvent.keyDown(proxy, { key: 'ArrowLeft' });
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+    fireEvent.keyDown(proxy, { key: 'Escape' });
+    fireEvent.keyDown(proxy, { key: 'ArrowLeft' });
+    expect(liveRegion.textContent).toBe('');
+
+    act(() => {
+      vi.advanceTimersByTime(120);
+    });
+    expect(liveRegion.textContent).toBe('River Ford, location, hidden from players, not visited');
   });
 });
 
 describe('selecting', () => {
-  it('PB9 Enter selects the cursor Pin', () => {
+  it('PB9 Enter selects the cursor Pin and does nothing while the cursor is nowhere', () => {
     const { proxy, onSelectPin } = renderViewport();
+
+    fireEvent.keyDown(proxy, { key: 'Enter' });
+    expect(onSelectPin).not.toHaveBeenCalled();
 
     fireEvent.keyDown(proxy, { key: 'ArrowRight' });
     fireEvent.keyDown(proxy, { key: 'Enter' });
@@ -176,7 +202,9 @@ describe('selecting', () => {
 
   it('PB10 a click selects the Pin through the same seam and moves the cursor onto it', () => {
     vi.useFakeTimers();
-    const { proxy, spies, onSelectPin, liveRegion } = renderViewport();
+    const { proxy, spies, onSelectPin, liveRegion } = renderViewport({
+      pins: [pin(), pin({ id: 'bandit-camp', name: 'Bandit Camp', geometry: { type: 'point', x: 100, y: 100 } })],
+    });
     const onPick = spies.onPinPick.mock.calls[0]?.[0];
     if (onPick === undefined) throw new Error('the seam was never asked for picks');
 
@@ -225,6 +253,7 @@ describe('selecting', () => {
     const onSelectPin = vi.fn();
     const props = {
       rasterSource,
+      markers: [pin()],
       basePath: '/c',
       createSurface: fake.createSurface,
       selectedPinId: null,
@@ -234,8 +263,13 @@ describe('selecting', () => {
     fireEvent.keyDown(screen.getByRole('button', { name: 'Browse pins' }), { key: 'ArrowRight' });
     expect(fake.spies.focusPin).toHaveBeenLastCalledWith('old-mill');
 
+    // The other Map has no Pins, as App would pass it.
     view.rerender(
-      <MapViewport {...props} map={{ ...MAP, id: '33333333-3333-4333-8333-333333333333', imagePath: 'maps/other.png' }} />,
+      <MapViewport
+        {...props}
+        map={{ ...MAP, id: '33333333-3333-4333-8333-333333333333', imagePath: 'maps/other.png' }}
+        markers={[]}
+      />,
     );
 
     expect(fake.spies.focusPin).toHaveBeenLastCalledWith(null);
