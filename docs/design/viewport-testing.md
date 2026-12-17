@@ -94,6 +94,7 @@ Seams under test (and what they miss):
 | MV3 | `reports a read failure instead of mounting a broken raster` | failure is surfaced, not mounted |
 | MV4 | `clears the surface when the active Map goes away` | active-Map loss clears the layer |
 | MV5 | `releases a raster that resolves after unmount` | no mount after unmount, URL released |
+| MV6 | `rebinds through the seam when the active Map changes, without recreating the surface` | Map switch reuses one surface; seam reloads |
 | FP1 | `MapViewport frame path (pp-00045) > FP1 does zero store, JSON or React work per frame; settles only on moveend` | 500 synthetic frames: no React commits, no store notify, no `JSON.parse`; one settle per `moveend`; `status.dirty` stays false |
 
 ## Process-level E2E (`tests/e2e/viewport/assetRead.e2e.test.ts`)

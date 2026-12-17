@@ -287,7 +287,11 @@ interface RootStore {
 
 The store also carries the `SessionActions` (`openCampaign`, `restoreBackup`,
 `retryLoad`, `requestDelete`, `undoDelete`, `redoDelete`, `confirmPendingDeletions`,
-`saveNow`) defined alongside the shape in `src/store/index.ts`. `campaign` mirrors
+`saveNow`, `setActiveMap`) defined alongside the shape in `src/store/index.ts`.
+`setActiveMap` is UI/session state only (pp-00046): it switches the active Map
+through the Viewport Seam without touching the Campaign document, selection,
+dirty state, undo, deletion session or lookup, and never triggers a save or
+autosave. `campaign` mirrors
 `deletionSession.doc` after hydration; saves serialize `documentForSave(session)` so
 unconfirmed deletions never reach disk, and `markSaveSucceeded(session, savedJson)`
 hardens confirmed deletions only when the written bytes match.

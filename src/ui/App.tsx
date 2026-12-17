@@ -26,6 +26,8 @@ export function App({
   onQuit: () => void;
 }): ReactElement {
   const hasCampaign = useAppStore((state) => state.campaign !== null);
+  const maps = useAppStore((state) => state.campaign?.maps ?? null);
+  const activeMapId = useAppStore((state) => state.ui.activeMapId);
   const activeMap = useAppStore(
     (state) => state.campaign?.maps.find((map) => map.id === state.ui.activeMapId) ?? null,
   );
@@ -39,6 +41,24 @@ export function App({
           <h1 className="brand-name">PlotPin</h1>
           <p className="brand-tagline">Your campaign, pinned.</p>
         </div>
+        {maps !== null && maps.length > 0 ? (
+          <label className="map-switch">
+            <span className="map-switch-label">Map</span>
+            <select
+              className="map-switch-select"
+              value={activeMapId ?? ''}
+              onChange={(event) => {
+                useAppStore.getState().setActiveMap(event.target.value);
+              }}
+            >
+              {maps.map((map) => (
+                <option key={map.id} value={map.id}>
+                  {map.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <span className="build-label">Scaffold</span>
       </header>
 
