@@ -13,21 +13,21 @@
 import type { CampaignDoc } from '../domain/campaign.js';
 import {
   applyCommand,
-  type DeletionCommand,
+  type CampaignCommand,
   type DeletionTarget,
-} from '../domain/deletion.js';
+} from '../domain/commands.js';
 import { serializeCampaignDoc } from '../domain/serialize.js';
 
 export interface DeletionSessionState {
   /** Current document with soft-deleted entities absent. */
   readonly doc: CampaignDoc;
-  /** Inverse commands, oldest first. */
-  readonly undo: readonly DeletionCommand[];
-  readonly redo: readonly DeletionCommand[];
-  /** Deleting but not yet confirmed: session-only, restored in the save view. */
-  readonly pending: readonly DeletionCommand[];
+  /** Inverse commands of every GM command, oldest first. */
+  readonly undo: readonly CampaignCommand[];
+  readonly redo: readonly CampaignCommand[];
+  /** Deletions not yet confirmed: session-only, restored in the save view. */
+  readonly pending: readonly CampaignCommand[];
   /** Confirmed deletions waiting for a save of the post-delete view. */
-  readonly confirmedPending: readonly DeletionCommand[];
+  readonly confirmedPending: readonly CampaignCommand[];
   /** True only when a confirmed deletion is waiting for a save. */
   readonly dirty: boolean;
 }
@@ -37,9 +37,9 @@ const MAX_UNDO = 100;
 
 /** Push one inverse onto a capped stack, dropping the oldest entry past the cap. */
 function pushCapped(
-  stack: readonly DeletionCommand[],
-  command: DeletionCommand,
-): readonly DeletionCommand[] {
+  stack: readonly CampaignCommand[],
+  command: CampaignCommand,
+): readonly CampaignCommand[] {
   return [...stack, command].slice(-MAX_UNDO);
 }
 
@@ -60,14 +60,27 @@ export function requestDelete(
   state: DeletionSessionState,
   target: DeletionTarget,
 ): DeletionSessionState {
-  const { doc, inverse } = applyCommand(state.doc, { type: 'delete', target });
+  return dispatchCommand(state, { type: 'delete', target });
+}
+
+/**
+ * Apply one GM command and push its inverse on the undo stack.
+ *
+ * A deletion also becomes pending: it stays session-only until the user
+ * confirms it. Every other command needs no confirmation — nothing is deleted —
+ * so it only clears the redo stack like any new edit.
+ */
+export function dispatchCommand(
+  state: DeletionSessionState,
+  command: CampaignCommand,
+): DeletionSessionState {
+  const { doc, inverse } = applyCommand(state.doc, command);
   return {
     doc,
     undo: pushCapped(state.undo, inverse),
     redo: [],
-    pending: [...state.pending, inverse],
+    pending: command.type === 'delete' ? [...state.pending, inverse] : state.pending,
     confirmedPending: state.confirmedPending,
-    // An earlier confirmed set is still waiting for its save.
     dirty: state.confirmedPending.length > 0,
   };
 }
@@ -89,7 +102,7 @@ export function undo(state: DeletionSessionState): DeletionSessionState {
   };
 }
 
-/** Re-apply the most recently undone deletion as a new soft deletion. */
+/** Re-apply the most recently undone command; a undone deletion becomes pending again. */
 export function redo(state: DeletionSessionState): DeletionSessionState {
   const command = state.redo[state.redo.length - 1];
   if (command === undefined) return state;
@@ -99,7 +112,7 @@ export function redo(state: DeletionSessionState): DeletionSessionState {
     doc,
     undo: pushCapped(state.undo, inverse),
     redo: state.redo.slice(0, -1),
-    pending: [...state.pending, inverse],
+    pending: command.type === 'delete' ? [...state.pending, inverse] : state.pending,
     confirmedPending: state.confirmedPending,
     dirty: state.confirmedPending.length > 0,
   };

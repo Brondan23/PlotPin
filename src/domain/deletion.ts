@@ -11,6 +11,9 @@
  * reference, so the document never becomes referentially invalid (S3).
  *
  * Pure domain: imports types only.
+ *
+ * `commands.ts` is the unified entry point; `applyDeletionCommand` is its
+ * delete/restore half, also usable on its own.
  */
 import type {
   CampaignDoc,
@@ -79,8 +82,11 @@ export class CommandError extends Error {
   }
 }
 
-/** Apply `command` and return its inverse. */
-export function applyCommand(doc: CampaignDoc, command: DeletionCommand): CommandOutcome {
+/**
+ * Apply a deletion command and return its inverse. The full command vocabulary
+ * (including Pins) enters through `applyCommand` in `commands.ts`.
+ */
+export function applyDeletionCommand(doc: CampaignDoc, command: DeletionCommand): CommandOutcome {
   switch (command.type) {
     case 'delete':
       return applyDelete(doc, command.target);

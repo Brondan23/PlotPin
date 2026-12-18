@@ -6,6 +6,7 @@
 import { useAppStore } from '../../src/store/index.js';
 
 export function resetStore(): void {
+  useAppStore.getState().detachStorage();
   useAppStore.setState({
     campaign: null,
     ui: { activeMapId: null, selection: [], lookup: { open: false, query: '' } },
