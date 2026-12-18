@@ -127,23 +127,25 @@ export function App({
           <p className="brand-tagline">Your campaign, pinned.</p>
         </div>
         {maps !== null && maps.length > 0 ? (
-          <div className="map-switch-group">
-            <label className="map-switch">
-              <span className="map-switch-label">Map</span>
-              <select
-                className="map-switch-select"
-                value={activeMapId ?? ''}
-                onChange={(event) => {
-                  useAppStore.getState().setActiveMap(event.target.value);
-                }}
-              >
-                {maps.map((map) => (
-                  <option key={map.id} value={map.id}>
-                    {map.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+          <>
+            <div className="map-switch-group">
+              <label className="map-switch">
+                <span className="map-switch-label">Map</span>
+                <select
+                  className="map-switch-select"
+                  value={activeMapId ?? ''}
+                  onChange={(event) => {
+                    useAppStore.getState().setActiveMap(event.target.value);
+                  }}
+                >
+                  {maps.map((map) => (
+                    <option key={map.id} value={map.id}>
+                      {map.name}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
             {activeMapId !== null && (
               <button
                 type="button"
@@ -155,7 +157,7 @@ export function App({
                 Add Pin
               </button>
             )}
-          </div>
+          </>
         ) : null}
         <div className="history-actions" role="group" aria-label="Edit history">
           <button
