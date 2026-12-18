@@ -54,6 +54,7 @@ const NO_GESTURE: PinGestures = {
   onCreateAt: () => undefined,
   onMovePin: () => undefined,
   onOpenMenu: () => undefined,
+  onDeletePin: () => undefined,
 };
 
 export interface MapViewportProps {
@@ -137,6 +138,15 @@ export function MapViewport({
     }
     // Other keys are the surface's (zoom, pan) and are handled by the seam itself.
     if (event.target !== proxyRef.current) return;
+    // The delete key (Delete/Backspace) opens the delete confirmation for the active Pin,
+    // same as clicking the "Delete…" context menu item.
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      const pin = cursor.pin ?? markers.find((marker) => marker.id === selectedPinId) ?? null;
+      if (pin === null) return;
+      event.preventDefault();
+      gestures.onDeletePin(pin);
+      return;
+    }
     // The context-menu key (Shift+F10 / ContextMenu) opens the active Pin's menu.
     if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
       const pin = cursor.pin ?? markers.find((marker) => marker.id === selectedPinId) ?? null;

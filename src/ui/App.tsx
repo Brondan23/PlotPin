@@ -83,6 +83,9 @@ export function App({
       onOpenMenu: (pin, at) => {
         setAuthoring({ kind: 'menu', pinId: pin.id, anchor: at });
       },
+      onDeletePin: (pin) => {
+        setAuthoring({ kind: 'delete', pinId: pin.id });
+      },
     }),
     [activeMapId],
   );

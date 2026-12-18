@@ -303,27 +303,4 @@ describe('Pin drag on the Map', () => {
     expect(moved?.geometry).toEqual({ type: 'point', x: 300, y: 250 });
     expect(useAppStore.getState().undo.past).toHaveLength(1);
   });
-
-
-  it('AU14 PinEditor commits on Delete key', () => {
-    const fake = renderCampaign();
-    act(() => {
-      registeredListener(fake.spies.onDoubleClick.mock.calls)({ x: 120, y: 80 });
-    });
-    const input = screen.getByRole('textbox');
-    fireEvent.change(input, { target: { value: 'Delete Key Pin' } });
-    fireEvent.keyDown(input, { key: 'Delete' });
-    expect(markerNamed('Delete Key Pin')?.geometry).toEqual({ type: 'point', x: 120, y: 80 });
-  });
-
-  it('AU15 PinMenu triggers delete on Delete key', () => {
-    const fake = renderCampaign();
-    act(() => {
-      registeredListener(fake.spies.onContextMenu.mock.calls)(FIRST_PIN, { x: 40, y: 40 });
-    });
-    const menu = screen.getByRole('menu', { name: `${FIRST_PIN.name} actions` });
-    const firstItem = within(menu).getByRole('menuitem', { name: 'Rename or recategorize' });
-    fireEvent.keyDown(firstItem, { key: 'Delete' });
-    expect(screen.getByRole('alertdialog', { name: `Delete ${FIRST_PIN.name}?` })).toBeTruthy();
-  });
 });

@@ -13,6 +13,8 @@ export interface PinGestures {
   readonly onMovePin: (pinId: Uuid, to: Point) => void;
   /** A right-click on a Pin, with the pointer's container position. */
   readonly onOpenMenu: (pin: Marker, at: Point) => void;
+  /** Pressing Delete while a Pin is focused opens its delete confirmation dialog. */
+  readonly onDeletePin: (pin: Marker) => void;
 }
 
 /**

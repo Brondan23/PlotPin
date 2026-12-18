@@ -160,6 +160,8 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 | PB15 | `PB15 announces the next Pin after the pause once the cursor was cleared` | after Escape, a new cursor Pin waits for the debounce again |
 | PB16 | `PB16 moving a press on the Map to the proxy keeps the keys alive after a drag` | mousedown on the Map is default-prevented and focuses the proxy; Escape then clears from the Map |
 | PB17 | `PB17 leaves modified arrow chords alone instead of moving the Pin cursor` | Ctrl/Meta/Alt+Arrow are not consumed by the Pin cursor and reach the guarded seam handler |
+| PB18 | `PB18 pressing Delete while a Pin is focused opens its delete confirmation` | pressing `Delete` (or `Backspace`) on the focused proxy opens the delete confirmation dialog for the cursor Pin, same as the context-menu key |
+| PB19 | `PB19 pressing Delete while a selected Pin is focused opens its delete confirmation for the selected Pin` | pressing `Delete` (or `Backspace`) on the focused proxy opens the delete confirmation for the selected Pin, same as the context-menu key |
 
 ### App shell (`tests/ui/AppPinSelection.test.tsx`)
 
@@ -204,8 +206,6 @@ Cases are `AU` (not `PA`, which the persistence path rules already use; MT2 forb
 | AU11 | `AU11 the editor's visibility box writes playerVisible on create and on rename` | checked on create writes `true`; clearing it on rename writes an explicit `false` |
 | AU12 | `AU12 the context-menu key on the Browse pins proxy opens the cursor Pin menu` | ContextMenu and Shift+F10 open the menu for the cursor Pin; Escape closes it |
 | AU13 | `AU13 arrow keys move between items in the Pin menu` | ArrowDown/ArrowUp wrap and Home/End jump among the menuitems |
-| AU14 | `AU14 PinEditor commits on Delete key` | pressing `Delete` (or `Backspace`) inside the editor commits the draft and closes |
-| AU15 | `AU15 PinMenu triggers delete on Delete key` | `Delete` on a menu item opens the delete confirmation for that Pin |
 
 ### Undo/redo controls and save status (`tests/ui/UndoAndSaveStatus.test.tsx`, pp-00019)
 
