@@ -4,7 +4,9 @@ import type { RasterSource } from '../viewport/RasterSource.js';
 import { Inspector } from './Inspector.js';
 import { MapViewport } from './MapViewport.js';
 import { OpenCampaignPanel } from './OpenCampaignPanel.js';
+import { PinAuthoring, type Authoring } from './PinAuthoring.js';
 import { RecoverySurface } from './RecoverySurface.js';
+import type { PinGestures } from './hooks/usePinGestures.js';
 import './App.css';
 
 const NO_MARKERS: readonly Marker[] = [];
@@ -35,10 +37,31 @@ export function App({
   const markers = useAppStore((state) => state.campaign?.markers ?? NO_MARKERS);
   const activeMapId = useAppStore((state) => state.ui.activeMapId);
   const [browsedPinId, setBrowsedPinId] = useState<Uuid | null>(null);
-  // Forget the cursor when the active Map changes: its Pins belong to a different Map.
+  const [authoring, setAuthoring] = useState<Authoring | null>(null);
+  // Forget the cursor and any open Pin overlay when the active Map changes: they
+  // belong to the Map that was on screen.
   useEffect(() => {
     setBrowsedPinId(null);
+    setAuthoring(null);
   }, [activeMapId]);
+  // The store autosaves through this client; detached again on unmount.
+  useEffect(() => useAppStore.getState().attachStorage(storage), [storage]);
+  const gestures = useMemo<PinGestures>(
+    () => ({
+      onCreateAt: (position, anchor) => {
+        if (activeMapId === null) return;
+        setAuthoring({ kind: 'create', mapId: activeMapId, position, anchor });
+      },
+      onMovePin: (pinId, to) => {
+        useAppStore.getState().dispatch({ type: 'movePin', pinId, to });
+      },
+      onOpenMenu: (pin, at) => {
+        setAuthoring({ kind: 'menu', pinId: pin.id, anchor: at });
+      },
+    }),
+    [activeMapId],
+  );
+  const campaign = useAppStore((state) => state.campaign);
   const activeMap = useAppStore(
     (state) => state.campaign?.maps.find((map) => map.id === state.ui.activeMapId) ?? null,
   );
@@ -110,7 +133,10 @@ export function App({
             selectedPinId={selectedPin?.id ?? null}
             onSelectPin={onSelectPin}
             onCursorChange={onBrowsePinChange}
-          />
+            gestures={gestures}
+          >
+            <PinAuthoring campaign={campaign} authoring={authoring} onChange={setAuthoring} />
+          </MapViewport>
 
           <aside className="inspector" aria-label="Inspector">
             {hasCampaign ? (

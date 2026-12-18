@@ -322,3 +322,150 @@ body {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+
+/* Pin authoring (pp-00019): the button over the Map and the overlays anchored to a point on it. */
+.map-add-pin {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  z-index: 500;
+  padding: 0.25rem 0.6rem;
+  background: var(--surface-1);
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.map-add-pin:hover {
+  background: var(--accent);
+  color: var(--surface-0);
+}
+
+.pin-editor,
+.pin-menu {
+  position: absolute;
+  z-index: 600;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  min-width: 14rem;
+  padding: 0.75rem;
+  background: var(--surface-1);
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 0.45);
+}
+
+.pin-editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pin-editor-input,
+.pin-editor-select {
+  padding: 0.4rem 0.5rem;
+  background: var(--surface-0);
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.9rem;
+  text-transform: none;
+}
+
+.pin-editor-input:focus-visible,
+.pin-editor-select:focus-visible,
+.pin-menu-item:focus-visible,
+.pin-delete-dialog button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.pin-menu-item {
+  padding: 0.4rem 0.5rem;
+  background: transparent;
+  border: none;
+  border-radius: 0.3rem;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pin-menu-item:hover {
+  background: var(--surface-2);
+  color: var(--accent);
+}
+
+.pin-menu-danger {
+  color: #f0b4b4;
+}
+
+.pin-menu-note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+
+.pin-delete-dialog {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 700;
+  width: min(26rem, calc(100% - 2rem));
+  transform: translate(-50%, -50%);
+  padding: 1.25rem;
+  background: var(--surface-1);
+  border: 1px solid #a14b4b;
+  border-radius: 0.5rem;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.55);
+}
+
+.pin-delete-title {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.pin-delete-heading {
+  margin: 0.75rem 0 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.pin-delete-list {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.9rem;
+}
+
+.pin-delete-actions {
+  display: flex;
+  gap: 0.75rem;
+  margin-top: 1rem;
+}
+
+.pin-delete-actions button {
+  padding: 0.45rem 0.9rem;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  color: var(--text-strong);
+  font: inherit;
+  cursor: pointer;
+}
+
+.pin-delete-confirm {
+  border-color: #a14b4b !important;
+  color: #f0b4b4 !important;
+}

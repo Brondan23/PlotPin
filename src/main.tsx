@@ -4,6 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createTauriStorageClient } from './storage/TauriStorageClient.js';
 import { createFullImageRasterSource } from './viewport/fullImageRasterSource.js';
 import { App } from './ui/App.js';
+import { useAppStore } from './store/index.js';
 
 /** One storage client for the app session; it performs no work until called. */
 const storage = createTauriStorageClient();
@@ -16,12 +17,24 @@ const rasterSource = createFullImageRasterSource({
   readAsset: storage.readAsset.bind(storage),
 });
 
-/** Quit is a window close: no save, no campaign load, nothing written. */
+/**
+ * Quit saves what is still pending (the 2 s autosave window may not have run yet),
+ * then closes the window. Nothing is loaded, and a recovery surface has nothing
+ * pending, so its quit only closes.
+ */
 const quit = (): void => {
-  void getCurrentWindow()
-    .close()
+  void useAppStore
+    .getState()
+    .flushAutosave()
     .catch((error: unknown) => {
-      console.error('PlotPin could not close the window', error);
+      console.error('PlotPin could not save before closing', error);
+    })
+    .finally(() => {
+      getCurrentWindow()
+        .close()
+        .catch((error: unknown) => {
+          console.error('PlotPin could not close the window', error);
+        });
     });
 };
 

@@ -125,6 +125,11 @@ export interface SessionActions {
   /** Take the storage client back and cancel any armed autosave. */
   detachStorage(): void;
   /**
+   * Save anything still pending now, awaiting a save already running. Called
+   * before the window closes so the newest edit is not lost in the debounce.
+   */
+  flushAutosave(): Promise<void>;
+  /**
    * Apply one command to the Campaign (apply → push the inverse → clear redo →
    * mark dirty → arm the 2 s autosave). A no-op while no Campaign is hydrated.
    * Throws `CommandError` when the command names an entity that is not there.
@@ -176,7 +181,15 @@ export type AppState = {
  * component may receive the client, but it must not reach into `storage/` itself.
  */
 export type SessionStorage = StorageClient;
-export type { Marker, Uuid } from '../domain/campaign.js';
+export type {
+  CampaignDoc,
+  JournalLink,
+  Marker,
+  MarkerCategory,
+  Panel,
+  Point,
+  Uuid,
+} from '../domain/campaign.js';
 
 const initialState = {
   ui: {
@@ -352,6 +365,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     attachedStorage = null;
     autosave?.dispose();
     autosave = null;
+  },
+
+  async flushAutosave() {
+    await autosave?.flush();
   },
 
   dispatch(command) {

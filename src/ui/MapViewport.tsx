@@ -21,12 +21,14 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactElement,
+  type ReactNode,
 } from 'react';
-import type { Marker, Uuid } from '../store/index.js';
+import type { Marker, Point, Uuid } from '../store/index.js';
 import { createLeafletMapSurface, type MapSurface } from '../viewport/leafletMapSurface.js';
 import type { RasterMapRef, RasterSource } from '../viewport/RasterSource.js';
 import { useLeafletSurface } from './hooks/useLeafletSurface.js';
 import { usePinCursor, cursorDirectionForKey } from './hooks/usePinCursor.js';
+import { usePinGestures, type PinGestures } from './hooks/usePinGestures.js';
 import { useRasterLoading } from './hooks/useRasterLoading.js';
 
 /** Shown instead of a mounted raster; the detail stays in the console for diagnosis. */
@@ -34,6 +36,11 @@ const READ_FAILURE = "This Map's image could not be read from the Campaign folde
 const NO_MARKERS: readonly Marker[] = [];
 const NO_SELECTION: (pinId: Uuid | null) => void = () => undefined;
 const NO_CURSOR_CHANGE: (pinId: Uuid | null) => void = () => undefined;
+const NO_GESTURE: PinGestures = {
+  onCreateAt: () => undefined,
+  onMovePin: () => undefined,
+  onOpenMenu: () => undefined,
+};
 
 export interface MapViewportProps {
   /** Raster seam supplied by the composition root. */
@@ -52,6 +59,10 @@ export interface MapViewportProps {
   readonly onSelectPin?: (pinId: Uuid | null) => void;
   /** Called whenever the virtual cursor changes (browsing preview). */
   readonly onCursorChange?: (pinId: Uuid | null) => void;
+  /** Pin authoring gestures (pp-00019); a Map with no handlers ignores them. */
+  readonly gestures?: PinGestures;
+  /** Overlays drawn over the Map (the inline Pin editor, menus, dialogs). */
+  readonly children?: ReactNode;
   /** Test port; production uses the Leaflet surface. */
   readonly createSurface?: (container: HTMLElement) => MapSurface;
 }
@@ -65,6 +76,8 @@ export function MapViewport({
   selectedPinId = null,
   onSelectPin = NO_SELECTION,
   onCursorChange = NO_CURSOR_CHANGE,
+  gestures = NO_GESTURE,
+  children = null,
   createSurface = createLeafletMapSurface,
 }: MapViewportProps): ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -78,6 +91,16 @@ export function MapViewport({
     proxyRef,
     createSurface,
   });
+  usePinGestures(surfaceRef, gestures, createSurface);
+
+  /** "Add Pin" places a new Pin at the centre of the view, like a double-click there. */
+  const addPinAtCentre = (): void => {
+    const surface = surfaceRef.current;
+    const centre: Point | null = surface?.viewCentre() ?? null;
+    if (surface === null || centre === null) return;
+    const anchor = surface.imagePointToContainer(centre);
+    if (anchor !== null) gestures.onCreateAt(centre, anchor);
+  };
 
   // Raster loading: mounted once, cleared on unmount, cleared when map changes
   const { failed } = useRasterLoading(surfaceRef, createSurface, rasterSource, map, basePath, markers);
@@ -138,6 +161,12 @@ export function MapViewport({
           Pins
         </button>
       ) : null}
+      {map !== null ? (
+        <button type="button" className="map-add-pin" onClick={addPinAtCentre}>
+          Add Pin
+        </button>
+      ) : null}
+      {children}
       <div className="visually-hidden" aria-live="polite" aria-atomic="true">
         {cursor.announcement}
       </div>

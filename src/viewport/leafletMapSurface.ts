@@ -18,6 +18,10 @@
  * the focus ring is painted on the same canvas. The surface never decides which
  * Pin is selected; the UI's "Browse pins" focus proxy tells it what to ring.
  *
+ * Pin authoring (pp-00019) is reported the same way: a drag of a Pin (snapped
+ * within 8 screen px of another), a double-click on empty Map, and a
+ * right-click. The surface never changes the document; the UI dispatches.
+ *
  * `moveend` refreshes the CoordMapper cache; per-frame events never do.
  */
 import {
@@ -30,7 +34,7 @@ import {
 import 'leaflet/dist/leaflet.css';
 import type { Marker, Point, Uuid } from '../domain/campaign.js';
 import type { LoadedRaster, RasterMapRef } from './RasterSource.js';
-import { createPinLayer, type PinCursorDirection } from './pinLayer.js';
+import { createPinLayer, type PinCursorDirection, type PinDragCommit } from './pinLayer.js';
 import {
   KEY_PAN_DELTA_PX,
   KEY_ZOOM_STEP,
@@ -93,6 +97,21 @@ export interface MapSurface {
   stepPinCursor(from: Point, direction: PinCursorDirection): Marker | null;
   /** Ring one Pin of the active Map and pan it into view; null removes the ring. */
   focusPin(pinId: Uuid | null): void;
+
+  /** Pin authoring gestures (pp-00019). The seam reports them; the UI decides. */
+  /** Report a finished drag of a Pin, already snapped. Returns the unsubscribe function. */
+  onPinDrag(listener: (commit: PinDragCommit) => void): () => void;
+  /** Report a double-click on empty Map, in image pixels. Returns the unsubscribe function. */
+  onDoubleClick(listener: (position: Point) => void): () => void;
+  /**
+   * Report a right-click: the Pin under the pointer (null on empty Map) and the
+   * pointer's container position. Returns the unsubscribe function.
+   */
+  onContextMenu(listener: (pin: Marker | null, at: Point) => void): () => void;
+  /** Where an image point sits on screen right now; null while no raster is shown. */
+  imagePointToContainer(position: Point): Point | null;
+  /** The image point at the centre of the view; null while no raster is shown. */
+  viewCentre(): Point | null;
 }
 
 /** Test seam for replacing the CoordMapper with a spy. */
@@ -234,6 +253,26 @@ export function createLeafletMapSurface(
 
     focusPin(pinId) {
       pinLayer.focus(pinId);
+    },
+
+    onPinDrag(listener) {
+      return pinLayer.onDrag(listener);
+    },
+
+    onDoubleClick(listener) {
+      return pinLayer.onDoubleClick(listener);
+    },
+
+    onContextMenu(listener) {
+      return pinLayer.onContextMenu(listener);
+    },
+
+    imagePointToContainer(position) {
+      return pinLayer.imagePointToContainer(position);
+    },
+
+    viewCentre() {
+      return pinLayer.viewCentre();
     },
 
     destroy() {

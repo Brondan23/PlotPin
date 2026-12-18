@@ -4,7 +4,19 @@
  * One source for the inspector line and the screen-reader announcement, so
  * the two never drift apart in meaning.
  */
-import type { Marker } from '../store/index.js';
+import type { Marker, MarkerCategory } from '../store/index.js';
+
+/** Category names as the GM sees them in menus and the Pin editor. */
+const CATEGORY_LABELS: Record<MarkerCategory, string> = {
+  location: 'Location',
+  npc: 'NPC',
+  quest: 'Quest',
+  note: 'Note',
+};
+
+export function categoryLabel(category: MarkerCategory): string {
+  return CATEGORY_LABELS[category];
+}
 
 /** Player visibility as the GM reads it. Unset reads as hidden (S7). */
 export function pinVisibilityLabel(pin: Marker): string {

@@ -73,7 +73,10 @@ describe('Browse pins focus proxy', () => {
     const { container } = renderViewport();
     const map = screen.getByLabelText('Map');
 
-    expect(within(map).getAllByRole('button')).toHaveLength(1);
+    // "Add Pin" (pp-00019) is a control, not a Pin stop: the Pins themselves still
+    // have exactly one keyboard stop, the Pin browser.
+    expect(within(map).getAllByRole('button', { name: 'Browse pins' })).toHaveLength(1);
+    expect(within(map).getAllByRole('button')).toHaveLength(2);
     expect(container.querySelectorAll('[tabindex]')).toHaveLength(0);
   });
 
