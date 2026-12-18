@@ -62,18 +62,23 @@ export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProp
 
   let anchor: Point | null = null;
   if (authoring.kind === 'create') {
-    anchor = surfaceRef.current?.imagePointToContainer(authoring.position);
+    const container = surfaceRef.current?.imagePointToContainer(authoring.position);
+    if (container !== undefined) anchor = container;
   } else if (authoring.kind === 'menu' || authoring.kind === 'rename') {
     const pin = campaign.markers.find((marker) => marker.id === authoring.pinId);
     if (pin !== undefined) {
-      anchor = surfaceRef.current?.imagePointToContainer(pin.geometry);
+      const container = surfaceRef.current?.imagePointToContainer(pin.geometry);
+      if (container !== undefined) anchor = container;
     }
   }
+  // The overlay is only rendered when a Map is active; fall back to the origin
+  // when no anchor can be computed so the rest of the JSX stays type-safe.
+  const anchorPoint: Point = anchor ?? { x: 0, y: 0 };
 
   if (authoring.kind === 'create') {
     return (
       <PinEditor
-        anchor={anchor}
+        anchor={anchorPoint}
         name=""
         category="location"
         playerVisible={false}
@@ -99,7 +104,7 @@ export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProp
     case 'rename':
       return (
         <PinEditor
-          anchor={anchor}
+          anchor={anchorPoint}
           name={pin.name}
           category={pin.category}
           playerVisible={pin.playerVisible === true}
@@ -116,10 +121,10 @@ export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProp
     case 'menu':
       return (
         <PinMenu
-          anchor={anchor}
+          anchor={anchorPoint}
           pin={pin}
           onRename={() => {
-            onChange({ kind: 'rename', pinId: pin.id, anchor: anchor });
+            onChange({ kind: 'rename', pinId: pin.id, anchor: anchorPoint });
           }}
           onToggleVisibility={() => {
             useAppStore.getState().dispatch({

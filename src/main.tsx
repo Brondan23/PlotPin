@@ -1,7 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { closeEvent } from '@tauri-apps/api/window';
 import { createTauriStorageClient } from './storage/TauriStorageClient.js';
 import { createFullImageRasterSource } from './viewport/fullImageRasterSource.js';
 import { App } from './ui/App.js';
@@ -18,10 +17,7 @@ const rasterSource = createFullImageRasterSource({
   readAsset: storage.readAsset.bind(storage),
 });
 
-/**
- * The Viewport Seam's raster source, wired here so no UI component knows how image
- * bytes are read (Architecture Doc §5.3). Reads stay inside the Campaign folder.
- */
+/** Close the native application window. */
 const closeWindow = (): void => {
   getCurrentWindow()
     .close()
@@ -49,7 +45,7 @@ const quit = (): void => {
  * Listen for native window close events (X button) and trigger a graceful quit.
  * This ensures the autosave flush and window close guard are wired.
  */
-closeEvent.listen((event) => {
+window.addEventListener('beforeunload', (event) => {
   event.preventDefault();
   quit();
 });
