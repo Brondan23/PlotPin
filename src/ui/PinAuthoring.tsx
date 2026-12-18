@@ -285,34 +285,45 @@ function PinMenu({ anchor, pin, onRename, onToggleVisibility, onDelete, onClose 
   const [panelNote, setPanelNote] = useState<string | null>(null);
   const visibilityAction = pin.playerVisible === true ? 'Hide from players' : 'Show to players';
 
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
-    if (event.key === 'Escape') {
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    // Normalize key name/code so both "Delete" and German "Entf"/"Backspace" work.
+    const keyName = event.key || event.code;
+    const normalizedKey = keyName.toLowerCase();
+
+    if (normalizedKey === 'escape') {
       onEscape(onClose)(event);
       return;
     }
-    if (event.key === 'Delete') {
+    if (normalizedKey === 'delete' || normalizedKey === 'del') {
       event.preventDefault();
       event.stopPropagation();
       onDelete();
       return;
     }
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') {
+    if (normalizedKey === 'backspace') {
+      event.preventDefault();
+      event.stopPropagation();
+      onDelete();
       return;
     }
-    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
-    if (items.length === 0) return;
-    event.preventDefault();
-    event.stopPropagation();
-    const current = items.findIndex((item) => item === document.activeElement);
-    const base = current === -1 ? 0 : current;
-    const next = event.key === 'Home'
-      ? 0
-      : event.key === 'End'
-        ? items.length - 1
-        : event.key === 'ArrowDown'
-          ? (base + 1) % items.length
-          : (base - 1 + items.length) % items.length;
-    items[next]?.focus();
+    if (normalizedKey === 'arrowdown' || normalizedKey === 'arrowup' || normalizedKey === 'home' || normalizedKey === 'end') {
+      event.preventDefault();
+      event.stopPropagation();
+      const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+      if (items.length === 0) return;
+      const current = items.findIndex((item) => item === document.activeElement);
+      const base = current === -1 ? 0 : current;
+      const next = normalizedKey === 'home'
+        ? 0
+        : normalizedKey === 'end'
+          ? items.length - 1
+          : normalizedKey === 'arrowdown'
+            ? (base + 1) % items.length
+            : (base - 1 + items.length) % items.length;
+      items[next]?.focus();
+      return;
+    }
+    // let other keys bubble (e.g. typing in a focused input inside the menu would be unusual)
   };
 
   return (
