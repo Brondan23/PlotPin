@@ -180,7 +180,7 @@ interface PinEditorProps {
   readonly onCancel: () => void;
 }
 
-/** Name, category and player visibility for a new or renamed Pin. Enter commits, Escape cancels. */
+/** Name, category and player visibility for a new or renamed Pin. Enter or Save commits, Escape cancels. */
 function PinEditor({ anchor, name, category, playerVisible, onCommit, onCancel }: PinEditorProps): ReactElement {
   const [draftName, setDraftName] = useState(name);
   const [draftCategory, setDraftCategory] = useState(category);
@@ -243,6 +243,19 @@ function PinEditor({ anchor, name, category, playerVisible, onCommit, onCancel }
         />
         <span>Visible to players</span>
       </label>
+      <div className="pin-editor-actions">
+        <button
+          type="button"
+          className="pin-editor-save"
+          disabled={trimmed === ''}
+          onClick={() => {
+            if (trimmed === '') return;
+            onCommit({ name: trimmed, category: draftCategory, playerVisible: draftVisible });
+          }}
+        >
+          Save
+        </button>
+      </div>
     </div>
   );
 }

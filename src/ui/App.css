@@ -503,6 +503,31 @@ body {
   opacity: 0.55;
 }
 
+/* Pin authoring inline editor – Save button */
+.pin-editor-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+.pin-editor-save {
+  padding: 0.3rem 0.7rem;
+  background: var(--accent);
+  color: var(--text-strong);
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.pin-editor-save:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.pin-editor-save:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 .save-banner {
   padding: 0.45rem 1.25rem;
   background: var(--surface-2);
