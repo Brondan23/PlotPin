@@ -1,5 +1,5 @@
 /**
- * Pin authoring through the store (pp-00019): dispatch cases DC1–DC8
+ * Pin authoring through the store (pp-00019): dispatch cases DC1–DC11
  * (docs/design/persistence-testing.md §4.25).
  *
  * Components dispatch commands and never touch the document. The store applies
@@ -208,5 +208,54 @@ describe('Pin commands through the store', () => {
 
     expect(useAppStore.getState().status.dirty).toBe(true);
     expect(storage.calls).toHaveLength(2);
+  });
+
+  it('DC10 a saved deletion retires that Pin\'s earlier history and leaves the rest undoable', async () => {
+    const storage = await openCampaign();
+    useAppStore.getState().attachStorage(storage);
+
+    useAppStore.getState().dispatch({ type: 'movePin', pinId: SECOND_PIN.id, to: { x: 7, y: 8 } });
+    useAppStore.getState().dispatch({ type: 'movePin', pinId: FIRST_PIN.id, to: { x: 9, y: 10 } });
+    useAppStore.getState().requestDelete({ entity: 'pin', id: FIRST_PIN.id });
+    useAppStore.getState().confirmPendingDeletions();
+    expect(await useAppStore.getState().saveNow(DIR, storage)).toBe('saved');
+
+    // The gone Pin's move and delete inverses are unapplicable; the other move stays.
+    expect(useAppStore.getState().undo.past).toHaveLength(1);
+
+    // Undo must not throw on the gone Pin and must still undo the surviving edit.
+    expect(() => {
+      useAppStore.getState().undoCommand();
+    }).not.toThrow();
+    expect(must(useAppStore.getState().campaign?.markers.find((m) => m.id === SECOND_PIN.id), 'Pin').geometry)
+      .toEqual(SECOND_PIN.geometry);
+    expect(useAppStore.getState().campaign?.markers.some((m) => m.id === FIRST_PIN.id)).toBe(false);
+    expect(useAppStore.getState().undo.past).toEqual([]);
+  });
+
+  it('DC11 a saved add-then-delete leaves no history entry that could throw on undo', async () => {
+    const storage = await openCampaign();
+    useAppStore.getState().attachStorage(storage);
+    const pinId = must(
+      useAppStore.getState().addPin({
+        mapId: must(F0.maps[0], 'Map').id,
+        name: 'Doomed',
+        category: 'note',
+        geometry: { x: 5, y: 6 },
+      }) ?? undefined,
+      'Pin',
+    );
+    expect(await useAppStore.getState().saveNow(DIR, storage)).toBe('saved');
+
+    useAppStore.getState().requestDelete({ entity: 'pin', id: pinId });
+    useAppStore.getState().confirmPendingDeletions();
+    expect(await useAppStore.getState().saveNow(DIR, storage)).toBe('saved');
+
+    // Both the add's inverse and the delete's inverse are gone with the Pin.
+    expect(useAppStore.getState().undo.past).toEqual([]);
+    expect(() => {
+      useAppStore.getState().undoCommand();
+    }).not.toThrow();
+    expect(useAppStore.getState().campaign?.markers.some((m) => m.id === pinId)).toBe(false);
   });
 });

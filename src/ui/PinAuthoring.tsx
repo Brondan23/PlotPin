@@ -4,8 +4,8 @@
  *
  * The overlays own only what is on screen (which one is open, its draft text).
  * Every change to the Campaign goes through the store's commands; a cancel
- * changes nothing. Escape and Enter are handled here and stopped, so they do
- * not also reach the Map's Pin cursor.
+ * changes nothing. Escape closes an overlay and is stopped there, so it does not
+ * also reach the Map's Pin cursor.
  */
 import { useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
 import {
@@ -14,6 +14,7 @@ import {
   type Marker,
   type MarkerCategory,
   type Point,
+  type PinPatch,
   type Uuid,
 } from '../store/index.js';
 import { categoryLabel } from './pinLabels.js';
@@ -38,6 +39,16 @@ function returnFocusToMap(): void {
   document.querySelector<HTMLElement>('.map-pin-proxy')?.focus();
 }
 
+/** A keydown handler that closes an overlay on Escape and stops the event there. */
+function onEscape(close: () => void) {
+  return (event: ReactKeyboardEvent<HTMLElement>): void => {
+    if (event.key !== 'Escape') return;
+    event.preventDefault();
+    event.stopPropagation();
+    close();
+  };
+}
+
 export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProps): ReactElement | null {
   if (campaign === null || authoring === null) return null;
   const close = (): void => {
@@ -51,11 +62,13 @@ export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProp
         anchor={authoring.anchor}
         name=""
         category="location"
-        onCommit={(name, category) => {
+        playerVisible={false}
+        onCommit={(draft) => {
           useAppStore.getState().addPin({
             mapId: authoring.mapId,
-            name,
-            category,
+            name: draft.name,
+            category: draft.category,
+            playerVisible: draft.playerVisible,
             geometry: authoring.position,
           });
           close();
@@ -75,9 +88,11 @@ export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProp
           anchor={authoring.anchor}
           name={pin.name}
           category={pin.category}
-          onCommit={(name, category) => {
-            if (name !== pin.name || category !== pin.category) {
-              useAppStore.getState().dispatch({ type: 'updatePin', pinId: pin.id, patch: { name, category } });
+          playerVisible={pin.playerVisible === true}
+          onCommit={(draft) => {
+            const patch = changedFields(pin, draft);
+            if (patch !== null) {
+              useAppStore.getState().dispatch({ type: 'updatePin', pinId: pin.id, patch });
             }
             close();
           }}
@@ -89,7 +104,6 @@ export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProp
         <PinMenu
           anchor={authoring.anchor}
           pin={pin}
-          panelCount={campaign.panels.filter((panel) => pin.panelIds.includes(panel.id)).length}
           onRename={() => {
             onChange({ kind: 'rename', pinId: pin.id, anchor: authoring.anchor });
           }}
@@ -124,30 +138,47 @@ export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProp
   }
 }
 
+/** The editor's fields that differ from the Pin, or null when nothing changed. */
+function changedFields(pin: Marker, draft: EditorDraft): PinPatch | null {
+  const patch: { name?: string; category?: MarkerCategory; playerVisible?: boolean } = {};
+  if (draft.name !== pin.name) patch.name = draft.name;
+  if (draft.category !== pin.category) patch.category = draft.category;
+  if (draft.playerVisible !== (pin.playerVisible === true)) patch.playerVisible = draft.playerVisible;
+  return Object.keys(patch).length === 0 ? null : patch;
+}
+
+/** What the editor holds when the GM commits it. */
+interface EditorDraft {
+  readonly name: string;
+  readonly category: MarkerCategory;
+  readonly playerVisible: boolean;
+}
+
 interface PinEditorProps {
   readonly anchor: Point;
   readonly name: string;
   readonly category: MarkerCategory;
-  readonly onCommit: (name: string, category: MarkerCategory) => void;
+  readonly playerVisible: boolean;
+  readonly onCommit: (draft: EditorDraft) => void;
   readonly onCancel: () => void;
 }
 
-/** Name and category for a new or renamed Pin. Enter commits, Escape cancels. */
-function PinEditor({ anchor, name, category, onCommit, onCancel }: PinEditorProps): ReactElement {
+/** Name, category and player visibility for a new or renamed Pin. Enter commits, Escape cancels. */
+function PinEditor({ anchor, name, category, playerVisible, onCommit, onCancel }: PinEditorProps): ReactElement {
   const [draftName, setDraftName] = useState(name);
   const [draftCategory, setDraftCategory] = useState(category);
+  const [draftVisible, setDraftVisible] = useState(playerVisible);
   const trimmed = draftName.trim();
+  const escape = onEscape(onCancel);
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (event.key === 'Escape') {
+    if (event.key === 'Enter' && trimmed !== '') {
       event.preventDefault();
       event.stopPropagation();
-      onCancel();
-    } else if (event.key === 'Enter' && trimmed !== '') {
-      event.preventDefault();
-      event.stopPropagation();
-      onCommit(trimmed, draftCategory);
+      onCommit({ name: trimmed, category: draftCategory, playerVisible: draftVisible });
+      return;
     }
+    escape(event);
   };
 
   return (
@@ -185,6 +216,16 @@ function PinEditor({ anchor, name, category, onCommit, onCancel }: PinEditorProp
           ))}
         </select>
       </label>
+      <label className="pin-editor-field pin-editor-check">
+        <input
+          type="checkbox"
+          checked={draftVisible}
+          onChange={(event) => {
+            setDraftVisible(event.target.checked);
+          }}
+        />
+        <span>Visible to players</span>
+      </label>
     </div>
   );
 }
@@ -192,24 +233,20 @@ function PinEditor({ anchor, name, category, onCommit, onCancel }: PinEditorProp
 interface PinMenuProps {
   readonly anchor: Point;
   readonly pin: Marker;
-  readonly panelCount: number;
   readonly onRename: () => void;
   readonly onToggleVisibility: () => void;
   readonly onDelete: () => void;
   readonly onClose: () => void;
 }
 
-/** Actions on one Pin. "Open panels" is a placeholder until panel editing lands (pp-00021). */
-function PinMenu({ anchor, pin, panelCount, onRename, onToggleVisibility, onDelete, onClose }: PinMenuProps): ReactElement {
+/**
+ * Actions on one Pin. Focus moves to the first action on open, so Escape reaches
+ * this menu rather than the Map. "Open panels" is a placeholder until panel
+ * editing lands (pp-00021).
+ */
+function PinMenu({ anchor, pin, onRename, onToggleVisibility, onDelete, onClose }: PinMenuProps): ReactElement {
   const [panelNote, setPanelNote] = useState<string | null>(null);
   const visibilityAction = pin.playerVisible === true ? 'Hide from players' : 'Show to players';
-
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    event.stopPropagation();
-    onClose();
-  };
 
   return (
     <div
@@ -217,9 +254,9 @@ function PinMenu({ anchor, pin, panelCount, onRename, onToggleVisibility, onDele
       role="menu"
       aria-label={`${pin.name} actions`}
       style={{ left: anchor.x, top: anchor.y }}
-      onKeyDown={onKeyDown}
+      onKeyDown={onEscape(onClose)}
     >
-      <button type="button" role="menuitem" className="pin-menu-item" onClick={onRename}>
+      <button type="button" role="menuitem" className="pin-menu-item" autoFocus onClick={onRename}>
         Rename or recategorize
       </button>
       <button type="button" role="menuitem" className="pin-menu-item" onClick={onToggleVisibility}>
@@ -230,7 +267,7 @@ function PinMenu({ anchor, pin, panelCount, onRename, onToggleVisibility, onDele
         role="menuitem"
         className="pin-menu-item"
         onClick={() => {
-          setPanelNote(`${String(panelCount)} panel${panelCount === 1 ? '' : 's'} attached. Panel editing arrives with pp-00021.`);
+          setPanelNote('Panel editing is not available yet.');
         }}
       >
         Open panels
@@ -253,6 +290,7 @@ interface PinDeleteDialogProps {
 /**
  * Confirm a Pin deletion and list what goes with it. Confirming soft-deletes the
  * Pin and its Event Links; they stay undoable until a save writes the result.
+ * Attached panels are kept in the Campaign. Cancel has focus, so Enter does not delete.
  */
 function PinDeleteDialog({ campaign, pin, onConfirm, onCancel }: PinDeleteDialogProps): ReactElement {
   const panels = campaign.panels.filter((panel) => pin.panelIds.includes(panel.id));
@@ -262,26 +300,27 @@ function PinDeleteDialog({ campaign, pin, onConfirm, onCancel }: PinDeleteDialog
     ?? campaign.panels.find((panel) => panel.id === id)?.title
     ?? 'Unknown';
 
-  const onKeyDown = (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    event.stopPropagation();
-    onCancel();
-  };
-
   return (
-    <div className="pin-delete-dialog" role="alertdialog" aria-label={`Delete ${pin.name}?`} onKeyDown={onKeyDown}>
+    <div
+      className="pin-delete-dialog"
+      role="alertdialog"
+      aria-label={`Delete ${pin.name}?`}
+      onKeyDown={onEscape(onCancel)}
+    >
       <h2 className="pin-delete-title">Delete &ldquo;{pin.name}&rdquo;?</h2>
       <p className="surface-hint">You can undo this until the next save.</p>
       <h3 className="pin-delete-heading">Attached panels</h3>
       {panels.length === 0 ? (
         <p className="surface-hint">None</p>
       ) : (
-        <ul className="pin-delete-list">
-          {panels.map((panel) => (
-            <li key={panel.id}>{panel.title}</li>
-          ))}
-        </ul>
+        <>
+          <ul className="pin-delete-list">
+            {panels.map((panel) => (
+              <li key={panel.id}>{panel.title}</li>
+            ))}
+          </ul>
+          <p className="surface-hint">Panels stay in the Campaign.</p>
+        </>
       )}
       <h3 className="pin-delete-heading">Event Links</h3>
       {links.length === 0 ? (
@@ -299,7 +338,7 @@ function PinDeleteDialog({ campaign, pin, onConfirm, onCancel }: PinDeleteDialog
         <button type="button" className="pin-delete-confirm" onClick={onConfirm}>
           Delete Pin
         </button>
-        <button type="button" onClick={onCancel}>
+        <button type="button" autoFocus onClick={onCancel}>
           Cancel
         </button>
       </div>

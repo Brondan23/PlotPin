@@ -209,6 +209,45 @@ describe('Pin authoring on the Map', () => {
     expect(useAppStore.getState().campaign?.journalLinks).toEqual(F0.journalLinks);
     expect(useAppStore.getState().campaign?.markers.find((marker) => marker.id === THIRD_PIN.id)).toBeDefined();
   });
+  it('AU10 opening the Pin menu moves focus into it, so Escape closes the menu and not the Map', () => {
+    const fake = renderCampaign();
+
+    act(() => {
+      registeredListener(fake.spies.onContextMenu.mock.calls)(FIRST_PIN, { x: 40, y: 40 });
+    });
+    const menu = screen.getByRole('menu', { name: `${FIRST_PIN.name} actions` });
+    expect(menu.contains(document.activeElement)).toBe(true);
+
+    // Key presses go to the focused element, as they do in the app.
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(useAppStore.getState().ui.selection).toEqual([]);
+  });
+
+  it('AU11 the editor\'s visibility box writes playerVisible on create and on rename', () => {
+    const fake = renderCampaign();
+
+    act(() => {
+      registeredListener(fake.spies.onDoubleClick.mock.calls)({ x: 120, y: 80 });
+    });
+    const created = within(screen.getByRole('dialog', { name: 'Pin details' }));
+    fireEvent.change(created.getByRole('textbox'), { target: { value: 'Open Gate' } });
+    fireEvent.click(created.getByRole('checkbox', { name: 'Visible to players' }));
+    fireEvent.keyDown(created.getByRole('textbox'), { key: 'Enter' });
+    expect(markerNamed('Open Gate')?.playerVisible).toBe(true);
+
+    // Renaming with the box cleared writes an explicit false.
+    act(() => {
+      registeredListener(fake.spies.onContextMenu.mock.calls)(must(markerNamed('Open Gate'), 'Pin'), { x: 40, y: 40 });
+    });
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Rename or recategorize' }));
+    const editor = within(screen.getByRole('dialog', { name: 'Pin details' }));
+    expect(editor.getByRole<HTMLInputElement>('checkbox', { name: 'Visible to players' }).checked).toBe(true);
+    fireEvent.click(editor.getByRole('checkbox', { name: 'Visible to players' }));
+    fireEvent.keyDown(editor.getByRole('textbox'), { key: 'Enter' });
+    expect(markerNamed('Open Gate')?.playerVisible).toBe(false);
+  });
 });
 
 describe('Pin drag on the Map', () => {

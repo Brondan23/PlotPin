@@ -464,3 +464,5 @@ Components dispatch commands and never touch the document. The store applies the
 | DC7 | nothing happens and nothing saves while no Campaign is hydrated |
 | DC8 | selecting a Pin or switching Maps never arms an autosave |
 | DC9 | an edit made during an autosave keeps the Campaign dirty until the next save lands |
+| DC10 | a saved deletion retires that Pin's earlier history; undo does not throw and other Pins' edits stay undoable |
+| DC11 | a saved add-then-delete leaves no history entry that could throw on undo |

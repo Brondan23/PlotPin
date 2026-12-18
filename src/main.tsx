@@ -17,24 +17,26 @@ const rasterSource = createFullImageRasterSource({
   readAsset: storage.readAsset.bind(storage),
 });
 
+const closeWindow = (): void => {
+  getCurrentWindow()
+    .close()
+    .catch((error: unknown) => {
+      console.error('PlotPin could not close the window', error);
+    });
+};
+
 /**
- * Quit saves what is still pending (the 2 s autosave window may not have run yet),
- * then closes the window. Nothing is loaded, and a recovery surface has nothing
- * pending, so its quit only closes.
+ * Quit saves what is still pending, then closes. If the save fails the window stays
+ * open, so no edit is lost to a close. A recovery surface has nothing pending and
+ * closes at once.
  */
 const quit = (): void => {
   void useAppStore
     .getState()
     .flushAutosave()
-    .catch((error: unknown) => {
-      console.error('PlotPin could not save before closing', error);
-    })
-    .finally(() => {
-      getCurrentWindow()
-        .close()
-        .catch((error: unknown) => {
-          console.error('PlotPin could not close the window', error);
-        });
+    .then((clean: boolean) => {
+      if (clean) closeWindow();
+      else console.error('PlotPin kept the window open: the last save did not reach disk.');
     });
 };
 

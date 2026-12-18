@@ -199,6 +199,8 @@ Cases are `AU` (not `PA`, which the persistence path rules already use; MT2 forb
 | AU7 | `AU7 the delete dialog lists attached panels and Event Links; Cancel changes nothing` | attached panels and incident links are listed; cancel changes nothing |
 | AU8 | `AU8 confirming a delete removes the Pin and its Event Links, and undo restores both` | confirm soft-deletes; undo restores the Pin and every link |
 | AU9 | `AU9 a finished drag dispatches one move to the snapped position` | one `movePin` at the reported position |
+| AU10 | `AU10 opening the Pin menu moves focus into it, so Escape closes the menu and not the Map` | focus lands on the menu; Escape closes it and leaves the selection alone |
+| AU11 | `AU11 the editor's visibility box writes playerVisible on create and on rename` | checked on create writes `true`; clearing it on rename writes an explicit `false` |
 
 ## Process-level E2E (`tests/e2e/viewport/assetRead.e2e.test.ts`)
 

@@ -66,9 +66,11 @@ export interface PinDraft {
   readonly name: string;
   readonly category: MarkerCategory;
   readonly geometry: Point;
+  /** Set only when the GM makes the Pin visible; a hidden Pin leaves the field absent (S7). */
+  readonly playerVisible?: boolean;
 }
 
-/** A fresh Pin: hidden from players (S7 leaves `playerVisible` absent) and unvisited. */
+/** A fresh, unvisited Pin. Absent `playerVisible` reads as hidden (S7). */
 export function newPin(draft: PinDraft, identity: PinIdentity): Marker {
   return {
     id: identity.id,
@@ -76,6 +78,7 @@ export function newPin(draft: PinDraft, identity: PinIdentity): Marker {
     name: draft.name,
     category: draft.category,
     geometry: { type: 'point', x: draft.geometry.x, y: draft.geometry.y },
+    ...(draft.playerVisible === true ? { playerVisible: true } : {}),
     visitedAt: null,
     panelIds: [],
     journalEntryIds: [],

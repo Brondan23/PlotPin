@@ -382,8 +382,6 @@ export function createPinLayer(map: LeafletMap) {
   map.on('contextmenu', onContextMenu);
   container.addEventListener('mousedown', onPointerDown, { capture: true });
 
-  map.on('move zoom resize', redraw);
-
   return {
     setMarkers(mapId: string | null, markers: readonly Marker[]): void {
       markerMapId = mapId;
