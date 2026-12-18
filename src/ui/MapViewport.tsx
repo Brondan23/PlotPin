@@ -17,6 +17,8 @@
  * `aria-hidden`; the proxy and the live region carry the meaning.
  */
 import {
+  createContext,
+  useContext,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -30,6 +32,17 @@ import { useLeafletSurface } from './hooks/useLeafletSurface.js';
 import { usePinCursor, cursorDirectionForKey } from './hooks/usePinCursor.js';
 import { usePinGestures, type PinGestures } from './hooks/usePinGestures.js';
 import { useRasterLoading } from './hooks/useRasterLoading.js';
+
+/** Context that exposes the current viewport surface to children (e.g. PinAuthoring). */
+interface ViewportContextValue {
+  readonly surfaceRef: React.RefObject<MapSurface | null>;
+}
+const ViewportContext = createContext<ViewportContextValue | null>(null);
+export const useViewportSurface = (): ViewportContextValue => {
+  const ctx = useContext(ViewportContext);
+  if (ctx === null) throw new Error('useViewportSurface must be used within MapViewport');
+  return ctx;
+};
 
 /** Shown instead of a mounted raster; the detail stays in the console for diagnosis. */
 const READ_FAILURE = "This Map's image could not be read from the Campaign folder.";
@@ -176,7 +189,9 @@ export function MapViewport({
           Add Pin
         </button>
       ) : null}
-      {children}
+      <ViewportContext.Provider value={{ surfaceRef }}>
+        {children}
+      </ViewportContext.Provider>
       <div className="visually-hidden" aria-live="polite" aria-atomic="true">
         {cursor.announcement}
       </div>

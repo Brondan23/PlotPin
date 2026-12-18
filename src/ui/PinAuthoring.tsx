@@ -18,6 +18,7 @@ import {
   type Uuid,
 } from '../store/index.js';
 import { categoryLabel } from './pinLabels.js';
+import { useViewportSurface } from './MapViewport.js';
 
 const CATEGORIES: readonly MarkerCategory[] = ['location', 'npc', 'quest', 'note'];
 
@@ -56,10 +57,23 @@ export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProp
     returnFocusToMap();
   };
 
+  // Anchor follows the active Map/view so overlays stay anchored even after pan/zoom.
+  const { surfaceRef } = useViewportSurface();
+
+  let anchor: Point | null = null;
+  if (authoring.kind === 'create') {
+    anchor = surfaceRef.current?.imagePointToContainer(authoring.position);
+  } else if (authoring.kind === 'menu' || authoring.kind === 'rename') {
+    const pin = campaign.markers.find((marker) => marker.id === authoring.pinId);
+    if (pin !== undefined) {
+      anchor = surfaceRef.current?.imagePointToContainer(pin.geometry);
+    }
+  }
+
   if (authoring.kind === 'create') {
     return (
       <PinEditor
-        anchor={authoring.anchor}
+        anchor={anchor}
         name=""
         category="location"
         playerVisible={false}
@@ -85,7 +99,7 @@ export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProp
     case 'rename':
       return (
         <PinEditor
-          anchor={authoring.anchor}
+          anchor={anchor}
           name={pin.name}
           category={pin.category}
           playerVisible={pin.playerVisible === true}
@@ -102,10 +116,10 @@ export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProp
     case 'menu':
       return (
         <PinMenu
-          anchor={authoring.anchor}
+          anchor={anchor}
           pin={pin}
           onRename={() => {
-            onChange({ kind: 'rename', pinId: pin.id, anchor: authoring.anchor });
+            onChange({ kind: 'rename', pinId: pin.id, anchor: anchor });
           }}
           onToggleVisibility={() => {
             useAppStore.getState().dispatch({
