@@ -362,7 +362,6 @@ function PinDeleteDialog({ campaign, pin, onConfirm, onCancel }: PinDeleteDialog
       onKeyDown={onEscape(onCancel)}
     >
       <h2 className="pin-delete-title">Delete &ldquo;{pin.name}&rdquo;?</h2>
-      <p className="surface-hint">You can undo this until the next save.</p>
       <h3 className="pin-delete-heading">Attached panels</h3>
       {panels.length === 0 ? (
         <p className="surface-hint">None</p>
