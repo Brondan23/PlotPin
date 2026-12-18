@@ -12,7 +12,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { startDeletionSession } from '../../src/store/deletionSession.js';
-import { useAppStore } from '../../src/store/index.js';
+import { useAppStore, type Marker } from '../../src/store/index.js';
 import * as mapSurface from '../../src/viewport/leafletMapSurface.js';
 import type { RasterSource } from '../../src/viewport/RasterSource.js';
 import { App } from '../../src/ui/App.js';
@@ -28,9 +28,10 @@ const FIRST_PIN = must(F0.markers[0], 'Pin');
 const SECOND_PIN = must(F0.markers[1], 'Pin');
 const THIRD_PIN = must(F0.markers[2], 'Pin');
 const ATTACHED_PANEL = must(F0.panels.find((panel) => FIRST_PIN.panelIds.includes(panel.id)), 'panel');
+const PIN_ON_ACTIVE_MAP = must(F0.markers.find((marker) => marker.mapId === ACTIVE_MAP.id), 'Pin');
 const rasterSource: RasterSource = { kind: 'single-image', load: () => new Promise(() => undefined) };
 
-function renderCampaign() {
+function renderCampaign(cursorScript: readonly Marker[] = []) {
   const state = useAppStore.getState();
   useAppStore.setState({
     campaign: F0,
@@ -38,7 +39,7 @@ function renderCampaign() {
     ui: { ...state.ui, activeMapId: ACTIVE_MAP.id, selection: [] },
     status: { ...state.status, dir: '/campaign' },
   });
-  const fake = fakeMapSurface();
+  const fake = fakeMapSurface(cursorScript);
   vi.spyOn(mapSurface, 'createLeafletMapSurface').mockImplementation(fake.createSurface);
   render(<App storage={createInMemoryStorageClient()} rasterSource={rasterSource} onQuit={() => undefined} />);
   return fake;
@@ -223,6 +224,42 @@ describe('Pin authoring on the Map', () => {
 
     expect(screen.queryByRole('menu')).toBeNull();
     expect(useAppStore.getState().ui.selection).toEqual([]);
+  });
+
+  it('AU12 the context-menu key on the Browse pins proxy opens the cursor Pin menu', () => {
+    renderCampaign([PIN_ON_ACTIVE_MAP]);
+    const proxy = screen.getByRole('button', { name: 'Browse pins' });
+    proxy.focus();
+    fireEvent.keyDown(proxy, { key: 'ArrowRight' });
+
+    fireEvent.keyDown(proxy, { key: 'ContextMenu' });
+    expect(screen.getByRole('menu', { name: `${PIN_ON_ACTIVE_MAP.name} actions` })).toBeTruthy();
+
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+
+    fireEvent.keyDown(proxy, { key: 'F10', shiftKey: true });
+    expect(screen.getByRole('menu', { name: `${PIN_ON_ACTIVE_MAP.name} actions` })).toBeTruthy();
+  });
+
+  it('AU13 arrow keys move between items in the Pin menu', () => {
+    const fake = renderCampaign();
+
+    act(() => {
+      registeredListener(fake.spies.onContextMenu.mock.calls)(FIRST_PIN, { x: 40, y: 40 });
+    });
+    const menu = screen.getByRole('menu', { name: `${FIRST_PIN.name} actions` });
+    const items = within(menu).getAllByRole('menuitem');
+    expect(document.activeElement).toBe(items[0]);
+
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+    fireEvent.keyDown(document.activeElement as Element, { key: 'End' });
+    expect(document.activeElement).toBe(items[items.length - 1]);
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(items[items.length - 2]);
+    fireEvent.keyDown(document.activeElement as Element, { key: 'Home' });
+    expect(document.activeElement).toBe(items[0]);
   });
 
   it('AU11 the editor\'s visibility box writes playerVisible on create and on rename', () => {

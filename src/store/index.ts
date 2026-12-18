@@ -140,6 +140,11 @@ export interface SessionActions {
   addPin(draft: PinDraft): Uuid | null;
   /** Soft-delete a Pin or panel (INV-4: undoable until confirm + successful save). */
   requestDelete(target: DeletionTarget): void;
+  /**
+   * Delete an entity the GM has confirmed in the delete dialog: soft-delete it
+   * and mark it confirmed, so the next successful save makes the deletion hard.
+   */
+  confirmDelete(target: DeletionTarget): void;
   /** Undo the most recent command; an undone deletion is pending again. */
   undoCommand(): void;
   /** Re-apply the most recently undone command. */
@@ -389,6 +394,13 @@ export const useAppStore = create<AppState>((set, get) => ({
     get().dispatch({ type: 'delete', target });
   },
 
+  confirmDelete(target) {
+    transitionSession(
+      (session) => confirmSessionDeletions(dispatchSessionCommand(session, { type: 'delete', target })),
+      true,
+    );
+  },
+
   undoCommand() {
     transitionSession(undoSessionCommand, true);
   },
@@ -507,7 +519,10 @@ async function runSave(dir: string, storage: StorageClient): Promise<SaveResult>
     const outcome = await saver.saveNow();
     if (outcome.kind !== 'saved') {
       // A failed write may be retried; nothing it would have hardened is hardened.
-      if (outcome.kind !== 'skipped') {
+      // A skipped save never left the saving state, so release it without failing.
+      if (outcome.kind === 'skipped') {
+        useAppStore.setState((s) => ({ status: { ...s.status, saving: 'idle' } }));
+      } else {
         useAppStore.setState((s) => ({
           deletionSession: s.deletionSession === null ? null : markSaveFailed(s.deletionSession),
           status: { ...s.status, saving: 'failed' },

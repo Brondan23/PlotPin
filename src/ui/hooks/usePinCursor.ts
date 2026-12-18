@@ -55,7 +55,7 @@ export interface PinCursorOptions {
   /** The "Browse pins" focus proxy, focused after a click on the Map. */
   readonly proxyRef: RefObject<HTMLElement | null>;
   /** Dependency key only: a changed factory replaces the surface in the ref. */
-  readonly createSurface: unknown;
+  readonly createSurface: (container: HTMLElement) => MapSurface;
 }
 
 export function usePinCursor(

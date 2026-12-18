@@ -4,7 +4,7 @@ vi.hoisted(() => {
   (globalThis as { WebKitCSSMatrix?: unknown }).WebKitCSSMatrix = FakeWebKitCSSMatrix;
 });
 /**
- * Pin dragging, snapping and authoring gestures (pp-00019): cases DR1–DR7
+ * Pin dragging, snapping and authoring gestures (pp-00019): cases DR1–DR9
  * (docs/design/viewport-testing.md).
  *
  * The seam owns the gesture: it hit-tests the press, suppresses the map's own
@@ -196,6 +196,31 @@ describe('Pin dragging', () => {
     // The drop's own click is swallowed; the next real click picks again.
     expect(picks).toHaveLength(1);
     expect(picks[0]).toMatchObject({ id: NEIGHBOUR.id });
+  });
+
+  it('DR9 a release outside the image lands on the nearest image edge', () => {
+    const { container, surface } = setup();
+    const commits: { to: { x: number; y: number } }[] = [];
+    surface.onPinDrag((commit) => commits.push(commit));
+
+    // Past the right edge (image width 1600 is screen x 1200).
+    press(container, screenX(800));
+    moveTo(screenX(820));
+    release(screenX(1700));
+    // Past the bottom edge (image height 600 is screen y 600).
+    press(container, screenX(800));
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: screenX(820), clientY: 320, buttons: 1 }));
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: screenX(820), clientY: 700 }));
+    // Past the top-left corner.
+    press(container, screenX(800));
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: screenX(770), clientY: 280, buttons: 1 }));
+    document.dispatchEvent(new MouseEvent('mouseup', { clientX: -500, clientY: -50 }));
+
+    expect(commits.map((commit) => commit.to)).toEqual([
+      { x: 1600, y: 300 },
+      { x: 820, y: 600 },
+      { x: 0, y: 0 },
+    ]);
   });
 
   it('DR7 an image point maps to its current screen position while a raster is shown', () => {

@@ -114,6 +114,15 @@ export function MapViewport({
     }
     // Other keys are the surface's (zoom, pan) and are handled by the seam itself.
     if (event.target !== proxyRef.current) return;
+    // The context-menu key (Shift+F10 / ContextMenu) opens the active Pin's menu.
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      const pin = cursor.pin ?? markers.find((marker) => marker.id === selectedPinId) ?? null;
+      const anchor = pin === null ? null : surfaceRef.current?.imagePointToContainer(pin.geometry) ?? null;
+      if (pin === null || anchor === null) return;
+      event.preventDefault();
+      gestures.onOpenMenu(pin, anchor);
+      return;
+    }
     const direction = cursorDirectionForKey(event.key);
     if (
       direction !== null
@@ -154,6 +163,7 @@ export function MapViewport({
           type="button"
           className="map-pin-proxy visually-hidden"
           aria-label="Browse pins"
+          aria-haspopup="menu"
           onClick={() => {
             cursor.enter();
           }}

@@ -183,6 +183,7 @@ The seam reports a drag, a double-click and a right-click; the UI decides what t
 | DR6 | `DR6 a right-click reports the Pin under the pointer and where the pointer is` | Pin or null, plus the container point |
 | DR7 | `DR7 an image point maps to its current screen position while a raster is shown` | `imagePointToContainer` uses the live transform |
 | DR8 | `DR8 the click that ends a drag does not pick or deselect` | the click after a drop is swallowed; the next click picks |
+| DR9 | `DR9 a release outside the image lands on the nearest image edge` | off-raster drops clamp to the image bounds on every edge |
 
 ### Pin authoring overlays (`tests/ui/PinAuthoring.test.tsx`, pp-00019)
 
@@ -201,6 +202,20 @@ Cases are `AU` (not `PA`, which the persistence path rules already use; MT2 forb
 | AU9 | `AU9 a finished drag dispatches one move to the snapped position` | one `movePin` at the reported position |
 | AU10 | `AU10 opening the Pin menu moves focus into it, so Escape closes the menu and not the Map` | focus lands on the menu; Escape closes it and leaves the selection alone |
 | AU11 | `AU11 the editor's visibility box writes playerVisible on create and on rename` | checked on create writes `true`; clearing it on rename writes an explicit `false` |
+| AU12 | `AU12 the context-menu key on the Browse pins proxy opens the cursor Pin menu` | ContextMenu and Shift+F10 open the menu for the cursor Pin; Escape closes it |
+| AU13 | `AU13 arrow keys move between items in the Pin menu` | ArrowDown/ArrowUp wrap and Home/End jump among the menuitems |
+
+### Undo/redo controls and save status (`tests/ui/UndoAndSaveStatus.test.tsx`, pp-00019)
+
+The top-bar buttons and Ctrl/Cmd+Z drive the one GM undo stack; the status banner
+keeps a dirty or failed save visible to the GM.
+
+| Case | Test | Expectation |
+|---|---|---|
+| UO1 | `UO1 the Undo and Redo buttons drive the GM stack and reflect what is available` | buttons disable when their stack is empty and apply undo/redo |
+| UO2 | `UO2 Ctrl/Cmd+Z undoes and Ctrl/Cmd+Shift+Z or Ctrl+Y redoes` | Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z and Ctrl+Y redo |
+| UO3 | `UO3 Ctrl/Cmd+Z inside a text field leaves the GM stack alone` | typing fields keep their own undo |
+| UO4 | `UO4 a failed save shows a persistent alert; a later successful save clears it` | dirty shows status; failed save shows persistent alert; success clears both |
 
 ## Process-level E2E (`tests/e2e/viewport/assetRead.e2e.test.ts`)
 

@@ -127,9 +127,7 @@ export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProp
           campaign={campaign}
           pin={pin}
           onConfirm={() => {
-            const store = useAppStore.getState();
-            store.requestDelete({ entity: 'pin', id: pin.id });
-            store.confirmPendingDeletions();
+            useAppStore.getState().confirmDelete({ entity: 'pin', id: pin.id });
             close();
           }}
           onCancel={close}
@@ -248,13 +246,37 @@ function PinMenu({ anchor, pin, onRename, onToggleVisibility, onDelete, onClose 
   const [panelNote, setPanelNote] = useState<string | null>(null);
   const visibilityAction = pin.playerVisible === true ? 'Hide from players' : 'Show to players';
 
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
+    if (event.key === 'Escape') {
+      onEscape(onClose)(event);
+      return;
+    }
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') {
+      return;
+    }
+    const items = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'));
+    if (items.length === 0) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const current = items.findIndex((item) => item === document.activeElement);
+    const base = current === -1 ? 0 : current;
+    const next = event.key === 'Home'
+      ? 0
+      : event.key === 'End'
+        ? items.length - 1
+        : event.key === 'ArrowDown'
+          ? (base + 1) % items.length
+          : (base - 1 + items.length) % items.length;
+    items[next]?.focus();
+  };
+
   return (
     <div
       className="pin-menu"
       role="menu"
       aria-label={`${pin.name} actions`}
       style={{ left: anchor.x, top: anchor.y }}
-      onKeyDown={onEscape(onClose)}
+      onKeyDown={onKeyDown}
     >
       <button type="button" role="menuitem" className="pin-menu-item" autoFocus onClick={onRename}>
         Rename or recategorize

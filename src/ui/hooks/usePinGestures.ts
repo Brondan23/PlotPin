@@ -22,7 +22,7 @@ export interface PinGestures {
 export function usePinGestures(
   surfaceRef: RefObject<MapSurface | null>,
   gestures: PinGestures,
-  createSurface: unknown,
+  createSurface: (container: HTMLElement) => MapSurface,
 ): void {
   const handlers = useRef(gestures);
   useEffect(() => {

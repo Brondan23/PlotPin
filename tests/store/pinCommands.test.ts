@@ -233,6 +233,25 @@ describe('Pin commands through the store', () => {
     expect(useAppStore.getState().undo.past).toEqual([]);
   });
 
+  it('DC12 confirmDelete is the dialog path: undo before save restores, a save hardens it', async () => {
+    const storage = await openCampaign();
+    useAppStore.getState().attachStorage(storage);
+
+    useAppStore.getState().confirmDelete({ entity: 'pin', id: FIRST_PIN.id });
+    expect(useAppStore.getState().deletionSession?.confirmedPending).toHaveLength(1);
+    expect(useAppStore.getState().status.dirty).toBe(true);
+    expect(useAppStore.getState().campaign?.markers.some((m) => m.id === FIRST_PIN.id)).toBe(false);
+
+    useAppStore.getState().undoCommand();
+    expect(useAppStore.getState().campaign?.markers.some((m) => m.id === FIRST_PIN.id)).toBe(true);
+    expect(useAppStore.getState().deletionSession?.confirmedPending).toEqual([]);
+
+    useAppStore.getState().confirmDelete({ entity: 'pin', id: FIRST_PIN.id });
+    expect(await useAppStore.getState().saveNow(DIR, storage)).toBe('saved');
+    expect(useAppStore.getState().undo.past).toEqual([]);
+    expect(useAppStore.getState().deletionSession?.confirmedPending).toEqual([]);
+  });
+
   it('DC11 a saved add-then-delete leaves no history entry that could throw on undo', async () => {
     const storage = await openCampaign();
     useAppStore.getState().attachStorage(storage);

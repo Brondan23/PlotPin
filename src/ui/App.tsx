@@ -15,6 +15,12 @@ function mapSurfaceMessage(hasCampaign: boolean): string {
   return hasCampaign ? 'Choose a Map to begin.' : 'No Campaign open yet.';
 }
 
+/** True while the GM is typing, so Ctrl/Cmd+Z stays the field's own undo. */
+function isEditingField(target: EventTarget | null): boolean {
+  return target instanceof Element
+    && target.closest('input, textarea, select, [contenteditable="true"]') !== null;
+}
+
 /**
  * Minimal Stage 1 shell. The Map surface is the live Viewport Seam; the
  * inspector echoes the Pin selected on it. Both stay read-only until Pin
@@ -46,6 +52,24 @@ export function App({
   }, [activeMapId]);
   // The store autosaves through this client; detached again on unmount.
   useEffect(() => useAppStore.getState().attachStorage(storage), [storage]);
+  // One GM undo stack: Ctrl/Cmd+Z undoes, Ctrl/Cmd+Shift+Z or Ctrl+Y redoes.
+  useEffect(() => {
+    const onHistoryKey = (event: KeyboardEvent): void => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+      if (isEditingField(event.target)) return;
+      const key = event.key.toLowerCase();
+      if (key !== 'z' && key !== 'y') return;
+      const store = useAppStore.getState();
+      if (store.deletionSession === null) return;
+      event.preventDefault();
+      if (key === 'y' || event.shiftKey) store.redoCommand();
+      else store.undoCommand();
+    };
+    window.addEventListener('keydown', onHistoryKey);
+    return () => {
+      window.removeEventListener('keydown', onHistoryKey);
+    };
+  }, []);
   const gestures = useMemo<PinGestures>(
     () => ({
       onCreateAt: (position, anchor) => {
@@ -89,6 +113,10 @@ export function App({
         : state.campaign?.markers.find((marker) => marker.id === browsedPinId) ?? null,
   );
   const inspectorPin = browsedPin !== null ? browsedPin : selectedPin;
+  const canUndo = useAppStore((state) => state.undo.past.length > 0);
+  const canRedo = useAppStore((state) => state.undo.future.length > 0);
+  const saving = useAppStore((state) => state.status.saving);
+  const dirty = useAppStore((state) => state.status.dirty);
 
   return (
     <div className="app-shell">
@@ -115,8 +143,40 @@ export function App({
             </select>
           </label>
         ) : null}
+        <div className="history-actions" role="group" aria-label="Edit history">
+          <button
+            type="button"
+            className="top-bar-button"
+            disabled={!canUndo}
+            onClick={() => {
+              useAppStore.getState().undoCommand();
+            }}
+          >
+            Undo
+          </button>
+          <button
+            type="button"
+            className="top-bar-button"
+            disabled={!canRedo}
+            onClick={() => {
+              useAppStore.getState().redoCommand();
+            }}
+          >
+            Redo
+          </button>
+        </div>
         <span className="build-label">Scaffold</span>
       </header>
+
+      {saving === 'failed' ? (
+        <div className="save-banner save-banner-failed" role="alert">
+          Could not save your changes to the Campaign folder. Your latest edits are still open here.
+        </div>
+      ) : dirty ? (
+        <div className="save-banner" role="status">
+          Unsaved changes
+        </div>
+      ) : null}
 
       {hasRecovery ? (
         <main className="workspace workspace-recovery">

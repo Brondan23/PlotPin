@@ -76,6 +76,14 @@ function distanceSquared(from: Point, to: Point): number {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2;
 }
 
+/** Keep a dropped Pin on the image: an off-raster release lands on the nearest edge. */
+function clampToImage(position: Point, pinMap: RasterMapRef): Point {
+  return {
+    x: Math.min(Math.max(position.x, 0), pinMap.imageWidth),
+    y: Math.min(Math.max(position.y, 0), pinMap.imageHeight),
+  };
+}
+
 /** One Pin glyph at a screen position. */
 function drawPin(context: CanvasRenderingContext2D, position: ContainerPoint): void {
   context.beginPath();
@@ -279,8 +287,9 @@ export function createPinLayer(map: LeafletMap) {
 
   /** The Pin a dragged Pin snaps to: the nearest one within `PIN_SNAP_SCREEN_PX`, if any. */
   function snapTarget(draggedId: Uuid, at: ContainerPoint): Marker | null {
-    const imageHeight = activeMap?.imageHeight;
-    if (imageHeight === undefined) return null;
+    const pinMap = activePinMap();
+    if (pinMap === null) return null;
+    const { imageHeight } = pinMap;
     const scale = zoomToScale(map.getZoom());
     // Reach is a screen distance; convert once so it survives every zoom level.
     const reach = PIN_SNAP_SCREEN_PX / scale;
@@ -315,7 +324,7 @@ export function createPinLayer(map: LeafletMap) {
   map.on('move zoom resize', redraw);
 
   const container = map.getContainer();
-  const document = container.ownerDocument;
+  const doc = container.ownerDocument;
 
   /** A press on a Pin claims the gesture: Leaflet must not pan the Map instead. */
   const onPointerDown = (event: MouseEvent): void => {
@@ -327,8 +336,8 @@ export function createPinLayer(map: LeafletMap) {
     event.preventDefault();
     event.stopImmediatePropagation();
     drag = { pinId: pin.id, origin: at, pointer: at, moved: false };
-    document.addEventListener('mousemove', onPointerMove);
-    document.addEventListener('mouseup', onPointerUp);
+    doc.addEventListener('mousemove', onPointerMove);
+    doc.addEventListener('mouseup', onPointerUp);
   };
 
   const onPointerMove = (event: MouseEvent): void => {
@@ -345,26 +354,26 @@ export function createPinLayer(map: LeafletMap) {
     if (finished === null) return;
     const pointer = map.mouseEventToContainerPoint(event);
     endDrag();
+    redraw();
     // A press that never moved is a click; selection handles it.
     if (!finished.moved) return;
     swallowNextClick = true;
-    const imageHeight = activeMap?.imageHeight;
-    if (imageHeight === undefined) return;
+    const pinMap = activePinMap();
+    if (pinMap === null) return;
     const snapped = snapTarget(finished.pinId, pointer);
     const to: Point = snapped === null
-      ? containerPointToMapPixel(map, pointer, imageHeight)
+      ? clampToImage(containerPointToMapPixel(map, pointer, pinMap.imageHeight), pinMap)
       : { x: snapped.geometry.x, y: snapped.geometry.y };
     for (const listener of dragListeners) {
       listener({ pinId: finished.pinId, to, snappedTo: snapped?.id ?? null });
     }
   };
 
-  /** Stop tracking the pointer; the drag, if any, is over. */
+  /** Stop tracking the pointer; the drag, if any, is over. Callers redraw if needed. */
   function endDrag(): void {
-    document.removeEventListener('mousemove', onPointerMove);
-    document.removeEventListener('mouseup', onPointerUp);
+    doc.removeEventListener('mousemove', onPointerMove);
+    doc.removeEventListener('mouseup', onPointerUp);
     drag = null;
-    redraw();
   }
 
   /** Create a Pin where the GM double-clicks on empty Map. */
