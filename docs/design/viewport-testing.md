@@ -204,6 +204,8 @@ Cases are `AU` (not `PA`, which the persistence path rules already use; MT2 forb
 | AU11 | `AU11 the editor's visibility box writes playerVisible on create and on rename` | checked on create writes `true`; clearing it on rename writes an explicit `false` |
 | AU12 | `AU12 the context-menu key on the Browse pins proxy opens the cursor Pin menu` | ContextMenu and Shift+F10 open the menu for the cursor Pin; Escape closes it |
 | AU13 | `AU13 arrow keys move between items in the Pin menu` | ArrowDown/ArrowUp wrap and Home/End jump among the menuitems |
+| AU14 | `AU14 PinEditor commits on Delete key` | pressing `Delete` (or `Backspace`) inside the editor commits the draft and closes |
+| AU15 | `AU15 PinMenu triggers delete on Delete key` | `Delete` on a menu item opens the delete confirmation for that Pin |
 
 ### Undo/redo controls and save status (`tests/ui/UndoAndSaveStatus.test.tsx`, pp-00019)
 
