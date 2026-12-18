@@ -195,6 +195,13 @@ function PinEditor({ anchor, name, category, playerVisible, onCommit, onCancel }
       onCommit({ name: trimmed, category: draftCategory, playerVisible: draftVisible });
       return;
     }
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      // treat as commit (Enter) – save changes and close
+      event.preventDefault();
+      event.stopPropagation();
+      onCommit({ name: trimmed, category: draftCategory, playerVisible: draftVisible });
+      return;
+    }
     escape(event);
   };
 
@@ -281,6 +288,12 @@ function PinMenu({ anchor, pin, onRename, onToggleVisibility, onDelete, onClose 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
     if (event.key === 'Escape') {
       onEscape(onClose)(event);
+      return;
+    }
+    if (event.key === 'Delete') {
+      event.preventDefault();
+      event.stopPropagation();
+      onDelete();
       return;
     }
     if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp' && event.key !== 'Home' && event.key !== 'End') {
