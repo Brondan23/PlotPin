@@ -19,6 +19,7 @@
 import {
   createContext,
   useContext,
+  useEffect,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
@@ -74,6 +75,8 @@ export interface MapViewportProps {
   readonly onCursorChange?: (pinId: Uuid | null) => void;
   /** Pin authoring gestures (pp-00019); a Map with no handlers ignores them. */
   readonly gestures?: PinGestures;
+  /** Ref the top bar can wire its "Add Pin" button to (places at view centre). */
+  readonly addPinRef?: React.MutableRefObject<(() => void) | null>;
   /** Overlays drawn over the Map (the inline Pin editor, menus, dialogs). */
   readonly children?: ReactNode;
   /** Test port; production uses the Leaflet surface. */
@@ -92,6 +95,7 @@ export function MapViewport({
   gestures = NO_GESTURE,
   children = null,
   createSurface = createLeafletMapSurface,
+  addPinRef,
 }: MapViewportProps): ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const proxyRef = useRef<HTMLButtonElement | null>(null);
@@ -114,6 +118,12 @@ export function MapViewport({
     const anchor = surface.imagePointToContainer(centre);
     if (anchor !== null) gestures.onCreateAt(centre, anchor);
   };
+
+  useEffect(() => {
+    if (addPinRef !== undefined) {
+      addPinRef.current = addPinAtCentre;
+    }
+  }, [addPinAtCentre, addPinRef, gestures]);
 
   // Raster loading: mounted once, cleared on unmount, cleared when map changes
   const { failed } = useRasterLoading(surfaceRef, createSurface, rasterSource, map, basePath, markers);
@@ -182,11 +192,6 @@ export function MapViewport({
           }}
         >
           Pins
-        </button>
-      ) : null}
-      {map !== null ? (
-        <button type="button" className="map-add-pin" onClick={addPinAtCentre}>
-          Add Pin
         </button>
       ) : null}
       <ViewportContext.Provider value={{ surfaceRef }}>

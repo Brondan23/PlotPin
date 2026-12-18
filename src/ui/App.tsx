@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useEffect, useState, type ReactElement } from 'react';
+import { useCallback, useMemo, useEffect, useRef, useState, type ReactElement } from 'react';
 import { useAppStore, type Marker, type SessionStorage, type Uuid } from '../store/index.js';
 import type { RasterSource } from '../viewport/RasterSource.js';
 import { Inspector } from './Inspector.js';
@@ -44,6 +44,7 @@ export function App({
   const activeMapId = useAppStore((state) => state.ui.activeMapId);
   const [browsedPinId, setBrowsedPinId] = useState<Uuid | null>(null);
   const [authoring, setAuthoring] = useState<Authoring | null>(null);
+  const addPinRef = useRef<(() => void) | null>(null);
   // Forget the cursor and any open Pin overlay when the active Map changes: they
   // belong to the Map that was on screen.
   useEffect(() => {
@@ -126,22 +127,35 @@ export function App({
           <p className="brand-tagline">Your campaign, pinned.</p>
         </div>
         {maps !== null && maps.length > 0 ? (
-          <label className="map-switch">
-            <span className="map-switch-label">Map</span>
-            <select
-              className="map-switch-select"
-              value={activeMapId ?? ''}
-              onChange={(event) => {
-                useAppStore.getState().setActiveMap(event.target.value);
-              }}
-            >
-              {maps.map((map) => (
-                <option key={map.id} value={map.id}>
-                  {map.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="map-switch-group">
+            <label className="map-switch">
+              <span className="map-switch-label">Map</span>
+              <select
+                className="map-switch-select"
+                value={activeMapId ?? ''}
+                onChange={(event) => {
+                  useAppStore.getState().setActiveMap(event.target.value);
+                }}
+              >
+                {maps.map((map) => (
+                  <option key={map.id} value={map.id}>
+                    {map.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {activeMapId !== null && (
+              <button
+                type="button"
+                className="top-bar-button"
+                onClick={() => {
+                  addPinRef.current?.();
+                }}
+              >
+                Add Pin
+              </button>
+            )}
+          </div>
         ) : null}
         <div className="history-actions" role="group" aria-label="Edit history">
           <button
@@ -194,6 +208,7 @@ export function App({
             onSelectPin={onSelectPin}
             onCursorChange={onBrowsePinChange}
             gestures={gestures}
+            addPinRef={addPinRef}
           >
             <PinAuthoring campaign={campaign} authoring={authoring} onChange={setAuthoring} />
           </MapViewport>
