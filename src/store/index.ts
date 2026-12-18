@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import type { CampaignDoc, IsoTimestamp, Uuid } from '../domain/campaign.js';
-import type { DeletionTarget } from '../domain/deletion.js';
+import {
+  newPin,
+  type CampaignCommand,
+  type DeletionTarget,
+  type PinDraft,
+  type PinIdentity,
+} from '../domain/commands.js';
+export type { PinPatch } from '../domain/commands.js';
 import type { LockStatus, StorageClient } from '../storage/StorageClient.js';
 import {
   loadCampaign,
@@ -9,15 +16,16 @@ import {
 } from './campaignLoader.js';
 import {
   confirmDeletions as confirmSessionDeletions,
+  dispatchCommand as dispatchSessionCommand,
   documentForSave,
   markSaveFailed,
   markSaveSucceeded,
-  redo as redoDeletionSession,
-  requestDelete as requestSessionDelete,
+  redo as redoSessionCommand,
   startDeletionSession,
-  undo as undoDeletionSession,
+  undo as undoSessionCommand,
   type DeletionSessionState,
 } from './deletionSession.js';
+import { createAutosaveScheduler, type AutosaveScheduler } from './autosaveScheduler.js';
 import { createCampaignSaver } from './campaignSaver.js';
 
 /**
@@ -89,14 +97,17 @@ export interface StatusState {
 }
 
 /**
- * Command entries are typed by the command layer (pp-00011). The scaffold
- * reserves the undo slots only; it does not invent a command vocabulary.
+ * The GM undo stack, mirrored from the deletion session on every command: the
+ * inverse commands, oldest first, and the commands a redo would re-apply.
  */
-export type UndoEntry = unknown;
-
 export interface UndoState {
-  past: UndoEntry[];
-  future: UndoEntry[];
+  past: readonly CampaignCommand[];
+  future: readonly CampaignCommand[];
+}
+
+/** Identity for a new Pin: a fresh id and the moment of its creation. */
+function createPinIdentity(): PinIdentity {
+  return { id: crypto.randomUUID(), now: new Date().toISOString() };
 }
 
 /** Session actions. UI components call these; they never set state directly. */
@@ -107,12 +118,37 @@ export interface SessionActions {
   restoreBackup(storage: StorageClient): Promise<'restored' | 'failed' | 'no-recovery'>;
   /** Retry the load for the folder currently on a recovery surface. */
   retryLoad(storage: StorageClient): Promise<CampaignLoadDecision['kind'] | 'no-recovery'>;
+  /**
+   * Hand the store a storage client for the autosave and the close-time
+   * flush. Returns `detachStorage` for the caller's cleanup.
+   */
+  attachStorage(storage: StorageClient): () => void;
+  /** Take the storage client back and cancel any armed autosave. */
+  detachStorage(): void;
+  /**
+   * Save anything still pending now, awaiting a save already running. Resolves
+   * `true` when the Campaign is clean afterwards. Called before the window closes.
+   */
+  flushAutosave(): Promise<boolean>;
+  /**
+   * Apply one command to the Campaign (apply → push the inverse → clear redo →
+   * mark dirty → arm the 2 s autosave). A no-op while no Campaign is hydrated.
+   * Throws `CommandError` when the command names an entity that is not there.
+   */
+  dispatch(command: CampaignCommand): void;
+  /** Create a Pin on a Map and select it. Returns its id, or null without a Campaign. */
+  addPin(draft: PinDraft): Uuid | null;
   /** Soft-delete a Pin or panel (INV-4: undoable until confirm + successful save). */
   requestDelete(target: DeletionTarget): void;
-  /** Undo the most recent soft deletion. */
-  undoDelete(): void;
-  /** Re-apply the most recently undone deletion. */
-  redoDelete(): void;
+  /**
+   * Delete an entity the GM has confirmed in the delete dialog: soft-delete it
+   * and mark it confirmed, so the next successful save makes the deletion hard.
+   */
+  confirmDelete(target: DeletionTarget): void;
+  /** Undo the most recent command; an undone deletion is pending again. */
+  undoCommand(): void;
+  /** Re-apply the most recently undone command. */
+  redoCommand(): void;
   /** Confirm all pending deletions, marking them dirty for the next save. */
   confirmPendingDeletions(): void;
   /**
@@ -151,7 +187,15 @@ export type AppState = {
  * component may receive the client, but it must not reach into `storage/` itself.
  */
 export type SessionStorage = StorageClient;
-export type { Marker, Uuid } from '../domain/campaign.js';
+export type {
+  CampaignDoc,
+  JournalLink,
+  Marker,
+  MarkerCategory,
+  Panel,
+  Point,
+  Uuid,
+} from '../domain/campaign.js';
 
 const initialState = {
   ui: {
@@ -252,17 +296,19 @@ function markerExists(campaign: CampaignDoc | null, pinId: Uuid): boolean {
 /**
  * Apply a deletion-session transition to the store slices.
  *
- * `campaign` mirrors `session.doc`; `dirty` is the session's own flag OR-ed with
- * the store's, so confirming (or undoing) deletions never clears an unrelated
- * unsaved-edit flag once the command layer (pp-00019) shares `status.dirty`.
+ * `campaign` and `undo` mirror the session's document and stacks. `dirty` is
+ * the session's own flag OR-ed with the store's, so confirming (or undoing)
+ * deletions never clears an unrelated unsaved-edit flag. Only a successful
+ * save clears it, and only for a document that did not change while it ran.
  */
 function withSession(
   state: AppState,
   session: DeletionSessionState,
-): Pick<AppState, 'campaign' | 'status' | 'deletionSession'> {
+): Pick<AppState, 'campaign' | 'status' | 'undo' | 'deletionSession'> {
   return {
     deletionSession: session,
     campaign: session.doc,
+    undo: { past: session.undo, future: session.redo },
     status: { ...state.status, dirty: session.dirty || state.status.dirty },
   };
 }
@@ -309,36 +355,62 @@ export const useAppStore = create<AppState>((set, get) => ({
     return decision.kind;
   },
 
+  attachStorage(storage) {
+    attachedStorage = storage;
+    if (autosave === null) {
+      autosave = createAutosaveScheduler({ save: () => runAutosave().then(settleAutosave) });
+    }
+    return () => {
+      get().detachStorage();
+    };
+  },
+
+  detachStorage() {
+    attachedStorage = null;
+    autosave?.dispose();
+    autosave = null;
+  },
+
+  async flushAutosave(): Promise<boolean> {
+    await autosave?.flush();
+    // A failed write leaves the Campaign dirty, so "clean" means the last write landed.
+    return !get().status.dirty;
+  },
+
+  dispatch(command) {
+    // A deletion changes nothing on disk until it is confirmed; any other edit is unsaved work.
+    transitionSession((session) => dispatchSessionCommand(session, command), command.type === 'delete' ? undefined : true);
+  },
+
+  addPin(draft) {
+    if (get().deletionSession === null) return null;
+    const pin = newPin(draft, createPinIdentity());
+    get().dispatch({ type: 'addPin', pin });
+    set((s) => ({ ui: { ...s.ui, selection: [pin.id] } }));
+    return pin.id;
+  },
+
   requestDelete(target) {
-    set((state) =>
-      state.deletionSession === null
-        ? {}
-        : withSession(state, requestSessionDelete(state.deletionSession, target)),
+    get().dispatch({ type: 'delete', target });
+  },
+
+  confirmDelete(target) {
+    transitionSession(
+      (session) => confirmSessionDeletions(dispatchSessionCommand(session, { type: 'delete', target })),
+      true,
     );
   },
 
-  undoDelete() {
-    set((state) =>
-      state.deletionSession === null
-        ? {}
-        : withSession(state, undoDeletionSession(state.deletionSession)),
-    );
+  undoCommand() {
+    transitionSession(undoSessionCommand, true);
   },
 
-  redoDelete() {
-    set((state) =>
-      state.deletionSession === null
-        ? {}
-        : withSession(state, redoDeletionSession(state.deletionSession)),
-    );
+  redoCommand() {
+    transitionSession(redoSessionCommand, true);
   },
 
   confirmPendingDeletions() {
-    set((state) =>
-      state.deletionSession === null
-        ? {}
-        : withSession(state, confirmSessionDeletions(state.deletionSession)),
-    );
+    transitionSession(confirmSessionDeletions, true);
   },
 
   setActiveMap(mapId) {
@@ -362,50 +434,123 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   async saveNow(dir, storage) {
-    const current = get();
-    // Refuse while a recovery surface is up, or when `dir` is not the hydrated
-    // campaign's folder: `campaign` can belong to a previously loaded folder
-    // while a failed load left a recovery decision for this one.
-    if (current.status.recovery.kind !== 'none') return 'skipped';
-    if (current.status.dir !== null && current.status.dir !== dir) return 'skipped';
-
-    const saver = createCampaignSaver({
-      dir,
-      storage,
-      // Re-read at save time (never a call-time snapshot): the saver contract
-      // is "called per save so edits are never stale" (SV12).
-      getCampaign: () => {
-        const session = get().deletionSession;
-        return session !== null ? documentForSave(session) : get().campaign;
-      },
-    });
-    try {
-      const outcome = await saver.saveNow();
-      if (outcome.kind === 'saved') {
-        set((s) => ({
-          deletionSession:
-            s.deletionSession !== null
-              ? markSaveSucceeded(s.deletionSession, outcome.json)
-              : s.deletionSession,
-          status: {
-            ...s.status,
-            dirty: s.deletionSession?.dirty ?? false,
-            saving: 'idle',
-            lastSavedAt: outcome.savedAt,
-          },
-        }));
-      } else if (outcome.kind === 'failed' || outcome.kind === 'error') {
-        set((s) => ({
-          deletionSession:
-            s.deletionSession !== null ? markSaveFailed(s.deletionSession) : s.deletionSession,
-          status: { ...s.status, saving: outcome.kind === 'error' ? 'failed' : s.status.saving },
-        }));
-      } else if (outcome.kind === 'invalid') {
-        set((s) => ({ status: { ...s.status, saving: 'failed' } }));
-      }
-      return outcome.kind;
-    } finally {
-      saver.dispose();
-    }
+    return runSave(dir, storage);
   },
 }));
+
+/**
+ * Publish a session transition: `campaign` and `undo` mirror it, and the
+ * Campaign is dirty — with `dirty` given, or whenever the session itself has
+ * unsaved work when it is not.
+ */
+function publishSession(next: DeletionSessionState, dirty?: boolean): void {
+  const current = useAppStore.getState();
+  const slices = withSession(current, next);
+  useAppStore.setState({ ...slices, status: { ...slices.status, dirty: dirty ?? slices.status.dirty } });
+}
+
+/**
+ * Run one session transition on the hydrated session and publish the result. A
+ * transition that changes nothing leaves the store untouched; any change arms the
+ * autosave. `dirty` overrides the flag the session would otherwise report.
+ */
+function transitionSession(
+  transition: (session: DeletionSessionState) => DeletionSessionState,
+  dirty?: boolean,
+): void {
+  const session = useAppStore.getState().deletionSession;
+  if (session === null) return;
+  const next = transition(session);
+  if (next === session) return;
+  publishSession(next, dirty);
+  autosave?.tick();
+}
+
+/** The storage client of the hydrated Campaign, handed over by the composition root. */
+let attachedStorage: StorageClient | null = null;
+/** The one autosave scheduler of the session; armed by every mutating command. */
+let autosave: AutosaveScheduler | null = null;
+
+/** One autosave attempt: the hydrated folder through the attached client. */
+async function runAutosave(): Promise<SaveResult | null> {
+  const { status } = useAppStore.getState();
+  if (attachedStorage === null || status.dir === null) return null;
+  return runSave(status.dir, attachedStorage);
+}
+
+/**
+ * The scheduler retries a rejected save. Only a write that failed is retried; a
+ * save that wrote, was skipped on purpose (recovery surface, another folder) or
+ * refused an invalid Campaign is settled, so it does not re-arm every 2 s.
+ */
+function settleAutosave(result: SaveResult | null): Promise<void> {
+  return result === 'failed' || result === 'error'
+    ? Promise.reject(new Error(`autosave ${result}`))
+    : Promise.resolve();
+}
+
+type SaveResult = 'saved' | 'invalid' | 'failed' | 'error' | 'skipped';
+
+/**
+ * Save once through the INV-4-aware path, then reconcile the session with what
+ * was written: a write of the confirmed view hardens those deletions, and a
+ * successful write clears `dirty` unless a command landed while it ran.
+ */
+async function runSave(dir: string, storage: StorageClient): Promise<SaveResult> {
+  const current = useAppStore.getState();
+  // Refuse while a recovery surface is up, or when `dir` is not the hydrated
+  // campaign's folder: `campaign` can belong to a previously loaded folder
+  // while a failed load left a recovery decision for this one.
+  if (current.status.recovery.kind !== 'none') return 'skipped';
+  if (current.status.dir !== null && current.status.dir !== dir) return 'skipped';
+
+  const saver = createCampaignSaver({
+    dir,
+    storage,
+    // Re-read at save time (never a call-time snapshot): the saver contract
+    // is "called per save so edits are never stale" (SV12).
+    getCampaign: () => {
+      const { deletionSession, campaign } = useAppStore.getState();
+      return deletionSession !== null ? documentForSave(deletionSession) : campaign;
+    },
+  });
+  useAppStore.setState((s) => ({ status: { ...s.status, saving: 'saving' } }));
+  try {
+    const outcome = await saver.saveNow();
+    if (outcome.kind !== 'saved') {
+      // A failed write may be retried; nothing it would have hardened is hardened.
+      // A skipped save never left the saving state, so release it without failing.
+      if (outcome.kind === 'skipped') {
+        useAppStore.setState((s) => ({ status: { ...s.status, saving: 'idle' } }));
+      } else {
+        useAppStore.setState((s) => ({
+          deletionSession: s.deletionSession === null ? null : markSaveFailed(s.deletionSession),
+          status: { ...s.status, saving: 'failed' },
+        }));
+      }
+      return outcome.kind;
+    }
+
+    useAppStore.setState((s) => {
+      const session = s.deletionSession;
+      const hardened = session === null ? null : markSaveSucceeded(session, outcome.json);
+      return {
+        deletionSession: hardened,
+        // A save can retire history (a hard-deleted entity's inverses), so the
+        // mirror the UI reads stays in step with the session.
+        ...(hardened === null ? {} : { undo: { past: hardened.undo, future: hardened.redo } }),
+        status: {
+          ...s.status,
+          saving: 'idle',
+          lastSavedAt: outcome.savedAt,
+          // Each command replaces the session object, so a different object than
+          // the one the save started from means an edit landed meanwhile.
+          dirty: (hardened?.dirty ?? false) || s.deletionSession !== current.deletionSession,
+        },
+      };
+    });
+    return outcome.kind;
+  } finally {
+    saver.dispose();
+  }
+}

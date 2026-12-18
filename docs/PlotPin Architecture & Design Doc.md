@@ -275,6 +275,16 @@ Pin is selected: `ui.selection` is session state set through
 `store.selectPin(pinId)`, which mutates nothing in the Campaign document and
 triggers no save.
 
+Pin authoring (pp-00019) uses the same surface and never touches the document:
+`onPinDrag(listener)` reports a finished drag with the Pin id, the position in
+image pixels and the Pin it snapped to — snapping within the documented
+`PIN_SNAP_SCREEN_PX = 8` screen px, and clamping a release outside the raster to
+the image bounds. `onDoubleClick(listener)` reports a double-click on empty Map
+in image pixels, `onContextMenu(listener)` reports the Pin under the pointer (or
+null) plus the container point, and `imagePointToContainer(position)` /
+`viewCentre()` place an overlay or the "Add Pin" action. The UI turns each
+gesture into a command; the seam only reports.
+
 ### 5.4 `.bak` rotation — precise semantics (D15 hardened)
 
 Rotation semantics are normative in **Technical Specification §5.4**. Implementation
@@ -296,21 +306,38 @@ interface RootStore {
     lock: LockStatus;                            // last observed lock; load never acquires it
     recovery: RecoveryState;                     // discriminated; kind 'none' when healthy
   };
-  undo:      { past: unknown[]; future: unknown[] };  // entry type owned by the command layer
+  undo:      { past: CampaignCommand[]; future: CampaignCommand[] };  // GM stack mirror of deletionSession
   deletionSession: DeletionSessionState | null;     // INV-4 soft-delete tracking; null until hydrated
 }
 ```
 
 The store also carries the `SessionActions` (`openCampaign`, `restoreBackup`,
-`retryLoad`, `requestDelete`, `undoDelete`, `redoDelete`, `confirmPendingDeletions`,
-`saveNow`, `setActiveMap`) defined alongside the shape in `src/store/index.ts`.
+`retryLoad`, `attachStorage`, `detachStorage`, `flushAutosave`, `dispatch`,
+`addPin`, `requestDelete`, `confirmDelete`, `confirmPendingDeletions`,
+`undoCommand`, `redoCommand`, `saveNow`, `setActiveMap`, `selectPin`) defined
+alongside the shape in `src/store/index.ts`. `dispatch(command)` is the single
+entry for the GM command vocabulary in `src/domain/commands.ts` (`addPin`,
+`movePin`, `updatePin`, `delete`, `restore`; `restorePin` is the inverse of
+move/update and is never dispatched by the UI). Every command applies immutably,
+pushes its inverse on the one GM undo stack, clears redo, marks dirty and arms the
+autosave; Pin edits and soft-deletions share that stack. `addPin` builds the Pin
+with `newPin` and dispatches it; `confirmDelete(target)` soft-deletes and confirms
+in one step for the delete dialog. `undoCommand` and `redoCommand` walk the same
+stack, so undoing a deletion restores the entity and its Event Links. Player Mode
+performs no commands (INV-5).
+
 `setActiveMap` is UI/session state only (pp-00046): it switches the active Map
 through the Viewport Seam without touching the Campaign document, selection,
 dirty state, undo, deletion session or lookup, and never triggers a save or
 autosave. `campaign` mirrors
 `deletionSession.doc` after hydration; saves serialize `documentForSave(session)` so
 unconfirmed deletions never reach disk, and `markSaveSucceeded(session, savedJson)`
-hardens confirmed deletions only when the written bytes match.
+hardens confirmed deletions only when the written bytes match. Hardening retires
+every stack entry that touches a permanently deleted entity and refreshes the
+`undo` mirror, so an earlier edit of a deleted Pin can never throw on undo.
+`status.saving = "failed"` drives the persistent unsaved banner, and the top-bar
+Undo/Redo buttons plus Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y drive the same stack
+(ignored while a text field is focused).
 
 **Authoring flow (normative sequence — every mutation without exception):**
 

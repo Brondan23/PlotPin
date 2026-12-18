@@ -143,7 +143,7 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 
 | Case | Test | Expectation |
 |---|---|---|
-| PB1 | `PB1 is the single keyboard stop for Pins on the Map surface` | one button named "Browse pins"; no per-Pin stop |
+| PB1 | `PB1 is the single keyboard stop for Pins on the Map surface` | one button named "Browse pins" for the Pins, plus the "Add Pin" control (pp-00019); no per-Pin stop |
 | PB2 | `PB2 is offered only while a Map is active` | no proxy without a Map |
 | PB3 | `PB3 steps from the view centre on the first arrow and rings the Pin it lands on` | first arrow asks for the nearest Pin; later ones step from the cursor |
 | PB4 | `PB4 keeps the cursor where it is when no Pin lies in that direction` | a null step does not clear the cursor |
@@ -160,6 +160,8 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 | PB15 | `PB15 announces the next Pin after the pause once the cursor was cleared` | after Escape, a new cursor Pin waits for the debounce again |
 | PB16 | `PB16 moving a press on the Map to the proxy keeps the keys alive after a drag` | mousedown on the Map is default-prevented and focuses the proxy; Escape then clears from the Map |
 | PB17 | `PB17 leaves modified arrow chords alone instead of moving the Pin cursor` | Ctrl/Meta/Alt+Arrow are not consumed by the Pin cursor and reach the guarded seam handler |
+| PB18 | `PB18 pressing Delete while a Pin is focused opens its delete confirmation` | pressing `Delete` (or `Backspace`) on the focused proxy opens the delete confirmation dialog for the cursor Pin, same as the context-menu key |
+| PB19 | `PB19 pressing Delete while a selected Pin is focused opens its delete confirmation for the selected Pin` | pressing `Delete` (or `Backspace`) on the focused proxy opens the delete confirmation for the selected Pin, same as the context-menu key |
 
 ### App shell (`tests/ui/AppPinSelection.test.tsx`)
 
@@ -168,6 +170,54 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 | AX1 | `AX1 echoes a clicked Pin in the inspector and selects it without touching the Campaign` | `ui.selection` set; document, status, undo and deletion session unchanged |
 | AX2 | `AX2 selects the browsed Pin on Enter and clears it on Escape` | Enter selects; Escape clears and restores the inspector placeholder |
 | AX3 | `AX3 ignores a Pin that the Campaign does not contain` | a foreign Pin id never becomes the selection |
+
+### Pin drag and authoring gestures (`tests/viewport/pinDrag.test.ts`, pp-00019)
+
+The seam reports a drag, a double-click and a right-click; the UI decides what they mean.
+
+| Case | Test | Expectation |
+|---|---|---|
+| DR1 | `DR1 a release within the snap distance moves the Pin onto the other Pin` | release within 8 screen px of another Pin reports that Pin as `snappedTo` |
+| DR2 | `DR2 the snap threshold is exactly 8 screen px; beyond it the Pin lands where it is released` | 8 px snaps; 8.5 px does not |
+| DR3 | `DR3 a press that stays put is a click, not a move` | below the drag threshold no commit is reported |
+| DR4 | `DR4 the dragged Pin follows the pointer on the canvas and the map does not pan` | the Pin is drawn at the pointer; the view centre is unchanged |
+| DR5 | `DR5 a double-click on empty Map reports the image position; on a Pin it reports nothing` | empty-Map double-click reports image pixels; on a Pin, nothing |
+| DR6 | `DR6 a right-click reports the Pin under the pointer and where the pointer is` | Pin or null, plus the container point |
+| DR7 | `DR7 an image point maps to its current screen position while a raster is shown` | `imagePointToContainer` uses the live transform |
+| DR8 | `DR8 the click that ends a drag does not pick or deselect` | the click after a drop is swallowed; the next click picks |
+| DR9 | `DR9 a release outside the image lands on the nearest image edge` | off-raster drops clamp to the image bounds on every edge |
+
+### Pin authoring overlays (`tests/ui/PinAuthoring.test.tsx`, pp-00019)
+
+Cases are `AU` (not `PA`, which the persistence path rules already use; MT2 forbids a repeated id).
+
+| Case | Test | Expectation |
+|---|---|---|
+| AU1 | `AU1 a double-click opens the editor and Enter adds the Pin with the typed name and category` | one `addPin` at the clicked point; the new Pin is selected and the Campaign dirty |
+| AU2 | `AU2 Escape in the editor cancels: no Pin is added and nothing is dirtied` | no command, no dirty state |
+| AU3 | `AU3 Enter with a blank name does not add a Pin` | a blank name keeps the editor open and dispatches nothing |
+| AU4 | `AU4 "Add Pin" opens the editor at the centre of the view` | the new Pin lands on the view centre |
+| AU5 | `AU5 the Pin menu toggles player visibility and the change is a command (undoable)` | `playerVisible` is written and undo restores it |
+| AU6 | `AU6 renaming through the menu changes name and category; Escape closes the menu unchanged` | `updatePin` with name and category; Escape dispatches nothing |
+| AU7 | `AU7 the delete dialog lists attached panels and Event Links; Cancel changes nothing` | attached panels and incident links are listed; cancel changes nothing |
+| AU8 | `AU8 confirming a delete removes the Pin and its Event Links, and undo restores both` | confirm soft-deletes; undo restores the Pin and every link |
+| AU9 | `AU9 a finished drag dispatches one move to the snapped position` | one `movePin` at the reported position |
+| AU10 | `AU10 opening the Pin menu moves focus into it, so Escape closes the menu and not the Map` | focus lands on the menu; Escape closes it and leaves the selection alone |
+| AU11 | `AU11 the editor's visibility box writes playerVisible on create and on rename` | checked on create writes `true`; clearing it on rename writes an explicit `false` |
+| AU12 | `AU12 the context-menu key on the Browse pins proxy opens the cursor Pin menu` | ContextMenu and Shift+F10 open the menu for the cursor Pin; Escape closes it |
+| AU13 | `AU13 arrow keys move between items in the Pin menu` | ArrowDown/ArrowUp wrap and Home/End jump among the menuitems |
+
+### Undo/redo controls and save status (`tests/ui/UndoAndSaveStatus.test.tsx`, pp-00019)
+
+The top-bar buttons and Ctrl/Cmd+Z drive the one GM undo stack; the status banner
+keeps a dirty or failed save visible to the GM.
+
+| Case | Test | Expectation |
+|---|---|---|
+| UO1 | `UO1 the Undo and Redo buttons drive the GM stack and reflect what is available` | buttons disable when their stack is empty and apply undo/redo |
+| UO2 | `UO2 Ctrl/Cmd+Z undoes and Ctrl/Cmd+Shift+Z or Ctrl+Y redoes` | Ctrl/Cmd+Z undoes; Ctrl/Cmd+Shift+Z and Ctrl+Y redo |
+| UO3 | `UO3 Ctrl/Cmd+Z inside a text field leaves the GM stack alone` | typing fields keep their own undo |
+| UO4 | `UO4 a failed save shows a persistent alert; a later successful save clears it` | dirty shows status; failed save shows persistent alert; success clears both |
 
 ## Process-level E2E (`tests/e2e/viewport/assetRead.e2e.test.ts`)
 

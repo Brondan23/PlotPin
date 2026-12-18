@@ -239,6 +239,7 @@ describe('session actions', () => {
     // Wrong folder: the hydrated campaign belongs to DIR, never to another path.
     expect(await useAppStore.getState().saveNow('/campaigns/other', storage)).toBe('skipped');
     expect(storage.calls).toEqual([]);
+    expect(useAppStore.getState().status.saving).toBe('idle');
 
     // Recovery surface for another folder: still hydrated campaign DIR, but the
     // store is mid-recovery-decision, so saving is refused outright.

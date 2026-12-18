@@ -4,6 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { createTauriStorageClient } from './storage/TauriStorageClient.js';
 import { createFullImageRasterSource } from './viewport/fullImageRasterSource.js';
 import { App } from './ui/App.js';
+import { useAppStore } from './store/index.js';
 
 /** One storage client for the app session; it performs no work until called. */
 const storage = createTauriStorageClient();
@@ -16,14 +17,38 @@ const rasterSource = createFullImageRasterSource({
   readAsset: storage.readAsset.bind(storage),
 });
 
-/** Quit is a window close: no save, no campaign load, nothing written. */
-const quit = (): void => {
-  void getCurrentWindow()
+/** Close the native application window. */
+const closeWindow = (): void => {
+  getCurrentWindow()
     .close()
     .catch((error: unknown) => {
       console.error('PlotPin could not close the window', error);
     });
 };
+
+/**
+ * Quit saves what is still pending, then closes. If the save fails the window stays
+ * open, so no edit is lost to a close. A recovery surface has nothing pending and
+ * closes at once.
+ */
+const quit = (): void => {
+  void useAppStore
+    .getState()
+    .flushAutosave()
+    .then((clean: boolean) => {
+      if (clean) closeWindow();
+      else console.error('PlotPin kept the window open: the last save did not reach disk.');
+    });
+};
+
+/**
+ * Listen for native window close events (X button) and trigger a graceful quit.
+ * This ensures the autosave flush and window close guard are wired.
+ */
+window.addEventListener('beforeunload', (event) => {
+  event.preventDefault();
+  quit();
+});
 
 const rootElement = document.getElementById('root');
 

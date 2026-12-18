@@ -17,23 +17,45 @@
  * `aria-hidden`; the proxy and the live region carry the meaning.
  */
 import {
+  createContext,
+  useContext,
+  useEffect,
   useRef,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
   type ReactElement,
+  type ReactNode,
 } from 'react';
-import type { Marker, Uuid } from '../store/index.js';
+import type { Marker, Point, Uuid } from '../store/index.js';
 import { createLeafletMapSurface, type MapSurface } from '../viewport/leafletMapSurface.js';
 import type { RasterMapRef, RasterSource } from '../viewport/RasterSource.js';
 import { useLeafletSurface } from './hooks/useLeafletSurface.js';
 import { usePinCursor, cursorDirectionForKey } from './hooks/usePinCursor.js';
+import { usePinGestures, type PinGestures } from './hooks/usePinGestures.js';
 import { useRasterLoading } from './hooks/useRasterLoading.js';
+
+/** Context that exposes the current viewport surface to children (e.g. PinAuthoring). */
+interface ViewportContextValue {
+  readonly surfaceRef: React.RefObject<MapSurface | null>;
+}
+const ViewportContext = createContext<ViewportContextValue | null>(null);
+export const useViewportSurface = (): ViewportContextValue => {
+  const ctx = useContext(ViewportContext);
+  if (ctx === null) throw new Error('useViewportSurface must be used within MapViewport');
+  return ctx;
+};
 
 /** Shown instead of a mounted raster; the detail stays in the console for diagnosis. */
 const READ_FAILURE = "This Map's image could not be read from the Campaign folder.";
 const NO_MARKERS: readonly Marker[] = [];
 const NO_SELECTION: (pinId: Uuid | null) => void = () => undefined;
 const NO_CURSOR_CHANGE: (pinId: Uuid | null) => void = () => undefined;
+const NO_GESTURE: PinGestures = {
+  onCreateAt: () => undefined,
+  onMovePin: () => undefined,
+  onOpenMenu: () => undefined,
+  onDeletePin: () => undefined,
+};
 
 export interface MapViewportProps {
   /** Raster seam supplied by the composition root. */
@@ -52,6 +74,12 @@ export interface MapViewportProps {
   readonly onSelectPin?: (pinId: Uuid | null) => void;
   /** Called whenever the virtual cursor changes (browsing preview). */
   readonly onCursorChange?: (pinId: Uuid | null) => void;
+  /** Pin authoring gestures (pp-00019); a Map with no handlers ignores them. */
+  readonly gestures?: PinGestures;
+  /** Ref the top bar can wire its "Add Pin" button to (places at view centre). */
+  readonly addPinRef?: React.MutableRefObject<(() => void) | null>;
+  /** Overlays drawn over the Map (the inline Pin editor, menus, dialogs). */
+  readonly children?: ReactNode;
   /** Test port; production uses the Leaflet surface. */
   readonly createSurface?: (container: HTMLElement) => MapSurface;
 }
@@ -65,7 +93,10 @@ export function MapViewport({
   selectedPinId = null,
   onSelectPin = NO_SELECTION,
   onCursorChange = NO_CURSOR_CHANGE,
+  gestures = NO_GESTURE,
+  children = null,
   createSurface = createLeafletMapSurface,
+  addPinRef,
 }: MapViewportProps): ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const proxyRef = useRef<HTMLButtonElement | null>(null);
@@ -78,6 +109,22 @@ export function MapViewport({
     proxyRef,
     createSurface,
   });
+  usePinGestures(surfaceRef, gestures, createSurface);
+
+  /** "Add Pin" places a new Pin at the centre of the view, like a double-click there. */
+  const addPinAtCentre = (): void => {
+    const surface = surfaceRef.current;
+    const centre: Point | null = surface?.viewCentre() ?? null;
+    if (surface === null || centre === null) return;
+    const anchor = surface.imagePointToContainer(centre);
+    if (anchor !== null) gestures.onCreateAt(centre, anchor);
+  };
+
+  useEffect(() => {
+    if (addPinRef !== undefined) {
+      addPinRef.current = addPinAtCentre;
+    }
+  }, [addPinAtCentre, addPinRef, gestures]);
 
   // Raster loading: mounted once, cleared on unmount, cleared when map changes
   const { failed } = useRasterLoading(surfaceRef, createSurface, rasterSource, map, basePath, markers);
@@ -91,6 +138,24 @@ export function MapViewport({
     }
     // Other keys are the surface's (zoom, pan) and are handled by the seam itself.
     if (event.target !== proxyRef.current) return;
+    // The delete key (Delete/Backspace) opens the delete confirmation for the active Pin,
+    // same as clicking the "Delete…" context menu item.
+    if (event.key === 'Delete' || event.key === 'Backspace') {
+      const pin = cursor.pin ?? markers.find((marker) => marker.id === selectedPinId) ?? null;
+      if (pin === null) return;
+      event.preventDefault();
+      gestures.onDeletePin(pin);
+      return;
+    }
+    // The context-menu key (Shift+F10 / ContextMenu) opens the active Pin's menu.
+    if (event.key === 'ContextMenu' || (event.key === 'F10' && event.shiftKey)) {
+      const pin = cursor.pin ?? markers.find((marker) => marker.id === selectedPinId) ?? null;
+      const anchor = pin === null ? null : surfaceRef.current?.imagePointToContainer(pin.geometry) ?? null;
+      if (pin === null || anchor === null) return;
+      event.preventDefault();
+      gestures.onOpenMenu(pin, anchor);
+      return;
+    }
     const direction = cursorDirectionForKey(event.key);
     if (
       direction !== null
@@ -131,6 +196,7 @@ export function MapViewport({
           type="button"
           className="map-pin-proxy visually-hidden"
           aria-label="Browse pins"
+          aria-haspopup="menu"
           onClick={() => {
             cursor.enter();
           }}
@@ -138,6 +204,9 @@ export function MapViewport({
           Pins
         </button>
       ) : null}
+      <ViewportContext.Provider value={{ surfaceRef }}>
+        {children}
+      </ViewportContext.Provider>
       <div className="visually-hidden" aria-live="polite" aria-atomic="true">
         {cursor.announcement}
       </div>

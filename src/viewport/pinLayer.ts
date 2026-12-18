@@ -24,11 +24,39 @@ export const FOCUS_RING_COLOR = '#f4f1e8';
 export const FOCUS_MARGIN_PX = 48;
 /** Slack beyond the Pin glyph radius within which a click still picks the Pin. */
 const PICK_TOLERANCE_PX = 4;
+/**
+ * Screen distance at which a dragged Pin jumps onto another Pin (FR-2: 8 px).
+ * A constant, not an option: the frozen interaction must not drift per caller.
+ */
+export const PIN_SNAP_SCREEN_PX = 8;
+/** Screen movement before a press on a Pin counts as a drag rather than a click. */
+const DRAG_THRESHOLD_PX = 3;
 
 /** One step of the virtual Pin cursor. */
 export type PinCursorDirection = 'up' | 'down' | 'left' | 'right';
 
+/** A finished drag of one Pin, in image pixels; `snappedTo` names the Pin it landed on. */
+export interface PinDragCommit {
+  readonly pinId: Uuid;
+  readonly to: Point;
+  readonly snappedTo: Uuid | null;
+}
+
 type PinPickListener = (pin: Marker | null) => void;
+type PinDragListener = (commit: PinDragCommit) => void;
+type PointListener = (position: Point) => void;
+type PinMenuListener = (pin: Marker | null, at: ContainerPoint) => void;
+
+/** A press on a Pin that may turn into a drag. */
+interface PinDrag {
+  readonly pinId: Uuid;
+  /** Where the press landed. */
+  readonly origin: ContainerPoint;
+  /** The pointer's latest position. */
+  pointer: ContainerPoint;
+  /** True once the pointer moved past `DRAG_THRESHOLD_PX`. */
+  moved: boolean;
+}
 
 /** A Pin as the spatial index stores it: its point as a box, plus reading order. */
 type IndexedPin = Marker & {
@@ -46,6 +74,22 @@ function indexEntry(pin: Marker, order: number): IndexedPin {
 
 function distanceSquared(from: Point, to: Point): number {
   return (from.x - to.x) ** 2 + (from.y - to.y) ** 2;
+}
+
+/** Keep a dropped Pin on the image: an off-raster release lands on the nearest edge. */
+function clampToImage(position: Point, pinMap: RasterMapRef): Point {
+  return {
+    x: Math.min(Math.max(position.x, 0), pinMap.imageWidth),
+    y: Math.min(Math.max(position.y, 0), pinMap.imageHeight),
+  };
+}
+
+/** One Pin glyph at a screen position. */
+function drawPin(context: CanvasRenderingContext2D, position: ContainerPoint): void {
+  context.beginPath();
+  context.arc(position.x, position.y, PIN_RADIUS, 0, 2 * Math.PI);
+  context.fill();
+  context.stroke();
 }
 
 /** How much a sideways offset counts against a candidate, per pixel. */
@@ -75,12 +119,19 @@ function directionalCost(
 export function createPinLayer(map: LeafletMap) {
   const index = new RBush<IndexedPin>();
   const pickListeners = new Set<PinPickListener>();
+  const dragListeners = new Set<PinDragListener>();
+  const doubleClickListeners = new Set<PointListener>();
+  const menuListeners = new Set<PinMenuListener>();
   let markerMapId: string | null = null;
   let activeMap: RasterMapRef | null = null;
   let markerCount = 0;
   let canvas: HTMLCanvasElement | null = null;
   /** Ring target. Painted only while it belongs to the active Map's Pin set. */
   let focusedId: Uuid | null = null;
+  /** The press in progress, from mousedown on a Pin until the pointer is released. */
+  let drag: PinDrag | null = null;
+  /** A drop ends with a click on the Map; that click must not pick or deselect. */
+  let swallowNextClick = false;
 
   /** The Map whose Pins are mounted, or null while nothing is on screen. */
   function activePinMap(): RasterMapRef | null {
@@ -135,14 +186,21 @@ export function createPinLayer(map: LeafletMap) {
     context.strokeStyle = '#191c23';
     context.lineWidth = PIN_STROKE_WIDTH;
     visible.sort((a, b) => a.order - b.order);
+    const draggedId = drag?.moved === true ? drag.pinId : null;
     let focused: ContainerPoint | null = null;
     for (const entry of visible) {
       const position = mapPixelToContainerPoint(map, entry.minX, entry.minY, imageHeight);
       if (entry.id === focusedId) focused = position;
-      context.beginPath();
-      context.arc(position.x, position.y, PIN_RADIUS, 0, 2 * Math.PI);
-      context.fill();
-      context.stroke();
+      // A Pin being dragged is drawn at the pointer, once, below.
+      if (entry.id === draggedId) continue;
+      drawPin(context, position);
+    }
+    if (draggedId !== null && drag !== null) {
+      const snapped = snapTarget(draggedId, drag.pointer);
+      const position = snapped === null
+        ? drag.pointer
+        : mapPixelToContainerPoint(map, snapped.geometry.x, snapped.geometry.y, imageHeight);
+      drawPin(context, position);
     }
     if (focused === null) return;
     context.beginPath();
@@ -227,12 +285,111 @@ export function createPinLayer(map: LeafletMap) {
     redraw();
   }
 
+  /** The Pin a dragged Pin snaps to: the nearest one within `PIN_SNAP_SCREEN_PX`, if any. */
+  function snapTarget(draggedId: Uuid, at: ContainerPoint): Marker | null {
+    const pinMap = activePinMap();
+    if (pinMap === null) return null;
+    const { imageHeight } = pinMap;
+    const scale = zoomToScale(map.getZoom());
+    // Reach is a screen distance; convert once so it survives every zoom level.
+    const reach = PIN_SNAP_SCREEN_PX / scale;
+    const centre = containerPointToMapPixel(map, at, imageHeight);
+    const candidates = index.search({
+      minX: centre.x - reach, minY: centre.y - reach,
+      maxX: centre.x + reach, maxY: centre.y + reach,
+    });
+    const reachSquared = PIN_SNAP_SCREEN_PX ** 2;
+    let nearest: Marker | null = null;
+    for (const candidate of candidates) {
+      if (candidate.id === draggedId) continue;
+      const position = mapPixelToContainerPoint(map, candidate.geometry.x, candidate.geometry.y, imageHeight);
+      if (distanceSquared(position, at) > reachSquared) continue;
+      if (nearest === null || distanceSquared(position, at) < distanceSquared(
+        mapPixelToContainerPoint(map, nearest.geometry.x, nearest.geometry.y, imageHeight), at)) {
+        nearest = candidate;
+      }
+    }
+    return nearest;
+  }
+
   const onMapClick = (event: { containerPoint: ContainerPoint }): void => {
+    if (swallowNextClick) {
+      swallowNextClick = false;
+      return;
+    }
     const pin = pick(event.containerPoint);
     for (const listener of pickListeners) listener(pin);
   };
   map.on('click', onMapClick);
   map.on('move zoom resize', redraw);
+
+  const container = map.getContainer();
+  const doc = container.ownerDocument;
+
+  /** A press on a Pin claims the gesture: Leaflet must not pan the Map instead. */
+  const onPointerDown = (event: MouseEvent): void => {
+    swallowNextClick = false;
+    if (event.button !== 0) return;
+    const at = map.mouseEventToContainerPoint(event);
+    const pin = pick(at);
+    if (pin === null) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    drag = { pinId: pin.id, origin: at, pointer: at, moved: false };
+    doc.addEventListener('mousemove', onPointerMove);
+    doc.addEventListener('mouseup', onPointerUp);
+  };
+
+  const onPointerMove = (event: MouseEvent): void => {
+    if (drag === null) return;
+    const pointer = map.mouseEventToContainerPoint(event);
+    if (!drag.moved && distanceSquared(pointer, drag.origin) < DRAG_THRESHOLD_PX ** 2) return;
+    drag.pointer = pointer;
+    drag.moved = true;
+    redraw();
+  };
+
+  const onPointerUp = (event: MouseEvent): void => {
+    const finished = drag;
+    if (finished === null) return;
+    const pointer = map.mouseEventToContainerPoint(event);
+    endDrag();
+    redraw();
+    // A press that never moved is a click; selection handles it.
+    if (!finished.moved) return;
+    swallowNextClick = true;
+    const pinMap = activePinMap();
+    if (pinMap === null) return;
+    const snapped = snapTarget(finished.pinId, pointer);
+    const to: Point = snapped === null
+      ? clampToImage(containerPointToMapPixel(map, pointer, pinMap.imageHeight), pinMap)
+      : { x: snapped.geometry.x, y: snapped.geometry.y };
+    for (const listener of dragListeners) {
+      listener({ pinId: finished.pinId, to, snappedTo: snapped?.id ?? null });
+    }
+  };
+
+  /** Stop tracking the pointer; the drag, if any, is over. Callers redraw if needed. */
+  function endDrag(): void {
+    doc.removeEventListener('mousemove', onPointerMove);
+    doc.removeEventListener('mouseup', onPointerUp);
+    drag = null;
+  }
+
+  /** Create a Pin where the GM double-clicks on empty Map. */
+  const onDoubleClick = (event: { containerPoint: ContainerPoint }): void => {
+    const imageHeight = activeMap?.imageHeight;
+    if (imageHeight === undefined || pick(event.containerPoint) !== null) return;
+    const position = containerPointToMapPixel(map, event.containerPoint, imageHeight);
+    for (const listener of doubleClickListeners) listener(position);
+  };
+  /** Open a Pin's menu where the GM right-clicks it; empty Map reports null. */
+  const onContextMenu = (event: { containerPoint: ContainerPoint }): void => {
+    for (const listener of menuListeners) listener(pick(event.containerPoint), event.containerPoint);
+  };
+  map.on('dblclick', onDoubleClick);
+  map.on('contextmenu', onContextMenu);
+  container.addEventListener('mousedown', onPointerDown, { capture: true });
 
   return {
     setMarkers(mapId: string | null, markers: readonly Marker[]): void {
@@ -249,6 +406,7 @@ export function createPinLayer(map: LeafletMap) {
     },
     clear(): void {
       activeMap = null;
+      endDrag();
       redraw();
     },
     pick,
@@ -259,9 +417,41 @@ export function createPinLayer(map: LeafletMap) {
       pickListeners.add(listener);
       return () => pickListeners.delete(listener);
     },
+    onDrag(listener: PinDragListener): () => void {
+      dragListeners.add(listener);
+      return () => dragListeners.delete(listener);
+    },
+    onDoubleClick(listener: PointListener): () => void {
+      doubleClickListeners.add(listener);
+      return () => doubleClickListeners.delete(listener);
+    },
+    onContextMenu(listener: PinMenuListener): () => void {
+      menuListeners.add(listener);
+      return () => menuListeners.delete(listener);
+    },
+    /** Where an image point sits on screen right now; null while no raster is shown. */
+    imagePointToContainer(position: Point): ContainerPoint | null {
+      const imageHeight = activeMap?.imageHeight;
+      if (imageHeight === undefined) return null;
+      return mapPixelToContainerPoint(map, position.x, position.y, imageHeight);
+    },
+    /** The image point at the centre of the view; null while no raster is shown. */
+    viewCentre(): Point | null {
+      const imageHeight = activeMap?.imageHeight;
+      if (imageHeight === undefined) return null;
+      const size = map.getSize();
+      return containerPointToMapPixel(map, [size.x / 2, size.y / 2], imageHeight);
+    },
     destroy(): void {
+      endDrag();
       map.off('move zoom resize', redraw);
       map.off('click', onMapClick);
+      map.off('dblclick', onDoubleClick);
+      map.off('contextmenu', onContextMenu);
+      container.removeEventListener('mousedown', onPointerDown, { capture: true });
+      dragListeners.clear();
+      doubleClickListeners.clear();
+      menuListeners.clear();
       canvas?.remove();
       canvas = null;
       index.clear();

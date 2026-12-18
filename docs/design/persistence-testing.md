@@ -233,9 +233,9 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | SV17 | an explicit save during an in-flight autosave writes once |
 
 The `error` outcome (SV16) is deliberately resolved, not thrown, so the scheduler's
-re-arm path is not entered for a pipeline bug. When pp-00019 wires the status slice,
-`error` must map to `saving = "failed"` plus the unsaved banner — otherwise a bug would
-be silent instead of loud.
+re-arm path is not entered for a pipeline bug. pp-00019 wires the status slice: a failed
+save maps to `saving = "failed"` plus the persistent unsaved banner (UO4), otherwise a
+bug would be silent instead of loud.
 
 ### 4.10 Process E2E (`tests/e2e/persistence`)
 
@@ -382,7 +382,7 @@ be silent instead of loud.
 | SS8 | a bridge failure is surfaced as a failed load, not a hydrate |
 | SS9 | a loaded outcome keeps the observed lock without enforcing it yet |
 | SS10 | the save path restores unconfirmed deletions and hardens confirmed ones (INV-4) |
-| SS11 | saveNow refuses during a recovery surface and for a foreign folder |
+| SS11 | saveNow refuses during a recovery surface and for a foreign folder; saving returns to idle |
 | SS12 | a recovery decision keeps its observed lock in `status.lock` |
 | SS13 | a safe-mode decision keeps its observed lock in `status.lock` |
 | SS14 | an invalid decision keeps its observed lock in `status.lock` |
@@ -433,3 +433,49 @@ be silent instead of loud.
 | AM3 | switching to the already-active Map is a no-op |
 | AM4 | switching without a hydrated Campaign is a no-op |
 | AM5 | switching never triggers a save or autosave and leaves `dirty` false |
+
+### 4.24 Pin commands (`tests/domain/pinCommands.test.ts`)
+
+Pin authoring is command-shaped like deletion (pp-00019): `applyCommand` in `src/domain/commands.ts` returns the next document and the exact inverse, so create, move, edit and the visibility toggle share the GM undo stack with soft deletion.
+
+| ID | Case |
+|---|---|
+| PC1 | `addPin` appends the Pin; its inverse is the deletion, and apply ∘ inverse restores the document |
+| PC2 | `addPin` rejects a Pin whose id is already in the Campaign |
+| PC3 | `movePin` moves only the geometry; the inverse restores the position |
+| PC4 | `updatePin` renames and recategorizes in place; the inverse restores both |
+| PC5 | setting `playerVisible` persists `true`, and undo keeps a previously absent field absent (S7) |
+| PC6 | hiding a visible Pin writes an explicit `false`; undo restores `true` |
+| PC7 | moving or editing a Pin that is not in the Campaign is rejected |
+| PC8 | apply ∘ inverse = identity for every Pin and every Pin command across F0 seeds |
+
+### 4.25 Pin commands through the store (`tests/store/pinCommands.test.ts`)
+
+Components dispatch commands and never touch the document. The store applies the command, pushes the inverse on the one GM undo stack (mirrored in `undo`), marks the Campaign dirty and arms the 2 s idle autosave, which saves through the INV-4-aware save view.
+
+| ID | Case |
+|---|---|
+| DC1 | `addPin` appends and selects the Pin, records the inverse, marks dirty and saves once after the debounce |
+| DC2 | a moved Pin is restored by undo and moved again by redo |
+| DC3 | a new edit clears the redo stack; a rename and a visibility change survive a save |
+| DC4 | undo after a delete but before any save restores the Pin and its Event Links; the deletion waits on the redo stack |
+| DC5 | edits and deletions undo in the order they happened |
+| DC6 | a failed autosave keeps the Campaign dirty and is retried after the debounce |
+| DC7 | nothing happens and nothing saves while no Campaign is hydrated |
+| DC8 | selecting a Pin or switching Maps never arms an autosave |
+| DC9 | an edit made during an autosave keeps the Campaign dirty until the next save lands |
+| DC10 | a saved deletion retires that Pin's earlier history; undo does not throw and other Pins' edits stay undoable |
+| DC11 | a saved add-then-delete leaves no history entry that could throw on undo |
+| DC12 | `confirmDelete` is the dialog path: undo before save restores, and a successful save hardens it |
+
+### 4.26 Authoring Process E2E (`tests/e2e/authoring/pinCrud.e2e.test.ts`)
+
+The production store (commands, deletion session, saver) runs through the real
+`TauriStorageClient` and the `plotpin-core` probe against real disk, then reloads
+through the production loader. Playwright stays quarantined in the spikes; this
+repo's E2E tier is process-level Vitest.
+
+| ID | Case |
+|---|---|
+| AE1 | create, edit, move, delete, undo, save and reload a Pin through the real core |
+| AE2 | a confirmed deletion is permanent on disk, cascades to its Event Links, and cannot be undone after reload |

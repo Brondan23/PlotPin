@@ -15,6 +15,7 @@ import type { RasterSource } from '../../src/viewport/RasterSource.js';
 import { generateF0 } from '../fixtures/generateF0.js';
 import { must } from '../fixtures/shared.js';
 import { fakeMapSurface } from '../support/fakeMapSurface.js';
+import type { PinGestures } from '../../src/ui/hooks/usePinGestures.js';
 
 const MAP = {
   id: '22222222-2222-4222-8222-222222222222',
@@ -48,7 +49,13 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function renderViewport(options: { pins?: Marker[]; selectedPinId?: string | null; onSelectPin?: (id: string | null) => void } = {}) {
+
+function renderViewport(options: {
+  pins?: Marker[];
+  selectedPinId?: string | null;
+  onSelectPin?: (id: string | null) => void;
+  gestures?: PinGestures;
+} = {}) {
   const fake = fakeMapSurface(options.pins ?? [pin()]);
   const onSelectPin = options.onSelectPin ?? vi.fn();
   const view = render(
@@ -60,6 +67,7 @@ function renderViewport(options: { pins?: Marker[]; selectedPinId?: string | nul
       markers={options.pins ?? [pin()]}
       selectedPinId={options.selectedPinId ?? null}
       onSelectPin={onSelectPin}
+      {...(options.gestures ? { gestures: options.gestures } : {})}
     />,
   );
   const proxy = screen.getByRole('button', { name: 'Browse pins' });
@@ -73,6 +81,9 @@ describe('Browse pins focus proxy', () => {
     const { container } = renderViewport();
     const map = screen.getByLabelText('Map');
 
+    // "Add Pin" lives on the top bar (pp-00019); the Pins themselves still have
+    // exactly one keyboard stop, the Pin browser.
+    expect(within(map).getAllByRole('button', { name: 'Browse pins' })).toHaveLength(1);
     expect(within(map).getAllByRole('button')).toHaveLength(1);
     expect(container.querySelectorAll('[tabindex]')).toHaveLength(0);
   });
@@ -326,5 +337,43 @@ describe('viewport keys from the proxy', () => {
     expect(spies.stepPinCursor).not.toHaveBeenCalled();
     expect(spies.nearestPin).not.toHaveBeenCalled();
     expect(spies.handleKey).toHaveBeenCalledTimes(3);
+  });
+
+  it('PB18 pressing Delete while a Pin is focused opens its delete confirmation for the cursor Pin', () => {
+    const onDeletePin = vi.fn();
+    const { proxy } = renderViewport({
+      gestures: {
+        onDeletePin,
+        onCreateAt: vi.fn(),
+        onMovePin: vi.fn(),
+        onOpenMenu: vi.fn(),
+      },
+    });
+
+    fireEvent.keyDown(proxy, { key: 'ArrowRight' });
+    fireEvent.keyDown(proxy, { key: 'ArrowDown' });
+
+    fireEvent.keyDown(proxy, { key: 'Delete' });
+
+    expect(onDeletePin).toHaveBeenCalledTimes(1);
+    expect(onDeletePin).toHaveBeenCalledWith(expect.objectContaining({ id: 'old-mill' }));
+  });
+
+  it('PB19 pressing Delete while only a selected Pin exists opens its delete confirmation for the selected Pin', () => {
+    const onDeletePin = vi.fn();
+    const { proxy } = renderViewport({
+      selectedPinId: 'old-mill',
+      gestures: {
+        onDeletePin,
+        onCreateAt: vi.fn(),
+        onMovePin: vi.fn(),
+        onOpenMenu: vi.fn(),
+      },
+    });
+
+    fireEvent.keyDown(proxy, { key: 'Delete' });
+
+    expect(onDeletePin).toHaveBeenCalledTimes(1);
+    expect(onDeletePin).toHaveBeenCalledWith(expect.objectContaining({ id: 'old-mill' }));
   });
 });

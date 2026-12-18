@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CampaignDoc } from '../../src/domain/campaign.js';
 import {
-  applyCommand,
+  applyDeletionCommand,
   CommandError,
   type DeletionCommand,
   type DeletionTarget,
@@ -19,7 +19,7 @@ function clone(doc: CampaignDoc): CampaignDoc {
 }
 
 function apply(doc: CampaignDoc, command: DeletionCommand): CampaignDoc {
-  return applyCommand(doc, command).doc;
+  return applyDeletionCommand(doc, command).doc;
 }
 
 function targets(doc: CampaignDoc): readonly DeletionTarget[] {
@@ -34,7 +34,7 @@ describe('soft-delete commands (INV-4)', () => {
     for (let seed = 1; seed <= 12; seed += 1) {
       const original = generateF0(seed);
       for (const target of targets(original)) {
-        const deleted = applyCommand(original, { type: 'delete', target });
+        const deleted = applyDeletionCommand(original, { type: 'delete', target });
         const restored = apply(deleted.doc, deleted.inverse);
         expect(restored, `seed ${String(seed)} / ${target.entity} ${target.id}`).toEqual(original);
       }
@@ -58,7 +58,7 @@ describe('soft-delete commands (INV-4)', () => {
     const pin = doc.markers[0];
     if (pin === undefined) throw new Error('F0 must have a Pin');
 
-    const deleted = applyCommand(doc, { type: 'delete', target: { entity: 'pin', id: pin.id } });
+    const deleted = applyDeletionCommand(doc, { type: 'delete', target: { entity: 'pin', id: pin.id } });
     const restored = apply(deleted.doc, deleted.inverse);
     expect(restored.journalLinks).toEqual(doc.journalLinks);
     expect(restored.markers).toEqual(doc.markers);
@@ -79,7 +79,7 @@ describe('soft-delete commands (INV-4)', () => {
     const panel = doc.panels[0];
     if (panel === undefined) throw new Error('F0 must have a panel');
 
-    const deleted = applyCommand(doc, { type: 'delete', target: { entity: 'panel', id: panel.id } });
+    const deleted = applyDeletionCommand(doc, { type: 'delete', target: { entity: 'panel', id: panel.id } });
     const restored = apply(deleted.doc, deleted.inverse);
     expect(restored).toEqual(doc);
   });
@@ -98,7 +98,7 @@ describe('soft-delete commands (INV-4)', () => {
     });
     const original = clone(doc);
 
-    const deleted = applyCommand(doc, { type: 'delete', target: { entity: 'panel', id: panel.id } });
+    const deleted = applyDeletionCommand(doc, { type: 'delete', target: { entity: 'panel', id: panel.id } });
     expect(deleted.doc.journalLinks.some((link) => link.fromId === panel.id)).toBe(false);
 
     const restored = apply(deleted.doc, deleted.inverse);
@@ -108,7 +108,7 @@ describe('soft-delete commands (INV-4)', () => {
   it('DL7 deleting an entity that is not present is rejected', () => {
     const doc = generateF0();
     expect(() =>
-      applyCommand(doc, {
+      applyDeletionCommand(doc, {
         type: 'delete',
         target: { entity: 'pin', id: '00000000-0000-4000-8000-000000000000' },
       }),
@@ -120,8 +120,8 @@ describe('soft-delete commands (INV-4)', () => {
     const pin = doc.markers[1];
     if (pin === undefined) throw new Error('F0 shape');
 
-    const deleted = applyCommand(doc, { type: 'delete', target: { entity: 'pin', id: pin.id } });
-    const undone = applyCommand(deleted.doc, deleted.inverse);
+    const deleted = applyDeletionCommand(doc, { type: 'delete', target: { entity: 'pin', id: pin.id } });
+    const undone = applyDeletionCommand(deleted.doc, deleted.inverse);
     const redone = apply(undone.doc, undone.inverse);
     expect(redone).toEqual(deleted.doc);
   });

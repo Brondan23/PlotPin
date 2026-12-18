@@ -11,6 +11,9 @@
  * reference, so the document never becomes referentially invalid (S3).
  *
  * Pure domain: imports types only.
+ *
+ * `commands.ts` is the unified entry point; `applyDeletionCommand` is its
+ * delete/restore half, also usable on its own.
  */
 import type {
   CampaignDoc,
@@ -65,7 +68,7 @@ export type DeletionCommand =
   | { readonly type: 'delete'; readonly target: DeletionTarget }
   | { readonly type: 'restore'; readonly record: DeletionRecord };
 
-export interface CommandOutcome {
+export interface DeletionOutcome {
   readonly doc: CampaignDoc;
   /** The command that reverses `command` on `doc`. */
   readonly inverse: DeletionCommand;
@@ -79,8 +82,11 @@ export class CommandError extends Error {
   }
 }
 
-/** Apply `command` and return its inverse. */
-export function applyCommand(doc: CampaignDoc, command: DeletionCommand): CommandOutcome {
+/**
+ * Apply a deletion command and return its inverse. The full command vocabulary
+ * (including Pins) enters through `applyCommand` in `commands.ts`.
+ */
+export function applyDeletionCommand(doc: CampaignDoc, command: DeletionCommand): DeletionOutcome {
   switch (command.type) {
     case 'delete':
       return applyDelete(doc, command.target);
@@ -89,11 +95,11 @@ export function applyCommand(doc: CampaignDoc, command: DeletionCommand): Comman
   }
 }
 
-function applyDelete(doc: CampaignDoc, target: DeletionTarget): CommandOutcome {
+function applyDelete(doc: CampaignDoc, target: DeletionTarget): DeletionOutcome {
   return target.entity === 'pin' ? deletePin(doc, target.id) : deletePanel(doc, target.id);
 }
 
-function deletePin(doc: CampaignDoc, pinId: Uuid): CommandOutcome {
+function deletePin(doc: CampaignDoc, pinId: Uuid): DeletionOutcome {
   const markerIndex = doc.markers.findIndex((marker) => marker.id === pinId);
   const marker = doc.markers[markerIndex];
   if (marker === undefined) {
@@ -118,7 +124,7 @@ function deletePin(doc: CampaignDoc, pinId: Uuid): CommandOutcome {
   };
 }
 
-function deletePanel(doc: CampaignDoc, panelId: Uuid): CommandOutcome {
+function deletePanel(doc: CampaignDoc, panelId: Uuid): DeletionOutcome {
   const panelIndex = doc.panels.findIndex((panel) => panel.id === panelId);
   const panel = doc.panels[panelIndex];
   if (panel === undefined) {
@@ -158,11 +164,11 @@ function deletePanel(doc: CampaignDoc, panelId: Uuid): CommandOutcome {
   };
 }
 
-function applyRestore(doc: CampaignDoc, record: DeletionRecord): CommandOutcome {
+function applyRestore(doc: CampaignDoc, record: DeletionRecord): DeletionOutcome {
   return record.kind === 'pin' ? restorePin(doc, record) : restorePanel(doc, record);
 }
 
-function restorePin(doc: CampaignDoc, record: PinDeletion): CommandOutcome {
+function restorePin(doc: CampaignDoc, record: PinDeletion): DeletionOutcome {
   if (doc.markers.some((marker) => marker.id === record.marker.id)) {
     throw new CommandError(`cannot restore Pin ${record.marker.id}: it is already present`);
   }
@@ -177,7 +183,7 @@ function restorePin(doc: CampaignDoc, record: PinDeletion): CommandOutcome {
   };
 }
 
-function restorePanel(doc: CampaignDoc, record: PanelDeletion): CommandOutcome {
+function restorePanel(doc: CampaignDoc, record: PanelDeletion): DeletionOutcome {
   if (doc.panels.some((panel) => panel.id === record.panel.id)) {
     throw new CommandError(`cannot restore panel ${record.panel.id}: it is already present`);
   }
