@@ -8,8 +8,8 @@ import {
 } from './coordMapper.js';
 import type { RasterMapRef } from './RasterSource.js';
 import {
-  PIN_MAX_CORE_RADIUS,
-  PIN_MAX_GLYPH_RADIUS,
+  PIN_GM_ONLY_CORE_RADIUS,
+  PIN_GM_ONLY_GLYPH_RADIUS,
   PIN_SHADOW_NONE,
   pinVisualFor,
   type PinVisual,
@@ -17,7 +17,8 @@ import {
 
 /** Extra screen pixels around the viewport included in each draw query. */
 const VIEW_PADDING = 64;
-const QUERY_PADDING = VIEW_PADDING + PIN_MAX_GLYPH_RADIUS;
+/** The GM-only variant is the largest glyph, so bounds and picks clear it. */
+const QUERY_PADDING = VIEW_PADDING + PIN_GM_ONLY_GLYPH_RADIUS;
 
 /**
  * Radius of the focus ring drawn around the cursor or selected Pin. It clears
@@ -275,7 +276,7 @@ export function createPinLayer(map: LeafletMap) {
     if (pinMap === null) return null;
     const clicked = containerPointToMapPixel(map, containerPoint, pinMap.imageHeight);
     // Reach is a screen distance; convert once so it survives every zoom level.
-    const reach = (PIN_MAX_CORE_RADIUS + PICK_TOLERANCE_PX) / zoomToScale(map.getZoom());
+    const reach = (PIN_GM_ONLY_CORE_RADIUS + PICK_TOLERANCE_PX) / zoomToScale(map.getZoom());
     const candidates = index.search({
       minX: clicked.x - reach, minY: clicked.y - reach,
       maxX: clicked.x + reach, maxY: clicked.y + reach,

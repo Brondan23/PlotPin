@@ -121,6 +121,12 @@ the shared label directly into a ref'd DOM node, with no React render per pointe
 move. The hollow glyph is echoed redundantly in the tooltip and Pin card via the
 shared visibility label.
 
+*(Amended 2026-12-21, pp-00020: the wireframe's single 22 px neutral-hollow
+glyph is superseded for GM-only Pins only — hidden Pins use the category RGB at
+alpha 0.28 for the hollow core, +2 px radii, and the brighter ring pair above.
+Player-visible Pins keep the frozen tokens, and the wireframe remains historical
+evidence. Technical Specification FR-2 carries the same dated amendment.)*
+
 ### Pin selection: click, virtual cursor, focus ring (pp-00048)
 
 The pp-00006 verdict is implemented behind the seam, so click and keyboard

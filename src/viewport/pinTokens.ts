@@ -82,16 +82,12 @@ export const PIN_HALO_RADIUS = PIN_OUTER_RADIUS + PIN_RING_OUTER_WIDTH / 2 + PIN
 /** Outermost painted radius of a player-visible glyph. */
 export const PIN_GLYPH_RADIUS = PIN_HALO_RADIUS + PIN_RING_HALO_WIDTH / 2;
 
-/** GM-only Pins add 2 px to every radius (~18% larger glyph). */
+/** GM-only Pins add 2 px to every radius (core 9→11, glyph outer 13→15). */
 export const PIN_GM_ONLY_SIZE_DELTA_PX = 2;
 export const PIN_GM_ONLY_CORE_RADIUS = PIN_CORE_RADIUS + PIN_GM_ONLY_SIZE_DELTA_PX;
 export const PIN_GM_ONLY_OUTER_RADIUS = PIN_OUTER_RADIUS + PIN_GM_ONLY_SIZE_DELTA_PX;
 export const PIN_GM_ONLY_HALO_RADIUS = PIN_HALO_RADIUS + PIN_GM_ONLY_SIZE_DELTA_PX;
 export const PIN_GM_ONLY_GLYPH_RADIUS = PIN_GLYPH_RADIUS + PIN_GM_ONLY_SIZE_DELTA_PX;
-
-/** Largest painted glyph radius and core; bounds padding and pick reach clear it. */
-export const PIN_MAX_GLYPH_RADIUS = PIN_GM_ONLY_GLYPH_RADIUS;
-export const PIN_MAX_CORE_RADIUS = PIN_GM_ONLY_CORE_RADIUS;
 
 /** The painted Pin recipe for one Pin. */
 export interface PinVisual {
@@ -116,30 +112,30 @@ export interface PinVisualInput {
 
 type RingRecipe = Omit<PinVisual, 'coreFill'>;
 
-const VISIBLE_RING_RECIPE: RingRecipe = {
-  coreRadius: PIN_CORE_RADIUS,
-  outerRing: PIN_RING_OUTER,
-  outerRingRadius: PIN_OUTER_RADIUS,
+const RING_GEOMETRY = {
   outerRingWidth: PIN_RING_OUTER_WIDTH,
-  haloRing: PIN_RING_HALO,
-  haloRingRadius: PIN_HALO_RADIUS,
   haloRingWidth: PIN_RING_HALO_WIDTH,
   shadowColor: PIN_SHADOW_COLOR,
   shadowBlurPx: PIN_SHADOW_BLUR_PX,
   shadowOffsetYPx: PIN_SHADOW_OFFSET_Y_PX,
+} as const;
+
+const VISIBLE_RING_RECIPE: RingRecipe = {
+  coreRadius: PIN_CORE_RADIUS,
+  outerRing: PIN_RING_OUTER,
+  outerRingRadius: PIN_OUTER_RADIUS,
+  haloRing: PIN_RING_HALO,
+  haloRingRadius: PIN_HALO_RADIUS,
+  ...RING_GEOMETRY,
 };
 
 const GM_ONLY_RING_RECIPE: RingRecipe = {
   coreRadius: PIN_GM_ONLY_CORE_RADIUS,
   outerRing: PIN_GM_ONLY_RING_OUTER,
   outerRingRadius: PIN_GM_ONLY_OUTER_RADIUS,
-  outerRingWidth: PIN_RING_OUTER_WIDTH,
   haloRing: PIN_GM_ONLY_RING_HALO,
   haloRingRadius: PIN_GM_ONLY_HALO_RADIUS,
-  haloRingWidth: PIN_RING_HALO_WIDTH,
-  shadowColor: PIN_SHADOW_COLOR,
-  shadowBlurPx: PIN_SHADOW_BLUR_PX,
-  shadowOffsetYPx: PIN_SHADOW_OFFSET_Y_PX,
+  ...RING_GEOMETRY,
 };
 
 function recipeWith(coreFill: string, ringRecipe: RingRecipe): PinVisual {

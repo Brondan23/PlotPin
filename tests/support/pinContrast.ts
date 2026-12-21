@@ -27,3 +27,29 @@ export function contrastRatio(first: string, second: string): number {
   const darker = Math.min(luminance(first), luminance(second));
   return (brighter + 0.05) / (darker + 0.05);
 }
+
+function hexTuple(hex: string): readonly [number, number, number] {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
+}
+
+function rgbaTuple(rgba: string): readonly [number, number, number, number] {
+  const match = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(rgba);
+  if (match === null) throw new Error(`unexpected rgba token: ${rgba}`);
+  return [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4])];
+}
+
+function hexFrom(tuple: readonly [number, number, number]): string {
+  return `#${tuple.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** Alpha-composite an `rgba(...)` fill over an opaque `#rrggbb` background. */
+export function compositeOver(overlay: string, background: string): string {
+  const [red, green, blue, alpha] = rgbaTuple(overlay);
+  const [bgRed, bgGreen, bgBlue] = hexTuple(background);
+  return hexFrom([
+    Math.round(alpha * red + (1 - alpha) * bgRed),
+    Math.round(alpha * green + (1 - alpha) * bgGreen),
+    Math.round(alpha * blue + (1 - alpha) * bgBlue),
+  ]);
+}

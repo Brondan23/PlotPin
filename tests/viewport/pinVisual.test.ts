@@ -33,7 +33,7 @@ import {
   PIN_SHADOW_OFFSET_Y_PX,
   pinVisualFor,
 } from '../../src/viewport/pinTokens.js';
-import { CONTRAST_SWATCHES, contrastRatio } from '../support/pinContrast.js';
+import { CONTRAST_SWATCHES, compositeOver, contrastRatio } from '../support/pinContrast.js';
 
 const CATEGORIES: readonly MarkerCategory[] = ['location', 'npc', 'quest', 'note'];
 
@@ -115,6 +115,7 @@ describe('Pin visual selection', () => {
 
     const hollowIds = new Set<string>();
     for (const category of CATEGORIES) {
+      expect(PIN_HOLLOW_FILL[category], category).not.toBe(PIN_CATEGORY_FILL[category]);
       for (const playerVisible of [true, false, undefined] as const) {
         const visual = pinVisualFor({ category, playerVisible });
         const hollow = visual.coreFill === PIN_HOLLOW_FILL[category];
@@ -132,7 +133,7 @@ describe('Pin visual selection', () => {
     );
   });
 
-  it('PR4 separates on all three frozen contrast cases with opposite-luminance rings', () => {
+  it('PR4 separates both ring pairs and the hollow core from its filled sibling on all three contrast cases', () => {
     // Both the player-visible and the brighter GM-only ring pair must separate.
     const ringPairs = [
       [PIN_RING_OUTER, PIN_RING_HALO],
@@ -149,6 +150,15 @@ describe('Pin visual selection', () => {
           Math.max(outerContrast, haloContrast),
           `one ring must separate from ${swatch}`,
         ).toBeGreaterThanOrEqual(4.5);
+      }
+      // The tinted hollow composites over terrain; its luminance delta from the
+      // solid category fill keeps "hollow vs filled" legible on every case.
+      for (const category of CATEGORIES) {
+        const hollowOnSwatch = compositeOver(PIN_HOLLOW_FILL[category], swatch);
+        expect(
+          contrastRatio(hollowOnSwatch, PIN_CATEGORY_FILL[category]),
+          `${category} hollow vs filled on ${swatch}`,
+        ).toBeGreaterThanOrEqual(1.4);
       }
     }
   });

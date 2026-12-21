@@ -289,7 +289,7 @@ As v1.0: single raster, pan/zoom 0.1×–4×, `CRS.Simple`, nothing but Leaflet 
 
 As v1.0 (create via double-click, move with 8 px snap, edit, confirm-gated delete, canvas rendering). Additions:
 
-- Every pin editing affordance includes the **visibility toggle** (`playerVisible`), surfaced as hollow-pin styling for GM-only pins in GM Mode (Option B, ratified). Hollow is a *reserved* GM-Mode meaning (hidden-from-players), never decorative; tooltip and pin card echo the visibility state redundantly.
+- Every pin editing affordance includes the **visibility toggle** (`playerVisible`), surfaced as hollow-pin styling for GM-only pins in GM Mode (Option B, ratified). Hollow is a *reserved* GM-Mode meaning (hidden-from-players), never decorative; tooltip and pin card echo the visibility state redundantly. *(Amended 2026-12-21, pp-00020: the wireframe's neutral-hollow 22 px token is superseded for GM-only Pins only — hidden-from-players Pins render the reserved hollow as the Pin's category RGB at alpha 0.28, every radius +2 px, and the ring pair `#3b3b46` outer / `#ffffff` halo. Player-visible Pins keep the frozen `#121215` / `#f0f0f4` tokens and radii; the wireframe remains historical evidence.)*
 - **Pin-Overlap rendering rule remains normatively open** (Iteration 5 backlog) — implement the interim rule "offset + expand on hover" behind a constant so the frozen behavior can swap without redesign.
 
 ### FR-3 Panels — unchanged.

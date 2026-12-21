@@ -189,7 +189,7 @@ without a React render.
 | PR1 | `PR1 uses the frozen double-ring, hollow and category palette tokens` | exact wireframe token hexes, widths, radii, shadow, GM-only tokens and 4-category fill maps |
 | PR2 | `PR2 fills player-visible Pins by category and tint-hollows hidden or unset Pins` | visible Pins get their category fill; `false` and absent (S7) get the category-tinted hollow |
 | PR3 | `PR3 reserves hollow for GM-only Pins and varies rings and size only by visibility` | the only hollow inputs are `playerVisible !== true`; rings and radii change only for hidden Pins, never by category |
-| PR4 | `PR4 separates on all three frozen contrast cases with opposite-luminance rings` | dark/mid-tone/parchment swatches each keep ≥4.5 contrast from one of the ring pair, for both the visible and GM-only ring pairs |
+| PR4 | `PR4 separates both ring pairs and the hollow core from its filled sibling on all three contrast cases` | both ring pairs keep ≥4.5 contrast from one ring on each swatch, and each category's tinted hollow composite keeps ≥1.4 contrast from the solid fill |
 | PR5 | `PR5 paints the frozen double ring: 2 px dark outer ring, 2 px light halo outside it, shadow on the halo` | halo stroke + shadow, then outer ring, then core fill; shadow does not leak |
 | PR6 | `PR6 fills visible Pins by category and tint-hollows hidden or unset Pins` | canvas fills match the four category tokens for visible Pins; hidden/unset use the category-tinted hollow |
 | PR7 | `PR7 paints the same frozen ring recipe and focus ring on every contrast swatch, with a ring separating on each` | same glyph ring recipe across the three swatches, focus ring remains two-tone, and each swatch keeps ≥4.5 contrast from one ring |
@@ -198,23 +198,26 @@ without a React render.
 | PR10 | `PR10 keeps user-facing GM strings free of the word "marker"` | rendered GM tooltip/card/chrome text and accessible labels contain no "marker" |
 | PR11 | `PR11 renders GM-only Pins larger with brighter rings and category-tinted hollow cores` | GM-only/unset glyphs use +2 px radii, the brighter ring pair and the category-tinted hollow; pick reach covers the largest glyph |
 
-### Frozen token review checklist (Wireframe Iteration 4, Screen 5 & 9)
+### Frozen token and GM-only amendment review checklist (Wireframe Iteration 4, Screen 5 & 9)
 
-Review against the frozen wireframe CSS tokens (screenshot comparison is not
-automated in this repo; this checklist plus the PR1–PR11 assertions is the
-recorded visual review):
+Review against the frozen wireframe CSS tokens plus the dated GM-only amendment
+(Technical Specification FR-2 and ADR-002, 2026-12-21; the wireframe remains
+historical evidence). Screenshot comparison is not automated in this repo; the
+player-visible rows match the frozen wireframe tokens, the GM-only rows record
+the post-freeze amendment, and this checklist plus the PR1–PR11 assertions is
+the recorded visual review.
 
-| Surface | Frozen token / value | Implementation | Proof |
+| Surface | Token / value (frozen or amended) | Implementation | Proof |
 |---|---|---|---|
 | Outer ring (player-visible) | `#121215`, 2 px, radius 10 | `PIN_RING_OUTER`, `PIN_OUTER_RADIUS` | PR1, PR5 |
 | Halo ring (player-visible) | `#f0f0f4`, 2 px outside outer, radius 12 | `PIN_RING_HALO`, `PIN_HALO_RADIUS` | PR1, PR5 |
-| GM-only outer ring | `#3b3b46`, 2 px, radius 12 | `PIN_GM_ONLY_RING_OUTER`, `PIN_GM_ONLY_OUTER_RADIUS` | PR1, PR11 |
-| GM-only halo ring | `#ffffff`, 2 px outside outer, radius 14 | `PIN_GM_ONLY_RING_HALO`, `PIN_GM_ONLY_HALO_RADIUS` | PR1, PR11 |
-| GM-only size | +2 px on every radius: core 11, glyph outer 15 | `PIN_GM_ONLY_SIZE_DELTA_PX`, `PIN_GM_ONLY_*_RADIUS` | PR1, PR11 |
+| GM-only outer ring (amended) | `#3b3b46`, 2 px, radius 12 | `PIN_GM_ONLY_RING_OUTER`, `PIN_GM_ONLY_OUTER_RADIUS` | PR1, PR4, PR11 |
+| GM-only halo ring (amended) | `#ffffff`, 2 px outside outer, radius 14 | `PIN_GM_ONLY_RING_HALO`, `PIN_GM_ONLY_HALO_RADIUS` | PR1, PR4, PR11 |
+| GM-only size (amended) | +2 px on every radius: core 11, glyph outer 15 | `PIN_GM_ONLY_SIZE_DELTA_PX`, `PIN_GM_ONLY_*_RADIUS` | PR1, PR11 |
 | Core | location `#4f9ee0`, npc `#e05555`, quest `#e0a02e`, note `#9a5fd0` | `PIN_CATEGORY_FILL` | PR1, PR6 |
-| Reserved hollow | category RGB at alpha 0.28 (`rgba(r,g,b,0.28)`), only for `playerVisible !== true` | `PIN_HOLLOW_FILL`, `PIN_HOLLOW_TINT_ALPHA`, `pinVisualFor` | PR2, PR3, PR6, PR11 |
+| Reserved hollow (amended) | category RGB at alpha 0.28 (`rgba(r,g,b,0.28)`), only for `playerVisible !== true` | `PIN_HOLLOW_FILL`, `PIN_HOLLOW_TINT_ALPHA`, `pinVisualFor` | PR2, PR3, PR4, PR6, PR11 |
 | Shadow | `0 2px 6px rgba(0,0,0,0.5)` on the glyph | `PIN_SHADOW_*` | PR1, PR5 |
-| Contrast cases | dark `#16161a`, mid-tone `#4a5f44`, parchment `#efe3c6` | both ring pairs separate on each | PR4, PR7 |
+| Contrast cases | dark `#16161a`, mid-tone `#4a5f44`, parchment `#efe3c6` | both ring pairs separate on each, and tinted hollow separates from filled core | PR4, PR7 |
 | Focus ring | pp-00006 two-tone casing/ring clears largest halo (outer edge 15) | `FOCUS_RING_CASING`/`COLOR`, radius 18 | PR7, PR11, PK1 |
 | Tooltip | surface `#2c2c33`, border `#3a3a42`, radius 6, 12 px, shadow `0 4px 12px rgba(0,0,0,0.5)` | `.pin-tooltip` in `src/ui/App.css` | PR9, PR10 |
 
