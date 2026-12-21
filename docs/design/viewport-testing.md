@@ -189,7 +189,7 @@ writes the shared label into a ref'd DOM node without a React render.
 | PR4 | `PR4 separates on all three frozen contrast cases with opposite-luminance rings` | dark/mid-tone/parchment swatches each keep ≥4.5 contrast from one of the ring pair |
 | PR5 | `PR5 paints the frozen double ring: 2 px dark outer ring, 2 px light halo outside it, shadow on the halo` | halo stroke + shadow, then outer ring, then core fill; shadow does not leak |
 | PR6 | `PR6 fills visible Pins by category core and hollows hidden or unset Pins` | canvas fills match the four category tokens; hidden/unset are hollow |
-| PR7 | `PR7 renders identical frozen glyphs over the three contrast swatches and keeps the focus ring two-tone` | same glyph recipe on all three cases; focus ring remains the pp-00006 two-tone ring |
+| PR7 | `PR7 paints the same frozen ring recipe and focus ring on every contrast swatch, with a ring separating on each` | same glyph ring recipe across the three swatches, focus ring remains two-tone, and each swatch keeps ≥4.5 contrast from one ring |
 | PR8 | `PR8 reports the hovered Pin at its mapped position and suppresses hover during drag or map movement` | hover reports mapped positions once per Pin; null on leave, drag, and map movement |
 | PR9 | `PR9 echoes "Hidden from players" in the tooltip and the Pin card, matching the hollow glyph` | tooltip and inspector share the visibility label; tooltip hides on leave |
 | PR10 | `PR10 keeps user-facing GM strings free of the word "marker"` | rendered GM tooltip/card/chrome text and accessible labels contain no "marker" |

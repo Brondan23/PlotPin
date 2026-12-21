@@ -341,7 +341,7 @@ describe('frozen Pin renderer (pp-00020)', () => {
     surface.destroy();
   });
 
-  it('PR7 renders identical frozen glyphs over the three contrast swatches and keeps the focus ring two-tone', () => {
+  it('PR7 paints the same frozen ring recipe and focus ring on every contrast swatch, with a ring separating on each', () => {
     const recipes = CONTRAST_SWATCHES.map((swatch) => {
       const { surface, ops } = setup();
       surface.setMarkers(MAP.id, [filledMarker('pin', 400, 300, 'npc', true)]);
