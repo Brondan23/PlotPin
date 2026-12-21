@@ -7,15 +7,22 @@ import {
   zoomToScale,
 } from './coordMapper.js';
 import type { RasterMapRef } from './RasterSource.js';
+import {
+  PIN_CORE_RADIUS,
+  PIN_GLYPH_RADIUS,
+  pinVisualFor,
+  type PinVisual,
+} from './pinTokens.js';
 
 /** Extra screen pixels around the viewport included in each draw query. */
 const VIEW_PADDING = 64;
-const PIN_RADIUS = 5;
-const PIN_STROKE_WIDTH = 2;
-const QUERY_PADDING = VIEW_PADDING + PIN_RADIUS + PIN_STROKE_WIDTH / 2;
+const QUERY_PADDING = VIEW_PADDING + PIN_GLYPH_RADIUS;
 
-/** Radius of the focus ring drawn around the cursor or selected Pin. */
-export const FOCUS_RING_RADIUS = 10;
+/**
+ * Radius of the focus ring drawn around the cursor or selected Pin. It clears
+ * the frozen glyph halo (outermost radius 13) with a small gap.
+ */
+export const FOCUS_RING_RADIUS = 16;
 const FOCUS_RING_WIDTH = 3;
 /** Dark casing first, high-contrast ring on top: visible on any raster tone. */
 export const FOCUS_RING_CASING = '#191c23';
@@ -42,13 +49,21 @@ export interface PinDragCommit {
   readonly snappedTo: Uuid | null;
 }
 
+/** A Pin under the pointer and where its glyph sits in container pixels. */
+export interface PinHover {
+  readonly pin: Marker;
+  readonly at: Point;
+}
+
 type PinPickListener = (pin: Marker | null) => void;
 type PinDragListener = (commit: PinDragCommit) => void;
 type PointListener = (position: Point) => void;
 type PinMenuListener = (pin: Marker | null, at: ContainerPoint) => void;
+type PinHoverListener = (hover: PinHover | null) => void;
 
 /** A press on a Pin that may turn into a drag. */
 interface PinDrag {
+  readonly pin: Marker;
   readonly pinId: Uuid;
   /** Where the press landed. */
   readonly origin: ContainerPoint;
@@ -84,12 +99,32 @@ function clampToImage(position: Point, pinMap: RasterMapRef): Point {
   };
 }
 
-/** One Pin glyph at a screen position. */
-function drawPin(context: CanvasRenderingContext2D, position: ContainerPoint): void {
+/** One frozen Pin glyph at a screen position: halo (with shadow), outer ring, core. */
+function drawPin(context: CanvasRenderingContext2D, position: ContainerPoint, visual: PinVisual): void {
+  // Halo first so its drop shadow lies under the whole glyph, never over the core.
+  context.shadowColor = visual.shadowColor;
+  context.shadowBlur = visual.shadowBlurPx;
+  context.shadowOffsetX = 0;
+  context.shadowOffsetY = visual.shadowOffsetYPx;
   context.beginPath();
-  context.arc(position.x, position.y, PIN_RADIUS, 0, 2 * Math.PI);
-  context.fill();
+  context.arc(position.x, position.y, visual.haloRingRadius, 0, 2 * Math.PI);
+  context.lineWidth = visual.haloRingWidth;
+  context.strokeStyle = visual.haloRing;
   context.stroke();
+  context.shadowColor = 'rgba(0, 0, 0, 0)';
+  context.shadowBlur = 0;
+  context.shadowOffsetY = 0;
+
+  context.beginPath();
+  context.arc(position.x, position.y, visual.outerRingRadius, 0, 2 * Math.PI);
+  context.lineWidth = visual.outerRingWidth;
+  context.strokeStyle = visual.outerRing;
+  context.stroke();
+
+  context.beginPath();
+  context.arc(position.x, position.y, visual.coreRadius, 0, 2 * Math.PI);
+  context.fillStyle = visual.coreFill;
+  context.fill();
 }
 
 /** How much a sideways offset counts against a candidate, per pixel. */
@@ -122,6 +157,7 @@ export function createPinLayer(map: LeafletMap) {
   const dragListeners = new Set<PinDragListener>();
   const doubleClickListeners = new Set<PointListener>();
   const menuListeners = new Set<PinMenuListener>();
+  const hoverListeners = new Set<PinHoverListener>();
   let markerMapId: string | null = null;
   let activeMap: RasterMapRef | null = null;
   let markerCount = 0;
@@ -132,6 +168,17 @@ export function createPinLayer(map: LeafletMap) {
   let drag: PinDrag | null = null;
   /** A drop ends with a click on the Map; that click must not pick or deselect. */
   let swallowNextClick = false;
+  /** The Pin under the pointer; reported only when it changes. */
+  let hovered: PinHover | null = null;
+  /** True between `movestart` and `moveend`, when hover must stay quiet. */
+  let mapMoving = false;
+
+  function reportHover(next: PinHover | null): void {
+    if (next === null && hovered === null) return;
+    if (next !== null && hovered?.pin.id === next.pin.id) return;
+    hovered = next;
+    for (const listener of hoverListeners) listener(next);
+  }
 
   /** The Map whose Pins are mounted, or null while nothing is on screen. */
   function activePinMap(): RasterMapRef | null {
@@ -182,9 +229,6 @@ export function createPinLayer(map: LeafletMap) {
     const visible = index.search({
       minX: topLeft.x, minY: topLeft.y, maxX: bottomRight.x, maxY: bottomRight.y,
     });
-    context.fillStyle = '#d7a64a';
-    context.strokeStyle = '#191c23';
-    context.lineWidth = PIN_STROKE_WIDTH;
     visible.sort((a, b) => a.order - b.order);
     const draggedId = drag?.moved === true ? drag.pinId : null;
     let focused: ContainerPoint | null = null;
@@ -193,14 +237,14 @@ export function createPinLayer(map: LeafletMap) {
       if (entry.id === focusedId) focused = position;
       // A Pin being dragged is drawn at the pointer, once, below.
       if (entry.id === draggedId) continue;
-      drawPin(context, position);
+      drawPin(context, position, pinVisualFor(entry));
     }
     if (draggedId !== null && drag !== null) {
       const snapped = snapTarget(draggedId, drag.pointer);
       const position = snapped === null
         ? drag.pointer
         : mapPixelToContainerPoint(map, snapped.geometry.x, snapped.geometry.y, imageHeight);
-      drawPin(context, position);
+      drawPin(context, position, pinVisualFor(drag.pin));
     }
     if (focused === null) return;
     context.beginPath();
@@ -229,7 +273,7 @@ export function createPinLayer(map: LeafletMap) {
     if (pinMap === null) return null;
     const clicked = containerPointToMapPixel(map, containerPoint, pinMap.imageHeight);
     // Reach is a screen distance; convert once so it survives every zoom level.
-    const reach = (PIN_RADIUS + PICK_TOLERANCE_PX) / zoomToScale(map.getZoom());
+    const reach = (PIN_CORE_RADIUS + PICK_TOLERANCE_PX) / zoomToScale(map.getZoom());
     const candidates = index.search({
       minX: clicked.x - reach, minY: clicked.y - reach,
       maxX: clicked.x + reach, maxY: clicked.y + reach,
@@ -326,6 +370,37 @@ export function createPinLayer(map: LeafletMap) {
   const container = map.getContainer();
   const doc = container.ownerDocument;
 
+  const onMoveStart = (): void => {
+    mapMoving = true;
+    reportHover(null);
+  };
+  const onMoveEnd = (): void => {
+    mapMoving = false;
+  };
+  map.on('movestart', onMoveStart);
+  map.on('moveend', onMoveEnd);
+
+  const onMouseMove = (event: MouseEvent): void => {
+    if (drag !== null || mapMoving) return;
+    const pinMap = activePinMap();
+    if (pinMap === null) {
+      reportHover(null);
+      return;
+    }
+    const pin = pick(map.mouseEventToContainerPoint(event));
+    if (pin === null) {
+      reportHover(null);
+      return;
+    }
+    const at = mapPixelToContainerPoint(map, pin.geometry.x, pin.geometry.y, pinMap.imageHeight);
+    reportHover({ pin, at });
+  };
+  const onMouseLeave = (): void => {
+    reportHover(null);
+  };
+  container.addEventListener('mousemove', onMouseMove);
+  container.addEventListener('mouseleave', onMouseLeave);
+
   /** A press on a Pin claims the gesture: Leaflet must not pan the Map instead. */
   const onPointerDown = (event: MouseEvent): void => {
     swallowNextClick = false;
@@ -335,7 +410,8 @@ export function createPinLayer(map: LeafletMap) {
     if (pin === null) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    drag = { pinId: pin.id, origin: at, pointer: at, moved: false };
+    reportHover(null);
+    drag = { pin, pinId: pin.id, origin: at, pointer: at, moved: false };
     doc.addEventListener('mousemove', onPointerMove);
     doc.addEventListener('mouseup', onPointerUp);
   };
@@ -398,6 +474,7 @@ export function createPinLayer(map: LeafletMap) {
       const entries = markers.filter((marker) => marker.mapId === mapId).map(indexEntry);
       index.load(entries);
       markerCount = entries.length;
+      reportHover(null);
       redraw();
     },
     show(nextMap: RasterMapRef): void {
@@ -407,6 +484,7 @@ export function createPinLayer(map: LeafletMap) {
     clear(): void {
       activeMap = null;
       endDrag();
+      reportHover(null);
       redraw();
     },
     pick,
@@ -416,6 +494,10 @@ export function createPinLayer(map: LeafletMap) {
     onPick(listener: PinPickListener): () => void {
       pickListeners.add(listener);
       return () => pickListeners.delete(listener);
+    },
+    onHover(listener: PinHoverListener): () => void {
+      hoverListeners.add(listener);
+      return () => hoverListeners.delete(listener);
     },
     onDrag(listener: PinDragListener): () => void {
       dragListeners.add(listener);
@@ -445,13 +527,19 @@ export function createPinLayer(map: LeafletMap) {
     destroy(): void {
       endDrag();
       map.off('move zoom resize', redraw);
+      map.off('movestart', onMoveStart);
+      map.off('moveend', onMoveEnd);
       map.off('click', onMapClick);
       map.off('dblclick', onDoubleClick);
       map.off('contextmenu', onContextMenu);
       container.removeEventListener('mousedown', onPointerDown, { capture: true });
+      container.removeEventListener('mousemove', onMouseMove);
+      container.removeEventListener('mouseleave', onMouseLeave);
       dragListeners.clear();
       doubleClickListeners.clear();
       menuListeners.clear();
+      hoverListeners.clear();
+      hovered = null;
       canvas?.remove();
       canvas = null;
       index.clear();

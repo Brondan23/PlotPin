@@ -1,10 +1,10 @@
 # Viewport Seam testing — case matrix (pp-00044)
 
 Traceability for the Viewport Seam's slices: contained raster reads, the
-full-image raster adapter, the Leaflet bridge, the React mount, and Pin
-selection through the canvas layer and the "Browse pins" focus proxy
-(pp-00044, pp-00045, pp-00046, pp-00047, pp-00048). Guarded by MT1/MT2 in
-`tests/meta/case-matrix.test.ts`.
+full-image raster adapter, the Leaflet bridge, the React mount, Pin selection
+through the canvas layer and the "Browse pins" focus proxy, and the frozen Pin
+renderer + hover tooltip (pp-00020, pp-00044, pp-00045, pp-00046, pp-00047,
+pp-00048). Guarded by MT1/MT2 in `tests/meta/case-matrix.test.ts`.
 
 Seams under test (and what they miss):
 
@@ -18,7 +18,9 @@ Seams under test (and what they miss):
 | `ui/MapViewport` (MV, FP) | load/clear ordering, stale-load release, failure surface, frame-path budget | Leaflet internals |
 | `store.selectPin` (PS) | selection is session state; no Campaign mutation, no save | React wiring (covered by AX) |
 | `viewport/pinLayer` (PK) | click pick, virtual cursor stepping, focus ring, pan-into-view | screen-reader output (manual AT pass before alpha) |
+| `viewport/pinTokens` + `viewport/pinLayer` (PR) | frozen double-ring tokens, 4-category palette, reserved hollow semantics, hover report | real GPU rasterization / visual screenshot diff |
 | `ui/MapViewport` focus proxy (PB) | one "Browse pins" stop, key model, live region, ring fallback | real Leaflet hit-testing (covered by PK) |
+| hover tooltip + labels (`tests/ui/pinTooltip.test.tsx`) | visibility echo in tooltip and card, terminology spot check, no React render on hover | real pointer-over-tooltip geometry |
 | `App` selection wiring (AX) | inspector echo, store round trip, no save | styling |
 | process-level E2E (VE) | full path: disk → core → adapter → seam → real layer | Tauri IPC transport only |
 
@@ -170,6 +172,44 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 | AX1 | `AX1 echoes a clicked Pin in the inspector and selects it without touching the Campaign` | `ui.selection` set; document, status, undo and deletion session unchanged |
 | AX2 | `AX2 selects the browsed Pin on Enter and clears it on Escape` | Enter selects; Escape clears and restores the inspector placeholder |
 | AX3 | `AX3 ignores a Pin that the Campaign does not contain` | a foreign Pin id never becomes the selection |
+
+## Frozen Pin renderer and hover tooltip (pp-00020, #17)
+
+`viewport/pinTokens.ts` owns the frozen token values and the one `pinVisualFor`
+decision (category core fill, or the reserved hollow core when a Pin is not
+player-visible). `viewport/pinLayer.ts` paints that recipe on the canvas and
+reports hover through `MapSurface.onPinHover`; `ui/hooks/usePinTooltip.ts`
+writes the shared label into a ref'd DOM node without a React render.
+
+| Case | Test | Expectation |
+|---|---|---|
+| PR1 | `PR1 uses the frozen double-ring, hollow and category palette tokens` | exact wireframe token hexes, widths, shadow and 4-category fill map |
+| PR2 | `PR2 fills player-visible Pins by category and hollows hidden or unset Pins` | visible Pins get their category fill; `false` and absent (S7) hollow |
+| PR3 | `PR3 reserves hollow for GM-only Pins: no category or visibility changes the rings` | the only hollow inputs are `playerVisible !== true`; no extra presentation field can request it |
+| PR4 | `PR4 separates on all three frozen contrast cases with opposite-luminance rings` | dark/mid-tone/parchment swatches each keep ≥4.5 contrast from one of the ring pair |
+| PR5 | `PR5 paints the frozen double ring: 2 px dark outer ring, 2 px light halo outside it, shadow on the halo` | halo stroke + shadow, then outer ring, then core fill; shadow does not leak |
+| PR6 | `PR6 fills visible Pins by category core and hollows hidden or unset Pins` | canvas fills match the four category tokens; hidden/unset are hollow |
+| PR7 | `PR7 renders identical frozen glyphs over the three contrast swatches and keeps the focus ring two-tone` | same glyph recipe on all three cases; focus ring remains the pp-00006 two-tone ring |
+| PR8 | `PR8 reports the hovered Pin at its mapped position and suppresses hover during drag or map movement` | hover reports mapped positions once per Pin; null on leave, drag, and map movement |
+| PR9 | `PR9 echoes "Hidden from players" in the tooltip and the Pin card, matching the hollow glyph` | tooltip and inspector share the visibility label; tooltip hides on leave |
+| PR10 | `PR10 keeps user-facing GM strings free of the word "marker"` | rendered GM tooltip/card/chrome text and accessible labels contain no "marker" |
+
+### Frozen token review checklist (Wireframe Iteration 4, Screen 5 & 9)
+
+Review against the frozen wireframe CSS tokens (screenshot comparison is not
+automated in this repo; this checklist plus the PR1–PR10 assertions is the
+recorded visual review):
+
+| Surface | Frozen token / value | Implementation | Proof |
+|---|---|---|---|
+| Outer ring | `#121215`, 2 px, radius 10 | `PIN_RING_OUTER`, `PIN_OUTER_RADIUS` | PR1, PR5 |
+| Halo ring | `#f0f0f4`, 2 px outside outer, radius 12 | `PIN_RING_HALO`, `PIN_HALO_RADIUS` | PR1, PR5 |
+| Core | location `#4f9ee0`, npc `#e05555`, quest `#e0a02e`, note `#9a5fd0` | `PIN_CATEGORY_FILL` | PR1, PR6 |
+| Reserved hollow | `rgba(255,255,255,0.06)`, only for `playerVisible !== true` | `PIN_CORE_HOLLOW_FILL`, `pinVisualFor` | PR2, PR3, PR6 |
+| Shadow | `0 2px 6px rgba(0,0,0,0.5)` on the glyph | `PIN_SHADOW_*` | PR1, PR5 |
+| Contrast cases | dark `#16161a`, mid-tone `#4a5f44`, parchment `#efe3c6` | ring pair separates on each | PR4, PR7 |
+| Focus ring | pp-00006 two-tone casing/ring clears the halo | `FOCUS_RING_CASING`/`COLOR`, radius 16 | PR7, PK1 |
+| Tooltip | surface `#2c2c33`, border `#3a3a42`, radius 6, 12 px, shadow `0 4px 12px rgba(0,0,0,0.5)` | `.pin-tooltip` in `src/ui/App.css` | PR9, PR10 |
 
 ### Pin drag and authoring gestures (`tests/viewport/pinDrag.test.ts`, pp-00019)
 

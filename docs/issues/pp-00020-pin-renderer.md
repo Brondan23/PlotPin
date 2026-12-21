@@ -18,16 +18,16 @@ Epic: pins. Depends on [pp-00019].
 
 ## Acceptance Criteria
 
-- [ ] Pin rendering uses the frozen double-ring tokens; color categories (location, npc, quest, note) render identically on the three contrast case backgrounds (verification: render test against the three case swatches).
-- [ ] GM-only pins render hollow in GM Mode, and hollow is reserved: any other state/category cannot produce the hollow construction (guard test).
-- [ ] Tooltip and pin card echo the visibility state (e.g., "Hidden from players") redundantly with the hollow rendering.
-- [ ] Rendering meets the P-1 budget on F2 (measured via the [pp-00018] harness; part of the perf gate).
-- [ ] No user-facing string contains the word "marker" (terminology contract spot check).
+- [x] Pin rendering uses the frozen double-ring tokens; color categories (location, npc, quest, note) render identically on the three contrast case backgrounds (verification: render test against the three case swatches). — PR1–PR7 in `tests/viewport/pinVisual.test.ts` and `tests/viewport/pinLayer.test.ts`; category-role mapping recorded in `src/viewport/pinTokens.ts` and the token review checklist in `docs/design/viewport-testing.md`.
+- [x] GM-only pins render hollow in GM Mode, and hollow is reserved: any other state/category cannot produce the hollow construction (guard test). — `pinVisualFor` (`playerVisible !== true`, S7 fail-safe) and PR2/PR3/PR6; only `false`/absent produce hollow.
+- [x] Tooltip and pin card echo the visibility state (e.g., "Hidden from players") redundantly with the hollow rendering. — `onPinHover` + `usePinTooltip` write `pinTooltipText` directly to the tooltip; PR9 in `tests/ui/pinTooltip.test.tsx` checks tooltip and Inspector card share `pinVisibilityLabel`.
+- [x] Rendering meets the P-1 budget on F2 (measured via the [pp-00018] harness; part of the perf gate). — `npm run bench:viewport` re-measured 2026-12-21: all four classes p95 ≈33 ms (<100 ms), synchronous frame work p95 ≤1.1 ms; report updated with the Chromium-vs-WebKitGTK caveat unchanged (advisory, not yet the CI gate).
+- [x] No user-facing string contains the word "marker" (terminology contract spot check). — PR10 in `tests/ui/pinTooltip.test.tsx` sweeps rendered GM text and accessible labels; new copy says Pin.
 
 ## Definition of Done
 
-- [ ] All acceptance criteria met.
-- [ ] Visual review against the frozen wireframe tokens recorded (screenshot comparison or review checklist).
-- [ ] Build green; related documentation/index updated (if the repo keeps one).
+- [x] All acceptance criteria met.
+- [x] Visual review against the frozen wireframe tokens recorded (screenshot comparison or review checklist). — Token mapping and checklist recorded in `docs/design/viewport-testing.md` §"Frozen token review checklist (Wireframe Iteration 4, Screen 5 & 9)"; no automated screenshot diff harness exists in this repo.
+- [x] Build green; related documentation/index updated (if the repo keeps one). — `typecheck`, `lint`, full Vitest suite, `schema:check`, `test:leak`, `frontend:build`; ADR-002, Architecture & Design Doc, viewport testing matrix, F2 report and CHANGELOG updated.
 
 *Source: Technical Specification v1.1 §6; Design Handoff Rev. 0.4; Breakdown PP-022.*

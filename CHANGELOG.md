@@ -2,6 +2,13 @@
 
 Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `AGENTS.md` outrank anything written here.
 
+## 2026-12-21 — Frozen Pin renderer: double-ring palette and reserved hollow (pp-00020, #17, M2)
+
+- Added `src/viewport/pinTokens.ts`: frozen Design Handoff tokens (2 px dark outer ring `#121215`, 2 px light halo `#f0f0f4`, shadow, 4-category fills remapped by role: location `#4f9ee0`, npc `#e05555`, quest `#e0a02e`, note `#9a5fd0`) and one `pinVisualFor` decision. Hollow core `rgba(255,255,255,0.06)` is reserved for GM-only Pins (`playerVisible !== true`, fail-safe S7).
+- `pinLayer` now paints halo (with shadow), outer ring and core per Pin; focus ring radius moves to 16 so the two-tone ring clears the frozen halo. Added `MapSurface.onPinHover` (reported in container pixels; null on leave, drag, map movement) and the GM hover tooltip in `MapViewport`/`usePinTooltip` (direct DOM writes, no React render per pointer move). Shared labels make the tooltip and Inspector card echo visibility redundantly with the hollow glyph.
+- Added PR1–PR10 cases (`tests/viewport/pinVisual.test.ts`, extended `tests/viewport/pinLayer.test.ts`, new `tests/ui/pinTooltip.test.tsx`) and documented them with a frozen-token review checklist in `docs/design/viewport-testing.md`; amended ADR-002 and the Architecture & Design Doc seam notes. No Player Mode, projection, schema, persistence or Rust changes.
+- Re-ran `npm run bench:viewport` after the renderer change: all classes p95 ≈33 ms on F2 (synchronous frame work p95 ≤1.1 ms), verdict unchanged (advisory green, Chromium caveat kept); `docs/perf/f2-viewport-report.json` and `docs/perf/F2-VIEWPORT-REPORT.md` updated.
+
 ## 2026-12-17 — F2 frame-path proof and advisory browser report (pp-00049, #84, M2)
 
 - Added `npm run bench:viewport`: drives the production `MapViewport`, Leaflet surface and contained raster read in headless Chromium on the F2 fixture, through the binding thermal-drift protocol. It reports input-to-frame p50/p95/max/mean, the synchronous frame work per interaction, and frame-path counters (store notifications, JSON parse/stringify, React commits, raster reads, object URLs, settles, `moveend`s and canvas Pin draws). A positive control must move every probed counter before a zero is accepted.

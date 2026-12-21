@@ -285,6 +285,14 @@ null) plus the container point, and `imagePointToContainer(position)` /
 `viewCentre()` place an overlay or the "Add Pin" action. The UI turns each
 gesture into a command; the seam only reports.
 
+Pin rendering and hover (pp-00020) stay behind the same surface: the canvas
+paints the frozen double-ring palette (`viewport/pinTokens.ts`), with a hollow
+core reserved for Pins not visible to players in GM Mode (Option B), and
+`onPinHover(listener)` reports the Pin under the pointer plus its container
+position (null on leave, drag or Map movement) so the UI can show the hover
+tooltip without a React render per pointer move. Player Mode never reads this
+layer; it renders only from the projection.
+
 ### 5.4 `.bak` rotation — precise semantics (D15 hardened)
 
 Rotation semantics are normative in **Technical Specification §5.4**. Implementation
@@ -384,9 +392,10 @@ The only React re-renders caused by the map are on `moveend`-derived, throttled 
 
 ### 5.6 Canvas marker layer
 
-The pp-00047 slice provides the neutral canvas renderer and its bounds index. The
-frozen Pin styling and hit-testing/selection described below remain downstream
-work; see ADR-002 for the implemented subset.
+The pp-00047 slice provides the canvas renderer and its bounds index; pp-00048
+adds hit-testing/selection through the same seam; pp-00020 paints the frozen Pin
+styling (double-ring palette, reserved hollow for GM-only Pins) and hover
+reporting. See ADR-002 for the seam interface detail.
 
 - One `<canvas>` overlay, redrawn on: Leaflet `move` (if visible bounds changed), zoom end, marker-set change. Redraw is **bounds-windowed**: only markers intersecting the padded viewport rect are drawn (typical F2 view: <50 draws).
 - Spatial index: RBush rebuilt lazily (dirty-flag) after marker add/remove/move — O(log n) hit-test, O(n) rebuild at 500 markers is <2 ms.

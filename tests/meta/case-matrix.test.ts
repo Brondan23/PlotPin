@@ -50,11 +50,13 @@ const MATRIX_DOCS: readonly MatrixDoc[] = [
     minimum: leakMatrixFloor(),
   },
   {
-    // 113 documented rows for the Viewport Seam and the F2 frame-path proof (pp-00044,
-    // pp-00046, pp-00047, pp-00048, pp-00049). The floor below is deliberately lower.
+    // 151 documented rows for the Viewport Seam, the frozen Pin renderer and the
+    // F2 frame-path proof (pp-00044, pp-00046, pp-00047, pp-00048, pp-00049, pp-00020).
+    // The floor below is deliberately one lower than the current count, so deleting a
+    // case row without its test fails MT2.
     path: join(REPO_ROOT, 'docs/design/viewport-testing.md'),
     label: 'viewport',
-    minimum: 98,
+    minimum: 150,
   },
 ];
 

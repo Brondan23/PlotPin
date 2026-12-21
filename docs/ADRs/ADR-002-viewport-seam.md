@@ -97,14 +97,25 @@ outside `viewport/` does zoom arithmetic:
   remains the only supported path into Leaflet for the rest of the app. There is no
   lint gate for this yet; it is a contract, reviewed in PR review.
 
-### Neutral Pin renderer (pp-00047)
+### Pin renderer: neutral to frozen (pp-00047, pp-00020)
 
 The surface owns one non-interactive, `aria-hidden` canvas. It receives the
 active Map's Pin snapshot through `setMarkers(mapId, markers)`, independently of
 raster loading. An RBush of image-pixel positions is rebuilt when the snapshot
-changes; a padded viewport query limits the Pins painted on each redraw. The canvas
-uses one neutral filled glyph for every Pin. Frozen double-ring, category palette,
-and hollow visibility treatment remain with the later Pin styling work (#17).
+changes; a padded viewport query limits the Pins painted on each redraw.
+
+`viewport/pinTokens.ts` owns the frozen Design Handoff tokens and `pinVisualFor`:
+a 2 px dark outer ring (`#121215`), a 2 px light halo (`#f0f0f4`) outside it, the
+four category core fills, and the drop shadow. A hollow core
+(`rgba(255,255,255,0.06)`) is **reserved** for Pins not visible to players in GM
+Mode (`playerVisible !== true`, fail-safe S7); no category or presentation state
+selects it. `pinLayer.ts` paints halo (with shadow), outer ring, then core, and
+reports hover through `MapSurface.onPinHover(listener)` as the Pin under the
+pointer plus its current container position (null on leave, while dragging, or
+between `movestart` and `moveend`). The UI shows the GM hover tooltip by writing
+the shared label directly into a ref'd DOM node, with no React render per pointer
+move. The hollow glyph is echoed redundantly in the tooltip and Pin card via the
+shared visibility label.
 
 ### Pin selection: click, virtual cursor, focus ring (pp-00048)
 

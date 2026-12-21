@@ -34,6 +34,7 @@ export function fakeMapSurface(cursorScript: readonly Marker[] = []) {
     onPinDrag: vi.fn<(listener: (commit: PinDragCommit) => void) => () => void>(() => () => undefined),
     onDoubleClick: vi.fn<(listener: (position: Point) => void) => () => void>(() => () => undefined),
     onContextMenu: vi.fn<(listener: (pin: Marker | null, at: Point) => void) => () => void>(() => () => undefined),
+    onPinHover: vi.fn<(listener: (hover: unknown) => void) => () => void>(() => () => undefined),
     imagePointToContainer: vi.fn((position: Point): Point => ({ x: position.x, y: position.y })),
     viewCentre: vi.fn((): Point => FAKE_VIEW_CENTRE),
   };

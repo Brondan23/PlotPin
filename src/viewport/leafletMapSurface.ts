@@ -34,7 +34,12 @@ import {
 import 'leaflet/dist/leaflet.css';
 import type { Marker, Point, Uuid } from '../domain/campaign.js';
 import type { LoadedRaster, RasterMapRef } from './RasterSource.js';
-import { createPinLayer, type PinCursorDirection, type PinDragCommit } from './pinLayer.js';
+import {
+  createPinLayer,
+  type PinCursorDirection,
+  type PinDragCommit,
+  type PinHover,
+} from './pinLayer.js';
 import {
   KEY_PAN_DELTA_PX,
   KEY_ZOOM_STEP,
@@ -48,6 +53,8 @@ import {
 
 /** Direction of one virtual-cursor step; part of the bridge's vocabulary. */
 export type { PinCursorDirection } from './pinLayer.js';
+/** The Pin under the pointer and its container position; null when none. */
+export type { PinHover } from './pinLayer.js';
 
 /** Imperative handle the React shell drives instead of re-rendering Leaflet. */
 export interface MapSurface {
@@ -108,6 +115,12 @@ export interface MapSurface {
    * pointer's container position. Returns the unsubscribe function.
    */
   onContextMenu(listener: (pin: Marker | null, at: Point) => void): () => void;
+  /**
+   * Report the Pin under the pointer (null when it leaves the Map or a Pin, or
+   * while the Map moves or a Pin drag is in progress). Returns the unsubscribe
+   * function. Feeds the GM-only hover tooltip without touching React state.
+   */
+  onPinHover(listener: (hover: PinHover | null) => void): () => void;
   /** Where an image point sits on screen right now; null while no raster is shown. */
   imagePointToContainer(position: Point): Point | null;
   /** The image point at the centre of the view; null while no raster is shown. */
@@ -265,6 +278,10 @@ export function createLeafletMapSurface(
 
     onContextMenu(listener) {
       return pinLayer.onContextMenu(listener);
+    },
+
+    onPinHover(listener) {
+      return pinLayer.onHover(listener);
     },
 
     imagePointToContainer(position) {

@@ -125,6 +125,26 @@ body {
   inset: 0;
 }
 
+/* Hover tooltip over the Pin canvas; pointer-events stay on the Map below. */
+.pin-tooltip {
+  position: absolute;
+  z-index: 460;
+  transform: translate(-50%, -130%);
+  padding: 5px 10px;
+  background: #2c2c33;
+  border: 1px solid #3a3a42;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+
+.pin-tooltip[hidden] {
+  display: none;
+}
+
 /* The single keyboard stop for Pins (pp-00048). Over the Map, above its canvas. */
 .map-pin-proxy {
   position: absolute;
