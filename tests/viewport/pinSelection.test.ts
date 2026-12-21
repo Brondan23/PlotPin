@@ -220,8 +220,8 @@ describe('click pick', () => {
     const picked: Array<string | null> = [];
     surface.onPinPick((pin) => picked.push(pin?.id ?? null));
 
-    clickAt(surface, 304, 303); // 5 px from the Pin: inside the 9 px reach
-    clickAt(surface, 316, 300); // 16 px away: empty map
+    clickAt(surface, 304, 303); // 5 px from the Pin: inside its 15 px reach
+    clickAt(surface, 316, 300); // 16 px away: beyond the reach, empty map
     clickAt(surface, 10, 10);
 
     expect(picked).toEqual(['pin', null, null]);

@@ -33,16 +33,21 @@ within the hardware note below.
 | Protocol | 25 warm-up runs per class (discarded), then 3 interleaved passes × 30 samples per class (90 measured per class) |
 | Sample | dispatch → two painted frames (`requestAnimationFrame`×2), as in the G4 spike |
 | Production code | `MapViewport`, `createLeafletMapSurface`, `createFullImageRasterSource`, `CoordMapper`, `pinLayer`, run from a production bundle of the bench page (React and Leaflet minified, via the bench's own Vite config in `tests/perf/browser/`) |
+| Renderer | Frozen double-ring palette (pp-00020), including the larger brighter-ring GM-only variant: three `arc` passes per Pin (halo, outer ring, core) |
 | Host | CachyOS (reference host), recorded as `os=` in the hardware note |
+
+Re-measured 2026-12-21 after the pp-00020 frozen Pin renderer (including the
+GM-only larger/brighter variant) replaced the neutral single-glyph renderer.
+The advisory verdict and WebKitGTK caveat are unchanged.
 
 ### Input-to-frame latency (ms)
 
 | Class | n | p50 | p95 | max | mean | Budget p95 | Result |
 |---|---|---|---|---|---|---|---|
-| pan | 90 | 33.200 | 33.655 | 33.800 | 33.219 | < 100 | pass |
-| zoom | 90 | 33.300 | 33.500 | 33.600 | 33.296 | < 100 | pass |
-| marker-add | 90 | 32.300 | 33.255 | 33.800 | 32.379 | < 100 | pass |
-| marker-drag | 90 | 32.300 | 33.110 | 33.400 | 32.308 | < 100 | pass |
+| pan | 90 | 33.300 | 33.555 | 33.700 | 33.246 | < 100 | pass |
+| zoom | 90 | 33.300 | 33.500 | 33.600 | 33.301 | < 100 | pass |
+| marker-add | 90 | 32.350 | 33.055 | 33.500 | 32.362 | < 100 | pass |
+| marker-drag | 90 | 32.500 | 32.955 | 33.300 | 32.448 | < 100 | pass |
 
 Every class sits on the two-frame floor (about 33 ms at 60 Hz). The floor is the
 measurement's, not the viewport's: see the synchronous-work table below.
@@ -54,10 +59,10 @@ before any frame is painted. This is the JavaScript cost of the frame path itsel
 
 | Class | p50 | p95 | max | mean |
 |---|---|---|---|---|
-| pan | 0.500 | 0.700 | 0.900 | 0.496 |
-| zoom | 0.300 | 0.600 | 0.900 | 0.303 |
-| marker-add | 0.700 | 1.155 | 1.300 | 0.711 |
-| marker-drag | 0.700 | 1.100 | 1.700 | 0.730 |
+| pan | 0.600 | 0.800 | 1.100 | 0.607 |
+| zoom | 0.450 | 0.655 | 1.600 | 0.476 |
+| marker-add | 0.800 | 1.000 | 1.300 | 0.763 |
+| marker-drag | 0.700 | 1.100 | 1.500 | 0.701 |
 
 ## Frame-path counters
 
@@ -72,12 +77,17 @@ event fire and nothing else happened; see the positive control below.
 | Raster reads / object URLs created | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 | `CoordMapper.settle` | 90 | 90 | — | — |
 | Leaflet `moveend` | 90 | 90 | — | — |
-| Canvas Pin draws (`arc`) | 4545 (≈50 per sample) | 12780 (≈142 per sample) | 4680 (≈52 per sample) | 4680 (≈52 per sample) |
+| Canvas Pin draws (`arc`, 3 per Pin) | 13635 (≈152 per sample) | 38340 (≈426 per sample) | 14040 (≈156 per sample) | 14040 (≈156 per sample) |
 
 - `settle` equals `moveend` and both equal the sample count: one settled-view refresh
   per completed move, none per frame (ADR-002, pp-00045).
 - Pins are really painted on every sample (the canvas draws the windowed Pins), so the
   zero work counters are not the result of a view with nothing on screen.
+- The frozen renderer (pp-00020) paints three `arc` passes per Pin (halo ring, dark
+  outer ring, core), so the arc counter triples from the pp-00049 neutral-glyph
+  baseline (4545 pan / 12780 zoom / 4680 add / 4680 drag). Each glyph still averages
+  ≈50 per pan sample and ≈142 per zoom sample, and synchronous frame work stays
+  under 2 ms p95.
 - Zoom samples draw about 2.8× the Pins of pan samples. The probe counts draws, not
   redraws, so the split between redraws and visible Pin count is not broken out here.
 

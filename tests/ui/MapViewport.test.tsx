@@ -422,7 +422,8 @@ describe('MapViewport frame path (pp-00045)', () => {
         activeSurface.leaflet.fire('move');
       }
 
-      expect(context.arc).toHaveBeenCalledTimes(500);
+      // Each redraw paints the frozen triple: halo ring, outer ring and core.
+      expect(context.arc).toHaveBeenCalledTimes(500 * 3);
       expect(settle.mock.calls.length).toBe(settleCallsAfterShow);
       expect(commits).toHaveLength(0);
       expect(storeListener).not.toHaveBeenCalled();

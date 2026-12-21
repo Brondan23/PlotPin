@@ -32,6 +32,7 @@ import type { RasterMapRef, RasterSource } from '../viewport/RasterSource.js';
 import { useLeafletSurface } from './hooks/useLeafletSurface.js';
 import { usePinCursor, cursorDirectionForKey } from './hooks/usePinCursor.js';
 import { usePinGestures, type PinGestures } from './hooks/usePinGestures.js';
+import { usePinTooltip } from './hooks/usePinTooltip.js';
 import { useRasterLoading } from './hooks/useRasterLoading.js';
 
 /** Context that exposes the current viewport surface to children (e.g. PinAuthoring). */
@@ -100,6 +101,7 @@ export function MapViewport({
 }: MapViewportProps): ReactElement {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const proxyRef = useRef<HTMLButtonElement | null>(null);
+  const tooltipRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useLeafletSurface(createSurface, containerRef);
   const cursor = usePinCursor(surfaceRef, {
     markers,
@@ -110,6 +112,7 @@ export function MapViewport({
     createSurface,
   });
   usePinGestures(surfaceRef, gestures, createSurface);
+  usePinTooltip(surfaceRef, tooltipRef, createSurface);
 
   /** "Add Pin" places a new Pin at the centre of the view, like a double-click there. */
   const addPinAtCentre = (): void => {
@@ -190,6 +193,7 @@ export function MapViewport({
   return (
     <section className="map-surface" aria-label="Map" onKeyDown={onKeyDown}>
       <div ref={containerRef} className="map-surface-canvas" onMouseDown={onMouseDown} />
+      <div ref={tooltipRef} className="pin-tooltip" aria-hidden="true" hidden />
       {map !== null ? (
         <button
           ref={proxyRef}
