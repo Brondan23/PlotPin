@@ -33,20 +33,21 @@ within the hardware note below.
 | Protocol | 25 warm-up runs per class (discarded), then 3 interleaved passes × 30 samples per class (90 measured per class) |
 | Sample | dispatch → two painted frames (`requestAnimationFrame`×2), as in the G4 spike |
 | Production code | `MapViewport`, `createLeafletMapSurface`, `createFullImageRasterSource`, `CoordMapper`, `pinLayer`, run from a production bundle of the bench page (React and Leaflet minified, via the bench's own Vite config in `tests/perf/browser/`) |
-| Renderer | Frozen double-ring palette (pp-00020): three `arc` passes per Pin (halo, outer ring, core) |
+| Renderer | Frozen double-ring palette (pp-00020), including the larger brighter-ring GM-only variant: three `arc` passes per Pin (halo, outer ring, core) |
 | Host | CachyOS (reference host), recorded as `os=` in the hardware note |
 
-Re-measured 2026-12-21 after the pp-00020 frozen Pin renderer replaced the neutral
-single-glyph renderer. The advisory verdict and WebKitGTK caveat are unchanged.
+Re-measured 2026-12-21 after the pp-00020 frozen Pin renderer (including the
+GM-only larger/brighter variant) replaced the neutral single-glyph renderer.
+The advisory verdict and WebKitGTK caveat are unchanged.
 
 ### Input-to-frame latency (ms)
 
 | Class | n | p50 | p95 | max | mean | Budget p95 | Result |
 |---|---|---|---|---|---|---|---|
-| pan | 90 | 33.200 | 33.555 | 33.700 | 33.264 | < 100 | pass |
-| zoom | 90 | 33.300 | 33.500 | 33.900 | 33.304 | < 100 | pass |
-| marker-add | 90 | 32.400 | 33.100 | 33.500 | 32.454 | < 100 | pass |
-| marker-drag | 90 | 32.500 | 33.000 | 33.100 | 32.472 | < 100 | pass |
+| pan | 90 | 33.300 | 33.555 | 33.700 | 33.246 | < 100 | pass |
+| zoom | 90 | 33.300 | 33.500 | 33.600 | 33.301 | < 100 | pass |
+| marker-add | 90 | 32.350 | 33.055 | 33.500 | 32.362 | < 100 | pass |
+| marker-drag | 90 | 32.500 | 32.955 | 33.300 | 32.448 | < 100 | pass |
 
 Every class sits on the two-frame floor (about 33 ms at 60 Hz). The floor is the
 measurement's, not the viewport's: see the synchronous-work table below.
@@ -58,10 +59,10 @@ before any frame is painted. This is the JavaScript cost of the frame path itsel
 
 | Class | p50 | p95 | max | mean |
 |---|---|---|---|---|
-| pan | 0.500 | 0.800 | 1.000 | 0.524 |
-| zoom | 0.400 | 0.810 | 1.800 | 0.440 |
-| marker-add | 0.650 | 1.100 | 2.000 | 0.694 |
-| marker-drag | 0.600 | 1.100 | 1.700 | 0.644 |
+| pan | 0.600 | 0.800 | 1.100 | 0.607 |
+| zoom | 0.450 | 0.655 | 1.600 | 0.476 |
+| marker-add | 0.800 | 1.000 | 1.300 | 0.763 |
+| marker-drag | 0.700 | 1.100 | 1.500 | 0.701 |
 
 ## Frame-path counters
 

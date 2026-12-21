@@ -3,7 +3,7 @@ vi.hoisted(() => {
   class FakeWebKitCSSMatrix { m11 = 1; }
   (globalThis as { WebKitCSSMatrix?: unknown }).WebKitCSSMatrix = FakeWebKitCSSMatrix;
 });
-import { imageOverlay } from 'leaflet';
+import { imageOverlay, point } from 'leaflet';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Marker, MarkerCategory } from '../../src/domain/campaign.js';
 import { createLeafletMapSurface } from '../../src/viewport/leafletMapSurface.js';
@@ -14,9 +14,15 @@ import {
 } from '../../src/viewport/pinLayer.js';
 import {
   PIN_CATEGORY_FILL,
-  PIN_CORE_HOLLOW_FILL,
   PIN_CORE_RADIUS,
+  PIN_GM_ONLY_CORE_RADIUS,
+  PIN_GM_ONLY_GLYPH_RADIUS,
+  PIN_GM_ONLY_HALO_RADIUS,
+  PIN_GM_ONLY_OUTER_RADIUS,
+  PIN_GM_ONLY_RING_HALO,
+  PIN_GM_ONLY_RING_OUTER,
   PIN_HALO_RADIUS,
+  PIN_HOLLOW_FILL,
   PIN_OUTER_RADIUS,
   PIN_RING_HALO,
   PIN_RING_OUTER,
@@ -206,11 +212,11 @@ describe('canvas Pin layer', () => {
     const { surface, ops } = setup();
     surface.setMarkers(MAP.id, [
       marker('inside', 400, 300),
-      marker('edge', -76, 300),
-      marker('outside', -78, 300),
+      marker('edge', -78, 300),
+      marker('outside', -80, 300),
       marker('other-map', 400, 300, 'map-b'),
     ]);
-    expect(coreFills(ops).map((op) => op.x)).toEqual([400, -76]);
+    expect(coreFills(ops).map((op) => op.x)).toEqual([400, -78]);
     surface.destroy();
   });
 
@@ -319,7 +325,7 @@ describe('frozen Pin renderer (pp-00020)', () => {
     surface.destroy();
   });
 
-  it('PR6 fills visible Pins by category core and hollows hidden or unset Pins', () => {
+  it('PR6 fills visible Pins by category and tint-hollows hidden or unset Pins', () => {
     const { surface, ops } = setup();
     surface.setMarkers(MAP.id, [
       filledMarker('loc', 100, 300, 'location', true),
@@ -335,8 +341,8 @@ describe('frozen Pin renderer (pp-00020)', () => {
       [140, PIN_CATEGORY_FILL.npc],
       [180, PIN_CATEGORY_FILL.quest],
       [220, PIN_CATEGORY_FILL.note],
-      [260, PIN_CORE_HOLLOW_FILL],
-      [300, PIN_CORE_HOLLOW_FILL],
+      [260, PIN_HOLLOW_FILL.quest],
+      [300, PIN_HOLLOW_FILL.note],
     ]);
     surface.destroy();
   });
@@ -359,7 +365,7 @@ describe('frozen Pin renderer (pp-00020)', () => {
       expect(glyphFill?.fillStyle).toBe(PIN_CATEGORY_FILL.npc);
       expect(focusRings.map((op) => op.strokeStyle)).toEqual([FOCUS_RING_CASING, FOCUS_RING_COLOR]);
       // Focus is a separate two-tone ring, never a hollow core on a visible Pin.
-      expect(coreFills(ops).some((op) => op.fillStyle === PIN_CORE_HOLLOW_FILL)).toBe(false);
+      expect(coreFills(ops).some((op) => op.fillStyle === PIN_HOLLOW_FILL.npc)).toBe(false);
       // The frozen double ring separates from the swatch: one ring is always high-contrast.
       const [halo, outer] = glyphRings;
       expect(outer?.strokeStyle).toBe(PIN_RING_OUTER);
@@ -422,6 +428,36 @@ describe('frozen Pin renderer (pp-00020)', () => {
     container.dispatchEvent(new MouseEvent('mouseleave'));
     expect(events.at(-1)).toBeNull();
     unsubscribe();
+    surface.destroy();
+  });
+
+  it('PR11 renders GM-only Pins larger with brighter rings and category-tinted hollow cores', () => {
+    const { surface, ops } = setup();
+    surface.setMarkers(MAP.id, [
+      filledMarker('hidden-loc', 100, 300, 'location', false),
+      filledMarker('hidden-npc', 200, 300, 'npc', false),
+      { ...marker('unset-quest', 300, 300), category: 'quest' },
+    ]);
+
+    expect(coreFills(ops).map((op) => [op.x, op.radius, op.fillStyle])).toEqual([
+      [100, PIN_GM_ONLY_CORE_RADIUS, PIN_HOLLOW_FILL.location],
+      [200, PIN_GM_ONLY_CORE_RADIUS, PIN_HOLLOW_FILL.npc],
+      [300, PIN_GM_ONLY_CORE_RADIUS, PIN_HOLLOW_FILL.quest],
+    ]);
+    expect(glyphStrokes(ops).map((op) => [op.x, op.radius, op.strokeStyle, op.lineWidth])).toEqual([
+      [100, PIN_GM_ONLY_HALO_RADIUS, PIN_GM_ONLY_RING_HALO, 2],
+      [100, PIN_GM_ONLY_OUTER_RADIUS, PIN_GM_ONLY_RING_OUTER, 2],
+      [200, PIN_GM_ONLY_HALO_RADIUS, PIN_GM_ONLY_RING_HALO, 2],
+      [200, PIN_GM_ONLY_OUTER_RADIUS, PIN_GM_ONLY_RING_OUTER, 2],
+      [300, PIN_GM_ONLY_HALO_RADIUS, PIN_GM_ONLY_RING_HALO, 2],
+      [300, PIN_GM_ONLY_OUTER_RADIUS, PIN_GM_ONLY_RING_OUTER, 2],
+    ]);
+    // The focus ring clears the largest (GM-only) glyph, and picking reaches it.
+    expect(PIN_GM_ONLY_GLYPH_RADIUS).toBeLessThan(FOCUS_RING_RADIUS);
+    const picks: Array<string | null> = [];
+    surface.onPinPick((pin) => picks.push(pin?.id ?? null));
+    surface.leaflet.fire('click', { containerPoint: point(114, 300) });
+    expect(picks).toEqual(['hidden-loc']);
     surface.destroy();
   });
 });

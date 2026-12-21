@@ -8,8 +8,8 @@ import {
 } from './coordMapper.js';
 import type { RasterMapRef } from './RasterSource.js';
 import {
-  PIN_CORE_RADIUS,
-  PIN_GLYPH_RADIUS,
+  PIN_MAX_CORE_RADIUS,
+  PIN_MAX_GLYPH_RADIUS,
   PIN_SHADOW_NONE,
   pinVisualFor,
   type PinVisual,
@@ -17,20 +17,20 @@ import {
 
 /** Extra screen pixels around the viewport included in each draw query. */
 const VIEW_PADDING = 64;
-const QUERY_PADDING = VIEW_PADDING + PIN_GLYPH_RADIUS;
+const QUERY_PADDING = VIEW_PADDING + PIN_MAX_GLYPH_RADIUS;
 
 /**
  * Radius of the focus ring drawn around the cursor or selected Pin. It clears
- * the frozen glyph halo (outermost radius 13) with a small gap.
+ * the largest (GM-only) glyph halo with a small gap.
  */
-export const FOCUS_RING_RADIUS = 16;
+export const FOCUS_RING_RADIUS = 18;
 const FOCUS_RING_WIDTH = 3;
 /** Dark casing first, high-contrast ring on top: visible on any raster tone. */
 export const FOCUS_RING_CASING = '#191c23';
 export const FOCUS_RING_COLOR = '#f4f1e8';
 /** Screen pixels kept clear around a focused Pin when it is panned into view. */
 export const FOCUS_MARGIN_PX = 48;
-/** Slack beyond the Pin glyph radius within which a click still picks the Pin. */
+/** Slack beyond the largest (GM-only) Pin core radius within which a click still picks it. */
 const PICK_TOLERANCE_PX = 4;
 /**
  * Screen distance at which a dragged Pin jumps onto another Pin (FR-2: 8 px).
@@ -275,7 +275,7 @@ export function createPinLayer(map: LeafletMap) {
     if (pinMap === null) return null;
     const clicked = containerPointToMapPixel(map, containerPoint, pinMap.imageHeight);
     // Reach is a screen distance; convert once so it survives every zoom level.
-    const reach = (PIN_CORE_RADIUS + PICK_TOLERANCE_PX) / zoomToScale(map.getZoom());
+    const reach = (PIN_MAX_CORE_RADIUS + PICK_TOLERANCE_PX) / zoomToScale(map.getZoom());
     const candidates = index.search({
       minX: clicked.x - reach, minY: clicked.y - reach,
       maxX: clicked.x + reach, maxY: clicked.y + reach,
