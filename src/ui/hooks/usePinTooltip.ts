@@ -19,9 +19,12 @@ export function usePinTooltip(
     const surface = surfaceRef.current;
     const tooltip = tooltipRef.current;
     if (surface === null || tooltip === null) return undefined;
+    const hide = () => {
+      tooltip.hidden = true;
+    };
     const unsubscribe = surface.onPinHover((hover) => {
       if (hover === null) {
-        tooltip.hidden = true;
+        hide();
         return;
       }
       tooltip.textContent = pinTooltipText(hover.pin);
@@ -31,7 +34,7 @@ export function usePinTooltip(
     });
     return () => {
       unsubscribe();
-      tooltip.hidden = true;
+      hide();
     };
   }, [surfaceRef, tooltipRef, createSurface]);
 }

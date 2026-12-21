@@ -10,6 +10,7 @@ import type { RasterMapRef } from './RasterSource.js';
 import {
   PIN_CORE_RADIUS,
   PIN_GLYPH_RADIUS,
+  PIN_SHADOW_NONE,
   pinVisualFor,
   type PinVisual,
 } from './pinTokens.js';
@@ -111,8 +112,9 @@ function drawPin(context: CanvasRenderingContext2D, position: ContainerPoint, vi
   context.lineWidth = visual.haloRingWidth;
   context.strokeStyle = visual.haloRing;
   context.stroke();
-  context.shadowColor = 'rgba(0, 0, 0, 0)';
+  context.shadowColor = PIN_SHADOW_NONE;
   context.shadowBlur = 0;
+  context.shadowOffsetX = 0;
   context.shadowOffsetY = 0;
 
   context.beginPath();

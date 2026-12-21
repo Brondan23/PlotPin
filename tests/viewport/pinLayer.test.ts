@@ -26,6 +26,7 @@ import {
 } from '../../src/viewport/pinTokens.js';
 import type { LoadedRaster, RasterMapRef } from '../../src/viewport/RasterSource.js';
 import { generateF2 } from '../fixtures/generateF2.js';
+import { CONTRAST_SWATCHES, contrastRatio } from '../support/pinContrast.js';
 
 const MAP: RasterMapRef = {
   id: 'map-a',
@@ -34,9 +35,6 @@ const MAP: RasterMapRef = {
   imageHeight: 600,
   initialView: { x: 400, y: 300, zoom: 1 },
 };
-
-/** Wireframe Screen 5 contrast cases: dark, mid-tone, parchment. */
-const CONTRAST_SWATCHES = ['#16161a', '#4a5f44', '#efe3c6'] as const;
 
 function marker(id: string, x: number, y: number, mapId = MAP.id): Marker {
   return {
@@ -180,24 +178,6 @@ function setup(mapRef: RasterMapRef = MAP, width = 800, height = 600) {
   };
   surface.show(raster, mapRef);
   return { context, ops, container, surface };
-}
-
-function channel(value: number): number {
-  const normalized = value / 255;
-  return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
-}
-
-function luminance(hex: string): number {
-  const value = Number.parseInt(hex.slice(1), 16);
-  return 0.2126 * channel((value >> 16) & 0xff)
-    + 0.7152 * channel((value >> 8) & 0xff)
-    + 0.0722 * channel(value & 0xff);
-}
-
-function contrastRatio(first: string, second: string): number {
-  const brighter = Math.max(luminance(first), luminance(second));
-  const darker = Math.min(luminance(first), luminance(second));
-  return (brighter + 0.05) / (darker + 0.05);
 }
 
 const coreFills = (ops: readonly DrawnOp[]): DrawnOp[] =>

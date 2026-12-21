@@ -28,6 +28,8 @@ export const PIN_RING_HALO_WIDTH = 2;
 /** Hollow core fill (Wireframe `.pin.hollow`), reserved for hidden-from-players Pins. */
 export const PIN_CORE_HOLLOW_FILL = 'rgba(255,255,255,0.06)';
 export const PIN_SHADOW_COLOR = 'rgba(0,0,0,0.5)';
+/** Canvas reset after the halo pass; matches CanvasRenderingContext2D's default. */
+export const PIN_SHADOW_NONE = 'rgba(0, 0, 0, 0)';
 export const PIN_SHADOW_BLUR_PX = 6;
 export const PIN_SHADOW_OFFSET_Y_PX = 2;
 
@@ -50,11 +52,10 @@ export const PIN_HALO_RADIUS = PIN_OUTER_RADIUS + PIN_RING_OUTER_WIDTH / 2 + PIN
 /** Outermost painted radius; also the bounds padding for the viewport query. */
 export const PIN_GLYPH_RADIUS = PIN_HALO_RADIUS + PIN_RING_HALO_WIDTH / 2;
 
-/** The painted Pin recipe for one Pin. Filled vs hollow is the only branch. */
+/** The painted Pin recipe for one Pin. The rings and shadow never vary. */
 export interface PinVisual {
   readonly coreFill: string;
   readonly coreRadius: number;
-  readonly hollow: boolean;
   readonly outerRing: string;
   readonly outerRingRadius: number;
   readonly outerRingWidth: number;
@@ -72,21 +73,32 @@ export interface PinVisualInput {
   readonly playerVisible?: boolean | undefined;
 }
 
+const RING_RECIPE = {
+  coreRadius: PIN_CORE_RADIUS,
+  outerRing: PIN_RING_OUTER,
+  outerRingRadius: PIN_OUTER_RADIUS,
+  outerRingWidth: PIN_RING_OUTER_WIDTH,
+  haloRing: PIN_RING_HALO,
+  haloRingRadius: PIN_HALO_RADIUS,
+  haloRingWidth: PIN_RING_HALO_WIDTH,
+  shadowColor: PIN_SHADOW_COLOR,
+  shadowBlurPx: PIN_SHADOW_BLUR_PX,
+  shadowOffsetYPx: PIN_SHADOW_OFFSET_Y_PX,
+} as const;
+
+function recipeWith(coreFill: string): PinVisual {
+  return { coreFill, ...RING_RECIPE };
+}
+
+const VISIBLE_RECIPES: Readonly<Record<MarkerCategory, PinVisual>> = {
+  location: recipeWith(PIN_CATEGORY_FILL.location),
+  npc: recipeWith(PIN_CATEGORY_FILL.npc),
+  quest: recipeWith(PIN_CATEGORY_FILL.quest),
+  note: recipeWith(PIN_CATEGORY_FILL.note),
+};
+const HOLLOW_RECIPE = recipeWith(PIN_CORE_HOLLOW_FILL);
+
 /** The frozen glyph recipe for a Pin; GM-only Pins (or unset, S7) are hollow. */
 export function pinVisualFor(pin: PinVisualInput): PinVisual {
-  const hollow = pin.playerVisible !== true;
-  return {
-    coreFill: hollow ? PIN_CORE_HOLLOW_FILL : PIN_CATEGORY_FILL[pin.category],
-    coreRadius: PIN_CORE_RADIUS,
-    hollow,
-    outerRing: PIN_RING_OUTER,
-    outerRingRadius: PIN_OUTER_RADIUS,
-    outerRingWidth: PIN_RING_OUTER_WIDTH,
-    haloRing: PIN_RING_HALO,
-    haloRingRadius: PIN_HALO_RADIUS,
-    haloRingWidth: PIN_RING_HALO_WIDTH,
-    shadowColor: PIN_SHADOW_COLOR,
-    shadowBlurPx: PIN_SHADOW_BLUR_PX,
-    shadowOffsetYPx: PIN_SHADOW_OFFSET_Y_PX,
-  };
+  return pin.playerVisible !== true ? HOLLOW_RECIPE : VISIBLE_RECIPES[pin.category];
 }

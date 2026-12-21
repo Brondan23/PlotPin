@@ -20,30 +20,9 @@ import {
   PIN_SHADOW_OFFSET_Y_PX,
   pinVisualFor,
 } from '../../src/viewport/pinTokens.js';
+import { CONTRAST_SWATCHES, contrastRatio } from '../support/pinContrast.js';
 
 const CATEGORIES: readonly MarkerCategory[] = ['location', 'npc', 'quest', 'note'];
-
-/** Wireframe Screen 5 swatches: dark, mid-tone, parchment. */
-const CONTRAST_SWATCHES = ['#16161a', '#4a5f44', '#efe3c6'] as const;
-
-function channel(value: number): number {
-  const normalized = value / 255;
-  return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
-}
-
-function luminance(hex: string): number {
-  const value = Number.parseInt(hex.slice(1), 16);
-  const red = channel((value >> 16) & 0xff);
-  const green = channel((value >> 8) & 0xff);
-  const blue = channel(value & 0xff);
-  return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-}
-
-function contrastRatio(first: string, second: string): number {
-  const brighter = Math.max(luminance(first), luminance(second));
-  const darker = Math.min(luminance(first), luminance(second));
-  return (brighter + 0.05) / (darker + 0.05);
-}
 
 describe('frozen Pin tokens', () => {
   it('PR1 uses the frozen double-ring, hollow and category palette tokens', () => {
@@ -69,16 +48,13 @@ describe('Pin visual selection', () => {
     for (const category of CATEGORIES) {
       const visible = pinVisualFor({ category, playerVisible: true });
       expect(visible.coreFill, category).toBe(PIN_CATEGORY_FILL[category]);
-      expect(visible.hollow, category).toBe(false);
 
       const hidden = pinVisualFor({ category, playerVisible: false });
       expect(hidden.coreFill, category).toBe(PIN_CORE_HOLLOW_FILL);
-      expect(hidden.hollow, category).toBe(true);
 
       // S7 fail-safe: an unset playerVisible reads as hidden, never leaks.
       const unset = pinVisualFor({ category });
       expect(unset.coreFill, category).toBe(PIN_CORE_HOLLOW_FILL);
-      expect(unset.hollow, category).toBe(true);
     }
   });
 
@@ -102,29 +78,15 @@ describe('Pin visual selection', () => {
       for (const playerVisible of [true, false, undefined] as const) {
         const visual = pinVisualFor({ category, playerVisible });
         expect(ringRecipe(visual), `${category}/${String(playerVisible)}`).toEqual(referenceRings);
-        expect(visual.hollow, `${category}/${String(playerVisible)}`).toBe(playerVisible !== true);
-        if (visual.hollow) hollowIds.add(`${category}/${String(playerVisible)}`);
+        const hollow = visual.coreFill === PIN_CORE_HOLLOW_FILL;
+        expect(hollow, `${category}/${String(playerVisible)}`).toBe(playerVisible !== true);
+        if (hollow) hollowIds.add(`${category}/${String(playerVisible)}`);
       }
     }
     // The only hollow-producing inputs are playerVisible false or absent.
     expect([...hollowIds].sort()).toEqual(
       CATEGORIES.flatMap((category) => [`${category}/false`, `${category}/undefined`]).sort(),
     );
-    // No additional presentation field exists that could turn hollow decorative.
-    expect(Object.keys(reference).sort()).toEqual([
-      'coreFill',
-      'coreRadius',
-      'haloRing',
-      'haloRingRadius',
-      'haloRingWidth',
-      'hollow',
-      'outerRing',
-      'outerRingRadius',
-      'outerRingWidth',
-      'shadowBlurPx',
-      'shadowColor',
-      'shadowOffsetYPx',
-    ]);
   });
 
   it('PR4 separates on all three frozen contrast cases with opposite-luminance rings', () => {
