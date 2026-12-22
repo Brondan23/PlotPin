@@ -1,5 +1,11 @@
 import { useCallback, useMemo, useEffect, useRef, useState, type ReactElement } from 'react';
-import { useAppStore, type Marker, type SessionStorage, type Uuid } from '../store/index.js';
+import {
+  createPanelAssetPort,
+  useAppStore,
+  type Marker,
+  type SessionStorage,
+  type Uuid,
+} from '../store/index.js';
 import type { RasterSource } from '../viewport/RasterSource.js';
 import { Inspector } from './Inspector.js';
 import { MapViewport } from './MapViewport.js';
@@ -44,7 +50,16 @@ export function App({
   const activeMapId = useAppStore((state) => state.ui.activeMapId);
   const [browsedPinId, setBrowsedPinId] = useState<Uuid | null>(null);
   const [authoring, setAuthoring] = useState<Authoring | null>(null);
+  const [panelFocusToken, setPanelFocusToken] = useState(0);
   const addPinRef = useRef<(() => void) | null>(null);
+  const assetPort = useMemo(
+    () =>
+      createPanelAssetPort({
+        storage,
+        getDir: () => useAppStore.getState().status.dir,
+      }),
+    [storage],
+  );
   // Forget the cursor and any open Pin overlay when the active Map changes: they
   // belong to the Map that was on screen.
   useEffect(() => {
@@ -109,6 +124,11 @@ export function App({
   }, []);
   const onBrowsePinChange = useCallback((pinId: Uuid | null) => {
     setBrowsedPinId(pinId);
+  }, []);
+  const onOpenPanels = useCallback((pinId: Uuid) => {
+    useAppStore.getState().selectPin(pinId);
+    setBrowsedPinId(null);
+    setPanelFocusToken((value) => value + 1);
   }, []);
   const browsedPin = useAppStore(
     (state) =>
@@ -215,12 +235,17 @@ export function App({
             gestures={gestures}
             addPinRef={addPinRef}
           >
-            <PinAuthoring campaign={campaign} authoring={authoring} onChange={setAuthoring} />
+            <PinAuthoring
+              campaign={campaign}
+              authoring={authoring}
+              onChange={setAuthoring}
+              onOpenPanels={onOpenPanels}
+            />
           </MapViewport>
 
           <aside className="inspector" aria-label="Inspector">
             {hasCampaign ? (
-              <Inspector pin={inspectorPin} />
+              <Inspector pin={inspectorPin} assetPort={assetPort} focusToken={panelFocusToken} />
             ) : (
               <OpenCampaignPanel storage={storage} />
             )}

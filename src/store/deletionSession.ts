@@ -150,6 +150,17 @@ function entitiesOf(command: CampaignCommand): readonly string[] {
       return [command.pinId];
     case 'restorePin':
       return [command.pin.id];
+    case 'addPanel':
+      return command.attachToPinId === undefined
+        ? [command.panel.id]
+        : [command.panel.id, command.attachToPinId];
+    case 'updatePanel':
+      return [command.panelId];
+    case 'restorePanel':
+      return [command.panel.id];
+    case 'attachPanelToPin':
+    case 'detachPanelFromPin':
+      return [command.pinId, command.panelId];
   }
 }
 

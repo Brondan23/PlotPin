@@ -10,7 +10,7 @@ Seams under test (and what they miss):
 
 | Seam | Catches | Misses |
 |---|---|---|
-| `plotpin_core::read_asset` (AR) | containment, symlink escapes, media proof, base64 envelope | Tauri IPC transport |
+| `plotpin_core::read_asset` / `attach_asset` (AR) | containment, symlink escapes, media proof, base64 envelope, name sanitization, collision-free asset copy | Tauri IPC transport |
 | `TauriStorageClient.readAsset` (RA) | payload shape, base64 decoding, typed failures | real core behaviour (stubbed `invoke`) |
 | `viewport/fullImageRasterSource` (RS) | declared-bounds contract, one read, URL lifecycle | real disk or IPC |
 | `viewport/coordMapper` (CM) | scale↔zoom math, pixel→CRS.Simple, settle cache | DOM/Leaflet rendering |
@@ -24,7 +24,7 @@ Seams under test (and what they miss):
 | `App` selection wiring (AX) | inspector echo, store round trip, no save | styling |
 | process-level E2E (VE) | full path: disk → core → adapter → seam → real layer | Tauri IPC transport only |
 
-## Asset containment and read (`src-tauri/core/src/asset.rs`)
+## Asset containment, read and attach (`src-tauri/core/src/asset.rs`)
 
 | Case | Test | Expectation |
 |---|---|---|
@@ -41,6 +41,13 @@ Seams under test (and what they miss):
 | AR11 | `asset::tests::ar11_rejects_an_unusable_campaign_folder` | non-directory campaign folder rejected |
 | AR12 | `asset::tests::ar12_base64_matches_known_vectors` | envelope encoding matches RFC 4648 |
 | AR13 | `asset::tests::ar13_response_carries_the_media_type_and_encoded_bytes` | IPC payload keeps media type + bytes |
+| AR14 | `asset::tests::ar14_attach_copies_png_jpeg_and_webp_under_assets_and_reads_back` | copied PNG/JPEG/WebP assets sit under `assets/` and read back with their media type and bytes |
+| AR15 | `asset::tests::ar15_attach_never_overwrites_an_existing_asset` | two copies of the same name get distinct paths and both files remain |
+| AR16 | `asset::tests::ar16_attach_sanitizes_hostile_file_names` | traversal and Windows-style names cannot escape `assets/` |
+| AR17 | `asset::tests::ar17_attach_rejects_bad_payloads_and_unsupported_types` | invalid base64, empty payloads, signature mismatch and unsupported extensions are rejected |
+| AR18 | `asset::tests::ar18_attach_rejects_an_assets_folder_that_escapes_through_a_symlink` | a symlinked `assets/` outside the Campaign folder is rejected without writes |
+| AR19 | `asset::tests::ar19_attach_rejects_an_unusable_campaign_folder` | non-directory campaign folders are rejected |
+| AR20 | `asset::tests::ar20_attached_asset_survives_moving_the_campaign_folder` | the relative path resolves after the Campaign folder is renamed |
 
 ## Storage adapter (`tests/storage/TauriStorageClient.readAsset.test.ts`)
 

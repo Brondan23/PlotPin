@@ -13,6 +13,7 @@ const storage: SessionStorage = {
   load: () => Promise.reject(new Error('App must not load on mount')),
   restoreBackup: () => Promise.reject(new Error('App must not restore on mount')),
   readAsset: () => Promise.reject(new Error('App must not read assets on mount')),
+  attachAsset: () => Promise.reject(new Error('App must not copy assets on mount')),
 };
 
 /** No Campaign is hydrated here, so the viewport must never ask for a raster. */

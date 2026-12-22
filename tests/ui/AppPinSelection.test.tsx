@@ -29,6 +29,7 @@ const guardedStorage: SessionStorage = {
   load: () => Promise.reject(new Error('Selecting a Pin must not load')),
   restoreBackup: () => Promise.reject(new Error('Selecting a Pin must not restore')),
   readAsset: () => Promise.reject(new Error('Selecting a Pin must not read assets')),
+  attachAsset: () => Promise.reject(new Error('Selecting a Pin must not copy assets')),
 };
 
 const rasterSource: RasterSource = { kind: 'single-image', load: () => new Promise(() => undefined) };

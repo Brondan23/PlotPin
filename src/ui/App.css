@@ -106,7 +106,7 @@ body {
 .workspace {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) 20rem;
+  grid-template-columns: minmax(0, 1fr) 25rem;
   min-height: 0;
 }
 
@@ -197,7 +197,9 @@ body {
 }
 
 .inspector {
+  min-width: 0;
   padding: 1.25rem;
+  overflow-y: auto;
   background: var(--surface-1);
   border-left: 1px solid var(--line);
 }
@@ -560,4 +562,318 @@ body {
   background: #3a1f22;
   border-bottom-color: #a14b4b;
   color: #f0b4b4;
+}
+
+/* Panel workspace and editor (pp-00021). */
+.panel-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+
+.panel-workspace-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.panel-workspace-title {
+  margin: 0;
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.panel-new-button,
+.panel-action-button,
+.panel-list-action,
+.panel-mode-button,
+.panel-delete-button {
+  padding: 0.35rem 0.65rem;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.panel-new-button,
+.panel-action-button {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.panel-new-button:hover,
+.panel-action-button:hover:not(:disabled),
+.panel-mode-button[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--surface-0);
+}
+
+.panel-action-button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.panel-delete-button {
+  border-color: #a14b4b;
+  color: #f0b4b4;
+}
+
+.panel-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.panel-list-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.45rem 0.55rem;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 0.35rem;
+}
+
+.panel-list-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.9rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.panel-attach-existing {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.panel-attach-existing .panel-editor-field {
+  flex: 1;
+}
+
+.panel-editor-region {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.panel-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 0.4rem;
+}
+
+.panel-editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.panel-editor-input,
+.panel-editor-textarea {
+  padding: 0.45rem 0.55rem;
+  background: var(--surface-0);
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+  color: var(--text-strong);
+  font: inherit;
+  font-size: 0.9rem;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+.panel-editor-textarea {
+  min-height: 12rem;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  line-height: 1.45;
+}
+
+.panel-editor-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.panel-editor-mode {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.panel-attach {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0.35rem 0.65rem;
+  border: 1px dashed var(--line);
+  border-radius: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+
+.panel-attach:hover,
+.panel-attach:focus-within {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.panel-editor-error {
+  margin: 0;
+  color: #f0b4b4;
+  font-size: 0.82rem;
+}
+
+.panel-editor-preview {
+  min-height: 6rem;
+  padding: 0.65rem 0.75rem;
+  background: var(--surface-0);
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+}
+
+.panel-editor-footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.panel-editor-input:focus-visible,
+.panel-editor-textarea:focus-visible,
+.panel-new-button:focus-visible,
+.panel-action-button:focus-visible,
+.panel-list-action:focus-visible,
+.panel-mode-button:focus-visible,
+.panel-delete-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.panel-delete-dialog {
+  padding: 0.9rem;
+  background: var(--surface-1);
+  border: 1px solid #a14b4b;
+  border-radius: 0.45rem;
+}
+
+.panel-delete-title {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+}
+
+.panel-delete-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+/* Scoped styles for sanitized panel markdown (no global tag rules). */
+.panel-markdown {
+  color: var(--text-strong);
+  font-size: 0.92rem;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.panel-markdown > :first-child {
+  margin-top: 0;
+}
+
+.panel-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.panel-markdown h1,
+.panel-markdown h2,
+.panel-markdown h3,
+.panel-markdown h4,
+.panel-markdown h5,
+.panel-markdown h6 {
+  margin: 0.9rem 0 0.4rem;
+  color: var(--accent);
+  line-height: 1.25;
+}
+
+.panel-markdown h1 {
+  font-size: 1.35rem;
+}
+
+.panel-markdown h2 {
+  font-size: 1.18rem;
+}
+
+.panel-markdown h3 {
+  font-size: 1.05rem;
+}
+
+.panel-markdown p,
+.panel-markdown ul,
+.panel-markdown ol,
+.panel-markdown blockquote,
+.panel-markdown pre {
+  margin: 0 0 0.65rem;
+}
+
+.panel-markdown ul,
+.panel-markdown ol {
+  padding-left: 1.35rem;
+}
+
+.panel-markdown blockquote {
+  padding-left: 0.75rem;
+  border-left: 3px solid var(--accent);
+  color: var(--text-muted);
+}
+
+.panel-markdown code {
+  padding: 0.1rem 0.3rem;
+  background: var(--surface-2);
+  border-radius: 0.2rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.86em;
+}
+
+.panel-markdown pre {
+  overflow-x: auto;
+  padding: 0.65rem;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+  border-radius: 0.3rem;
+}
+
+.panel-markdown pre code {
+  padding: 0;
+  background: transparent;
+}
+
+.panel-markdown a {
+  color: var(--accent);
+}
+
+.panel-markdown img {
+  max-width: 100%;
+  border-radius: 0.3rem;
 }

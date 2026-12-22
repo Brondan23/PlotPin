@@ -9,6 +9,7 @@
  * without a script gets a loud transport failure instead of a silent default.
  */
 import type {
+  AssetAttachReceipt,
   AssetBytes,
   LoadOutcome,
   RestoreReceipt,
@@ -27,6 +28,12 @@ export interface AssetCall {
   readonly path: string;
 }
 
+export interface AttachCall {
+  readonly dir: string;
+  readonly fileName: string;
+  readonly dataBase64: string;
+}
+
 type Scripted<T> =
   | { readonly ok: true; readonly value: T }
   | { readonly ok: false; readonly failure: StorageFailure };
@@ -36,6 +43,7 @@ export interface InMemoryStorageClient extends StorageClient {
   readonly loadCalls: readonly string[];
   readonly restoreCalls: readonly string[];
   readonly assetCalls: readonly AssetCall[];
+  readonly attachCalls: readonly AttachCall[];
   /** Fail upcoming saves with `failure`; `times` defaults to every save. */
   failWith(failure: StorageFailure, times?: number): void;
   /** Hold the next save until the returned function is called. */
@@ -46,6 +54,8 @@ export interface InMemoryStorageClient extends StorageClient {
   queueRestore(receipt: RestoreReceipt | StorageFailure): void;
   /** Queue the outcome of the next `readAsset` call. */
   queueAsset(asset: AssetBytes | StorageFailure): void;
+  /** Queue the outcome of the next `attachAsset` call. */
+  queueAttach(receipt: AssetAttachReceipt | StorageFailure): void;
 }
 
 const BASE_RECEIPT: SaveReceipt = {
@@ -93,10 +103,12 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
   const loadCalls: string[] = [];
   const restoreCalls: string[] = [];
   const assetCalls: AssetCall[] = [];
+  const attachCalls: AttachCall[] = [];
   const failures: StorageFailure[] = [];
   const loadQueue: Scripted<LoadOutcome>[] = [];
   const restoreQueue: Scripted<RestoreReceipt>[] = [];
   const assetQueue: Scripted<AssetBytes>[] = [];
+  const attachQueue: Scripted<AssetAttachReceipt>[] = [];
   let gate: Promise<void> | null = null;
 
   return {
@@ -104,6 +116,7 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
     loadCalls,
     restoreCalls,
     assetCalls,
+    attachCalls,
 
     failWith(failure, times = Number.POSITIVE_INFINITY) {
       for (let index = 0; index < times; index += 1) failures.push(failure);
@@ -135,6 +148,12 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
       );
     },
 
+    queueAttach(receipt) {
+      attachQueue.push(
+        isFailure(receipt) ? { ok: false, failure: receipt } : { ok: true, value: receipt },
+      );
+    },
+
     async save(dir, json) {
       calls.push({ dir, json });
 
@@ -161,6 +180,11 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
     readAsset(dir, path) {
       assetCalls.push({ dir, path });
       return Promise.resolve().then(() => take(assetQueue, 'readAsset'));
+    },
+
+    attachAsset(dir, fileName, dataBase64) {
+      attachCalls.push({ dir, fileName, dataBase64 });
+      return Promise.resolve().then(() => take(attachQueue, 'attachAsset'));
     },
   };
 }
