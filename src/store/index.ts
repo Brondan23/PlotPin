@@ -85,8 +85,6 @@ export type RecoveryState =
 
 export interface StatusState {
   dirty: boolean;
-  /** True when there are unsaved panel edits that have not been manually saved. */
-  panelDirty?: boolean;
   saving: SaveState;
   lastSavedAt: IsoTimestamp | null;
   /**
@@ -182,11 +180,6 @@ export interface SessionActions {
    */
   selectPin(pinId: Uuid | null): void;
   /**
-   * Clear the panel dirty flag. Call after a manual save to indicate the
-   * pending panel edits have been successfully saved.
-   */
-  clearPanelDirty(): void;
-  /**
    * Save the current campaign through the INV-4-aware path: unconfirmed deletions
    * are restored in the save view, and only a save whose bytes match the confirmed
    * view hardens those deletions.
@@ -229,7 +222,6 @@ const initialState = {
   campaign: null,
   status: {
     dirty: false,
-    panelDirty: false,
     saving: 'idle',
     lastSavedAt: null,
     dir: null,
@@ -402,21 +394,6 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   dispatch(command) {
-    // Panel edits are saved manually (a Save button in the panel editor) and are
-    // excluded from the autosave pipeline: they do not mark the Campaign dirty
-    // and never arm the autosave scheduler.
-    if (command.type.startsWith('panel')) {
-      transitionSession(
-        (session) => dispatchSessionCommand(session, command),
-        false,
-        true,
-      );
-      useAppStore.setState((s) => ({
-        ...s,
-        status: { ...s.status, panelDirty: true },
-      }));
-      return;
-    }
     // A deletion changes nothing on disk until it is confirmed; any other edit is unsaved work.
     transitionSession((session) => dispatchSessionCommand(session, command), command.type === 'delete' ? undefined : true);
   },
@@ -463,10 +440,6 @@ export const useAppStore = create<AppState>((set, get) => ({
     transitionSession(confirmSessionDeletions, true);
   },
 
-  clearPanelDirty() {
-    useAppStore.setState((s) => ({ ...s, status: { ...s.status, panelDirty: false } }));
-  },
-
   setActiveMap(mapId) {
     set((state) => {
       if (state.campaign === null) return {};
@@ -511,14 +484,13 @@ function publishSession(next: DeletionSessionState, dirty?: boolean): void {
 function transitionSession(
   transition: (session: DeletionSessionState) => DeletionSessionState,
   dirty?: boolean,
-  skipAutosave = false,
 ): void {
   const session = useAppStore.getState().deletionSession;
   if (session === null) return;
   const next = transition(session);
   if (next === session) return;
   publishSession(next, dirty);
-  if (!skipAutosave) autosave?.tick();
+  autosave?.tick();
 }
 
 /** The storage client of the hydrated Campaign, handed over by the composition root. */
