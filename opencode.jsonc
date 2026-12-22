@@ -1,14 +1,7 @@
 {
   "$schema": "https://opencode.ai/config.json",
   // PlotPin — local-first campaign mapper (Tauri 2 + React 18 + TS strict).
-  // AGENTS.md is auto-loaded as the canonical agent guide. The frozen contracts
-  // are NOT auto-loaded: AGENTS.md carries a "Contracts: read on demand" table
-  // that maps each task to the exact doc section to read. This keeps per-session
-  // context small (~13k tokens of contracts out of every session) — load the one
-  // section a change touches instead of all of them.
-  // No model pinned here — uses the user's default. Set "model" explicitly
-  // if the team standardises on one (e.g. "provider/model-name").
-  "instructions": [],
+  // AGENTS.md is auto-loaded as the canonical agent guide.
   "formatter": true,
   "watcher": {
     "ignore": [
