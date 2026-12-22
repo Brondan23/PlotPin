@@ -32,7 +32,9 @@ mod validation;
 #[cfg(any(test, feature = "test-support"))]
 pub mod test_support;
 
-pub use asset::{read_asset, AssetPayload, AssetResponse, MediaType};
+pub use asset::{
+    attach_asset, read_asset, AssetAttachReceipt, AssetPayload, AssetResponse, MediaType,
+};
 pub use atomic_write::{save_campaign, SaveReceipt};
 pub use error::CoreError;
 pub use gate::SaveGate;

@@ -1,13 +1,19 @@
 import { create } from 'zustand';
 import type { CampaignDoc, IsoTimestamp, Uuid } from '../domain/campaign.js';
 import {
+  newPanel,
   newPin,
   type CampaignCommand,
   type DeletionTarget,
+  type PanelDraft,
+  type PanelIdentity,
   type PinDraft,
   type PinIdentity,
 } from '../domain/commands.js';
-export type { PinPatch } from '../domain/commands.js';
+export type { PanelDraft, PanelPatch, PinPatch } from '../domain/commands.js';
+export { isPanelAssetPath } from '../domain/panelAssetPath.js';
+export { createPanelAssetPort } from './panelAssets.js';
+export type { PanelAssetPort, PanelImageFile } from './panelAssets.js';
 import type { LockStatus, StorageClient } from '../storage/StorageClient.js';
 import {
   loadCampaign,
@@ -110,6 +116,11 @@ function createPinIdentity(): PinIdentity {
   return { id: crypto.randomUUID(), now: new Date().toISOString() };
 }
 
+/** Identity for a new panel, filled the same way as a Pin's. */
+function createPanelIdentity(): PanelIdentity {
+  return { id: crypto.randomUUID(), now: new Date().toISOString() };
+}
+
 /** Session actions. UI components call these; they never set state directly. */
 export interface SessionActions {
   /** Load a Campaign folder from disk. Returns the decision for callers/tests. */
@@ -138,6 +149,11 @@ export interface SessionActions {
   dispatch(command: CampaignCommand): void;
   /** Create a Pin on a Map and select it. Returns its id, or null without a Campaign. */
   addPin(draft: PinDraft): Uuid | null;
+  /**
+   * Create a panel, optionally attaching it to a Pin in the same undoable
+   * command. Returns its id, or null without a Campaign.
+   */
+  addPanel(draft: PanelDraft, attachToPinId?: Uuid): Uuid | null;
   /** Soft-delete a Pin or panel (INV-4: undoable until confirm + successful save). */
   requestDelete(target: DeletionTarget): void;
   /**
@@ -388,6 +404,17 @@ export const useAppStore = create<AppState>((set, get) => ({
     get().dispatch({ type: 'addPin', pin });
     set((s) => ({ ui: { ...s.ui, selection: [pin.id] } }));
     return pin.id;
+  },
+
+  addPanel(draft, attachToPinId) {
+    if (get().deletionSession === null) return null;
+    const panel = newPanel(draft, createPanelIdentity());
+    get().dispatch(
+      attachToPinId === undefined
+        ? { type: 'addPanel', panel }
+        : { type: 'addPanel', panel, attachToPinId },
+    );
+    return panel.id;
   },
 
   requestDelete(target) {

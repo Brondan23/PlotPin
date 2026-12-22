@@ -18,6 +18,7 @@ fn main() {
             commands::load_campaign::load_campaign,
             commands::load_campaign::restore_campaign_backup,
             commands::read_asset::read_asset,
+            commands::attach_asset::attach_asset,
             commands::lock::lock_campaign,
             commands::lock::heartbeat_campaign,
             commands::lock::unlock_campaign,

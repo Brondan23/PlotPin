@@ -33,6 +33,8 @@ interface PinAuthoringProps {
   readonly campaign: CampaignDoc | null;
   readonly authoring: Authoring | null;
   readonly onChange: (next: Authoring | null) => void;
+  /** Hand the Pin's panel workspace focus from the Pin menu. */
+  readonly onOpenPanels: (pinId: Uuid) => void;
 }
 
 /** Give the keyboard back to the Map's Pin browser after an overlay closes. */
@@ -50,7 +52,12 @@ function onEscape(close: () => void) {
   };
 }
 
-export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProps): ReactElement | null {
+export function PinAuthoring({
+  campaign,
+  authoring,
+  onChange,
+  onOpenPanels,
+}: PinAuthoringProps): ReactElement | null {
   if (campaign === null || authoring === null) return null;
   const close = (): void => {
     onChange(null);
@@ -133,6 +140,10 @@ export function PinAuthoring({ campaign, authoring, onChange }: PinAuthoringProp
               patch: { playerVisible: pin.playerVisible !== true },
             });
             close();
+          }}
+          onOpenPanels={() => {
+            onOpenPanels(pin.id);
+            onChange(null);
           }}
           onDelete={() => {
             onChange({ kind: 'delete', pinId: pin.id });
@@ -265,17 +276,25 @@ interface PinMenuProps {
   readonly pin: Marker;
   readonly onRename: () => void;
   readonly onToggleVisibility: () => void;
+  readonly onOpenPanels: () => void;
   readonly onDelete: () => void;
   readonly onClose: () => void;
 }
 
 /**
  * Actions on one Pin. Focus moves to the first action on open, so Escape reaches
- * this menu rather than the Map. "Open panels" is a placeholder until panel
- * editing lands (pp-00021).
+ * this menu rather than the Map. "Open panels" hands focus to the Inspector's
+ * panel workspace for this Pin (pp-00021).
  */
-function PinMenu({ anchor, pin, onRename, onToggleVisibility, onDelete, onClose }: PinMenuProps): ReactElement {
-  const [panelNote, setPanelNote] = useState<string | null>(null);
+function PinMenu({
+  anchor,
+  pin,
+  onRename,
+  onToggleVisibility,
+  onOpenPanels,
+  onDelete,
+  onClose,
+}: PinMenuProps): ReactElement {
   const visibilityAction = pin.playerVisible === true ? 'Hide from players' : 'Show to players';
 
   const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>): void => {
@@ -316,17 +335,9 @@ function PinMenu({ anchor, pin, onRename, onToggleVisibility, onDelete, onClose 
       <button type="button" role="menuitem" className="pin-menu-item" onClick={onToggleVisibility}>
         {visibilityAction}
       </button>
-      <button
-        type="button"
-        role="menuitem"
-        className="pin-menu-item"
-        onClick={() => {
-          setPanelNote('Panel editing is not available yet.');
-        }}
-      >
+      <button type="button" role="menuitem" className="pin-menu-item" onClick={onOpenPanels}>
         Open panels
       </button>
-      {panelNote !== null ? <p className="pin-menu-note">{panelNote}</p> : null}
       <button type="button" role="menuitem" className="pin-menu-item pin-menu-danger" onClick={onDelete}>
         Delete…
       </button>

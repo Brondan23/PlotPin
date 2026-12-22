@@ -10,6 +10,7 @@
  */
 import { invoke as tauriInvoke } from '@tauri-apps/api/core';
 import type {
+  AssetAttachReceipt,
   AssetBytes,
   AssetMediaType,
   LoadOutcome,
@@ -27,6 +28,7 @@ const SAVE_COMMAND = 'save_campaign';
 const LOAD_COMMAND = 'load_campaign';
 const RESTORE_COMMAND = 'restore_campaign_backup';
 const READ_ASSET_COMMAND = 'read_asset';
+const ATTACH_ASSET_COMMAND = 'attach_asset';
 
 const RENDERABLE_MEDIA_TYPES: ReadonlySet<string> = new Set<AssetMediaType>([
   'image/png',
@@ -58,6 +60,10 @@ export function createTauriStorageClient(options: TauriStorageClientOptions = {}
     async readAsset(dir, path) {
       const response = await call(invoke, READ_ASSET_COMMAND, { dir, path });
       return toAssetBytes(response);
+    },
+    async attachAsset(dir, fileName, dataBase64) {
+      const response = await call(invoke, ATTACH_ASSET_COMMAND, { dir, fileName, dataBase64 });
+      return toAttachReceipt(response);
     },
   };
 }
@@ -165,6 +171,24 @@ function toAssetBytes(response: unknown): AssetBytes {
 
 function isAssetMediaType(value: unknown): value is AssetMediaType {
   return typeof value === 'string' && RENDERABLE_MEDIA_TYPES.has(value);
+}
+
+/** Accept only a relative path under `assets/`; the core already proved containment. */
+function toAttachReceipt(response: unknown): AssetAttachReceipt {
+  const candidate = asObject(response, ATTACH_ASSET_COMMAND);
+  const path = candidate['path'];
+  if (typeof path !== 'string' || !isRelativeAssetPath(path)) {
+    throw transport(
+      `${ATTACH_ASSET_COMMAND} returned an unusable asset path: ${JSON.stringify(path)}`,
+    );
+  }
+  return { path };
+}
+
+function isRelativeAssetPath(path: string): boolean {
+  if (!path.startsWith('assets/') || path.length <= 'assets/'.length) return false;
+  if (path.includes('\\') || path.includes('//')) return false;
+  return path.split('/').every((segment) => segment.length > 0 && segment !== '.' && segment !== '..');
 }
 
 /** Decode the core's base64 envelope; a malformed string is a transport fault. */

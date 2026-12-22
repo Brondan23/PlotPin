@@ -18,6 +18,7 @@ import type {
   IsoTimestamp,
   Marker,
   MarkerCategory,
+  Panel,
   Point,
   Uuid,
 } from './campaign.js';
@@ -29,6 +30,17 @@ export interface PinPatch {
   readonly category?: MarkerCategory;
   /** S7: written only when the GM sets it; an untouched Pin stays as loaded. */
   readonly playerVisible?: boolean;
+}
+
+/**
+ * Fields of a panel a GM may edit. `playerVisible` is deliberately not a field
+ * here: S9 makes it a tri-state override with no default, so an edit preserves
+ * whichever state the panel carried (absent, `false` or `true`).
+ */
+export interface PanelPatch {
+  readonly title?: string;
+  readonly bodyMarkdown?: string;
+  readonly assetPaths?: string[];
 }
 
 export type PinCommand =
@@ -44,7 +56,26 @@ export type PinCommand =
    */
   | { readonly type: 'restorePin'; readonly pin: Marker };
 
-export type CampaignCommand = DeletionCommand | PinCommand;
+export type PanelCommand =
+  /**
+   * Append a panel the caller built with `newPanel`, optionally attaching it to
+   * a Pin in the same command so create-from-Pin is one undo step. Its inverse
+   * is the deletion, which already removes panel references from every Pin.
+   */
+  | { readonly type: 'addPanel'; readonly panel: Panel; readonly attachToPinId?: Uuid }
+  /** Change a panel's title, markdown body or asset list. */
+  | { readonly type: 'updatePanel'; readonly panelId: Uuid; readonly patch: PanelPatch }
+  /**
+   * Replace a panel with this exact revision. Never dispatched by the UI: it is
+   * the inverse of `updatePanel`, so undo restores every field (S9 included).
+   */
+  | { readonly type: 'restorePanel'; readonly panel: Panel }
+  /** Add a panel to a Pin's `panelIds`. */
+  | { readonly type: 'attachPanelToPin'; readonly pinId: Uuid; readonly panelId: Uuid }
+  /** Remove a panel from a Pin's `panelIds`. */
+  | { readonly type: 'detachPanelFromPin'; readonly pinId: Uuid; readonly panelId: Uuid };
+
+export type CampaignCommand = DeletionCommand | PinCommand | PanelCommand;
 
 /** The document after a command, and the command that reverses it on that document. */
 export interface CommandOutcome {
@@ -87,6 +118,34 @@ export function newPin(draft: PinDraft, identity: PinIdentity): Marker {
   };
 }
 
+/** Everything a new panel needs that the editor cannot supply. */
+export interface PanelIdentity {
+  readonly id: Uuid;
+  readonly now: IsoTimestamp;
+}
+
+/** A panel as the GM creates it, before identity and timestamps are filled in. */
+export interface PanelDraft {
+  readonly title: string;
+  readonly bodyMarkdown: string;
+  readonly assetPaths: readonly string[];
+}
+
+/**
+ * A fresh panel. S9 `playerVisible` is left absent: absent derives from the
+ * referencing Pins, and a new panel has no reason to override that.
+ */
+export function newPanel(draft: PanelDraft, identity: PanelIdentity): Panel {
+  return {
+    id: identity.id,
+    title: draft.title,
+    bodyMarkdown: draft.bodyMarkdown,
+    assetPaths: [...draft.assetPaths],
+    createdAt: identity.now,
+    updatedAt: identity.now,
+  };
+}
+
 /** Apply `command` and return its inverse. Throws `CommandError` on a stale command. */
 export function applyCommand(doc: CampaignDoc, command: CampaignCommand): CommandOutcome {
   switch (command.type) {
@@ -101,6 +160,16 @@ export function applyCommand(doc: CampaignDoc, command: CampaignCommand): Comman
       return updatePin(doc, command.pinId, command.patch);
     case 'restorePin':
       return replacePin(doc, command.pin);
+    case 'addPanel':
+      return addPanel(doc, command.panel, command.attachToPinId);
+    case 'updatePanel':
+      return updatePanel(doc, command.panelId, command.patch);
+    case 'restorePanel':
+      return replacePanel(doc, command.panel);
+    case 'attachPanelToPin':
+      return attachPanelToPin(doc, command.pinId, command.panelId);
+    case 'detachPanelFromPin':
+      return detachPanelFromPin(doc, command.pinId, command.panelId);
   }
 }
 
@@ -140,4 +209,83 @@ function pinById(doc: CampaignDoc, pinId: Uuid): Marker {
     throw new CommandError(`cannot edit Pin ${pinId}: it is not in the Campaign`);
   }
   return pin;
+}
+
+function panelById(doc: CampaignDoc, panelId: Uuid): Panel {
+  const panel = doc.panels.find((candidate) => candidate.id === panelId);
+  if (panel === undefined) {
+    throw new CommandError(`cannot edit panel ${panelId}: it is not in the Campaign`);
+  }
+  return panel;
+}
+
+function addPanel(doc: CampaignDoc, panel: Panel, attachToPinId?: Uuid): CommandOutcome {
+  if (doc.panels.some((existing) => existing.id === panel.id)) {
+    throw new CommandError(
+      `cannot add panel ${panel.id}: a panel with that id is already in the Campaign`,
+    );
+  }
+
+  let markers = doc.markers;
+  if (attachToPinId !== undefined) {
+    const pin = pinById(doc, attachToPinId);
+    markers = replacePinIn(doc.markers, { ...pin, panelIds: [...pin.panelIds, panel.id] });
+  }
+
+  return {
+    doc: { ...doc, markers, panels: [...doc.panels, panel] },
+    inverse: { type: 'delete', target: { entity: 'panel', id: panel.id } },
+  };
+}
+
+function updatePanel(doc: CampaignDoc, panelId: Uuid, patch: PanelPatch): CommandOutcome {
+  const current = panelById(doc, panelId);
+  // `playerVisible` is not part of PanelPatch, so the current S9 state is kept.
+  return replacePanel(doc, { ...current, ...patch });
+}
+
+/** Put `panel` in place of the panel with its id; the inverse holds the revision it replaced. */
+function replacePanel(doc: CampaignDoc, panel: Panel): CommandOutcome {
+  const current = panelById(doc, panel.id);
+  return {
+    doc: { ...doc, panels: doc.panels.map((candidate) => (candidate.id === panel.id ? panel : candidate)) },
+    inverse: { type: 'restorePanel', panel: current },
+  };
+}
+
+function attachPanelToPin(doc: CampaignDoc, pinId: Uuid, panelId: Uuid): CommandOutcome {
+  const pin = pinById(doc, pinId);
+  panelById(doc, panelId);
+  if (pin.panelIds.includes(panelId)) {
+    throw new CommandError(`panel ${panelId} is already attached to Pin ${pinId}`);
+  }
+  return {
+    doc: {
+      ...doc,
+      markers: replacePinIn(doc.markers, { ...pin, panelIds: [...pin.panelIds, panelId] }),
+    },
+    inverse: { type: 'detachPanelFromPin', pinId, panelId },
+  };
+}
+
+function detachPanelFromPin(doc: CampaignDoc, pinId: Uuid, panelId: Uuid): CommandOutcome {
+  const pin = pinById(doc, pinId);
+  panelById(doc, panelId);
+  if (!pin.panelIds.includes(panelId)) {
+    throw new CommandError(`panel ${panelId} is not attached to Pin ${pinId}`);
+  }
+  return {
+    doc: {
+      ...doc,
+      markers: replacePinIn(doc.markers, {
+        ...pin,
+        panelIds: pin.panelIds.filter((id) => id !== panelId),
+      }),
+    },
+    inverse: { type: 'attachPanelToPin', pinId, panelId },
+  };
+}
+
+function replacePinIn(markers: Marker[], pin: Marker): Marker[] {
+  return markers.map((marker) => (marker.id === pin.id ? pin : marker));
 }

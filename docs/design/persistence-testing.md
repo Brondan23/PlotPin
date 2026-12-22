@@ -1,4 +1,4 @@
-# Persistence test matrix (pp-00012, extended by pp-00014)
+# Persistence test matrix (pp-00012, extended by pp-00014, pp-00019, pp-00021)
 
 **Owner:** Dev Team PlotPin · **Status:** normative for the Storage Seam tests
 **Scope:** the atomic save pipeline and load/recovery core (`src-tauri/core`), the
@@ -171,7 +171,7 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | GA3 | the gate returns the inner receipt unchanged |
 | GA4 | eight threads leave a schema-valid live file equal to one input |
 
-### 4.7 TS adapter (`tests/storage/TauriStorageClient.test.ts`)
+### 4.7 TS adapter (`tests/storage/TauriStorageClient.test.ts`, `TauriStorageClient.attachAsset.test.ts`)
 
 | ID | Case |
 |---|---|
@@ -187,6 +187,10 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | TA10 | a thrown `Error` becomes `Transport` with its message |
 | TA11 | a Tauri string rejection becomes `Transport` |
 | TA12 | extra receipt fields are ignored (forward compatible) |
+| TA23 | invokes `attach_asset` with exactly `{ dir, fileName, dataBase64 }` |
+| TA24 | returns the Campaign-relative `assets/` path from the receipt |
+| TA25 | a receipt without a usable `assets/` path becomes `Transport` |
+| TA26 | a typed core rejection is preserved as `StorageError` |
 
 ### 4.8 Autosave scheduler (`tests/store/autosaveScheduler.test.ts`)
 
@@ -468,7 +472,7 @@ Components dispatch commands and never touch the document. The store applies the
 | DC11 | a saved add-then-delete leaves no history entry that could throw on undo |
 | DC12 | `confirmDelete` is the dialog path: undo before save restores, and a successful save hardens it |
 
-### 4.26 Authoring Process E2E (`tests/e2e/authoring/pinCrud.e2e.test.ts`)
+### 4.26 Authoring Process E2E (`tests/e2e/authoring/`)
 
 The production store (commands, deletion session, saver) runs through the real
 `TauriStorageClient` and the `plotpin-core` probe against real disk, then reloads
@@ -479,3 +483,75 @@ repo's E2E tier is process-level Vitest.
 |---|---|
 | AE1 | create, edit, move, delete, undo, save and reload a Pin through the real core |
 | AE2 | a confirmed deletion is permanent on disk, cascades to its Event Links, and cannot be undone after reload |
+| AE3 | create a Pin-bound panel, attach PNG/JPEG images through `attach_asset`, edit markdown, autosave and reload; both attachments read back through the production asset port |
+| AE4 | move the Campaign folder, reopen it from the new location, and resolve the unchanged relative `assets/` reference through the production asset port |
+
+### 4.27 Panel editor and asset handling (pp-00021)
+
+Panels join the unified command, undo, deletion-session and autosave pipeline. The
+panel renderer is a security boundary: CommonMark subset only, raw HTML dropped,
+DOMPurify allowlist plus a link/image policy pass, and images restricted to declared
+`assets/` paths whose bytes resolve through the Storage Seam.
+
+**Asset path grammar** (`tests/domain/panelAssetPath.test.ts`)
+
+| ID | Case |
+|---|---|
+| AP1 | accepts plain and nested `assets/` paths with supported extensions |
+| AP2 | rejects paths outside `assets/`, traversal, absolute and Windows forms |
+| AP3 | rejects unsupported or missing extensions and control characters |
+
+**Panel asset port** (`tests/store/panelAssets.test.ts`)
+
+| ID | Case |
+|---|---|
+| AO1 | reads an `assets/` path through the storage seam and returns a data URL |
+| AO2 | refuses paths outside `assets/` without touching storage |
+| AO3 | returns null when the asset is missing or there is no Campaign folder |
+| AO4 | attaches picked bytes through storage and returns the core receipt path |
+| AO5 | attach fails loudly without a Campaign folder and propagates storage errors |
+
+**Panel commands** (`tests/domain/panelCommands.test.ts`)
+
+| ID | Case |
+|---|---|
+| PD1 | `newPanel` fills identity and timestamps without inventing `playerVisible` (S9) |
+| PD2 | `addPanel` appends the panel and attaches it to the named Pin in one command |
+| PD3 | `addPanel` rejects a duplicate panel id or an unknown Pin |
+| PD4 | `updatePanel` edits title, body and assets; undo restores the exact revision |
+| PD5 | `updatePanel` preserves S9: absent stays absent and an explicit `false` stays `false` |
+| PD6 | `updatePanel` rejects a panel that is not in the Campaign |
+| PD7 | `attachPanelToPin` and `detachPanelFromPin` are exact inverses |
+| PD8 | binding rejects duplicates, absent bindings and unknown entities |
+| PD9 | apply ∘ inverse = identity for every panel and binding command across F0 seeds |
+
+**Markdown renderer** (`tests/ui/panels/panelMarkdown.test.ts`)
+
+| ID | Case |
+|---|---|
+| PM1 | renders the frozen CommonMark subset faithfully |
+| PM2 | rendering is deterministic: same input yields identical output |
+| PM3 | strips arbitrary HTML, scripts and event handlers |
+| PM4 | prevents DOM clobbering and keeps only allowlisted tags/attributes |
+| PM5 | images must be declared in `assetPaths` and inside `assets/` |
+| PM6 | an allowed image without a resolved URL is omitted, not shown broken |
+| PM7 | links allow only http(s) and internal `plotpin://entity/<uuid>` URIs |
+| PM8 | GFM-only constructs are not rendered as HTML |
+
+**Panel editor UI** (`tests/ui/panels/panelEditor.test.tsx`)
+
+| ID | Case |
+|---|---|
+| PN1 | opens panels from the Pin menu, creates a panel, coalesces edits and autosaves |
+| PN2 | closing the editor flushes a pending edit immediately |
+| PN3 | preview renders sanitized CommonMark from the live draft |
+| PN4 | attaching an image copies it through storage and references the asset in the panel |
+| PN5 | a rejected attachment shows an alert and leaves the panel untouched |
+| PN6 | attaches an existing panel to the Pin and detaches it through undoable commands |
+| PN7 | panel deletion is confirm-gated, cascades `panelIds` and undoes exactly |
+
+**Projection boundary** (`tests/ui/panels/panelProjectionBoundary.test.tsx`)
+
+| ID | Case |
+|---|---|
+| PV1 | renders only panels present in the `PlayerProjection`; GM-only and force-hidden panels stay absent and embedded scripts are stripped |

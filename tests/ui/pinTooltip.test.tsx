@@ -41,6 +41,11 @@ function pin(overrides: Partial<Marker> = {}): Marker {
 
 const rasterSource: RasterSource = { kind: 'single-image', load: () => new Promise(() => undefined) };
 
+const assetPort = {
+  readPanelAsset: () => Promise.resolve(null),
+  attachPanelAsset: () => Promise.reject(new Error('The tooltip tests do not attach assets')),
+};
+
 function renderSurface(pins: readonly Marker[]) {
   const fake = fakeMapSurface(pins);
   const view = render(
@@ -53,7 +58,7 @@ function renderSurface(pins: readonly Marker[]) {
         createSurface={fake.createSurface}
       />
       <aside aria-label="Inspector">
-        <Inspector pin={pins[0] ?? null} />
+        <Inspector pin={pins[0] ?? null} assetPort={assetPort} />
       </aside>
     </>,
   );

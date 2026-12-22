@@ -168,12 +168,18 @@ export interface StorageClient {
   // Contained raster read for the Viewport Seam (pp-00044). The Rust core proves
   // containment and media type; TS receives bytes only, never a filesystem path.
   readAsset(dir: string, path: string): Promise<AssetBytes>;
+  // Contained panel-image copy (pp-00021). The Rust core proves the extension and
+  // signature, sanitizes the source name and commits a collision-free path under
+  // assets/; the WebView never chooses the final path or writes the file.
+  attachAsset(dir: string, fileName: string, dataBase64: string): Promise<AssetAttachReceipt>;
 }
 
 interface AssetBytes {
   mediaType: "image/png" | "image/jpeg" | "image/webp";
   bytes: Uint8Array;                                // base64-decoded IPC payload
 }
+
+interface AssetAttachReceipt { path: string }       // Campaign-relative path under assets/
 
 type LoadOutcome =
   | { kind: "loaded"; json: string; warnings: string[]; lock: LockStatus }
@@ -207,6 +213,17 @@ the process-level probe share one JSON envelope; the adapter decodes it once per
 load, never on the frame path. The Viewport Seam receives the bytes through an
 injected reader port, so `ui/` never imports image-loading code and `viewport/` never
 imports `storage/`.
+
+`attachAsset` is the write half for panel images (pp-00021). The panel editor hands
+the picked file's bytes and source name to `plotpin_core::attach_asset`; the core
+proves the media type from the extension and signature, sanitizes the name to a safe
+stem, requires `assets/` to resolve inside the canonical Campaign folder, and commits
+the bytes through the same tmp → fsync → rename → fsync-dir sequence as the Campaign
+document. The target name carries a short random id so an existing asset is never
+overwritten, and the returned path is always relative (`assets/<stem>-<id>.<ext>`),
+so moving the Campaign folder keeps attachments working. The editor reaches it
+through the store's `PanelAssetPort`, keeping `ui/` off `storage/` and off the
+filesystem.
 
 ```typescript
 // viewport/RasterSource.ts — the ONLY raster abstraction (R1.4 swap point)
@@ -416,12 +433,18 @@ In-memory inverted index over markers (name), panels (title + body), maps (name)
 ### 5.8 Panel editor & markdown pipeline
 
 ```
-textarea ⇄ debounced(500ms) coalesced "edit-panel-body" commands
-preview ← render(marked.parse(body)) → sanitize(DOMPurify, tag allowlist) → scoped CSS
+textarea / title ⇄ debounced(500 ms) coalesced `updatePanel` command (flushed on close/unmount)
+attach image → PanelAssetPort → StorageClient.attachAsset → Rust `attach_asset`
+             → one `updatePanel` appends the markdown reference and assetPaths entry
+preview ← marked.parse(body, gfm: false, raw HTML dropped) → DOMPurify tag/attr allowlist
+        → policy pass (links, declared `assets/` images) → scoped CSS
 ```
 
 - Allowlist: headings, em/strong, ul/ol/li, blockquote, code, pre, img (src must resolve into `assets/` — same containment check as Rust, enforced in TS too), links (internal `plotpin://entity/<uuid>` vs external http(s)).
-- Internal links render as clickable chips navigating to the entity — journal links are authored *inline* via `[[`-autocomplete; the resulting `journalLinks` entries are derived at save time (single source of truth: markdown text; `journalLinks` in JSON is the serialized projection).
+- Raw HTML is dropped at parse time and DOMPurify strips everything outside the tag/attribute allowlist. The policy pass keeps links only for http(s) and valid internal entity URIs (external links get `noopener noreferrer`), and keeps images only when their `src` is a declared `assetPaths` entry under `assets/` whose bytes resolve through `PanelAssetPort`; unresolved images are omitted. Output is deterministic for the same body and options.
+- Panel edits are ordinary domain commands (`addPanel`, `updatePanel`, `attachPanelToPin`, `detachPanelFromPin`), so dirty state, undo, deletion confirmation (INV-4) and the 2 s autosave share the Pin pipeline; there is no panel-only save path.
+- `PanelBody` is a pure renderer of panel-shaped data. GM Mode feeds it from the Campaign document; Player Mode feeds it only panels present in `PlayerProjection`, so a GM-only or force-hidden panel is structurally absent from the player tree. No panel renderer reads the GM store.
+- Internal links render as clickable chips navigating to the entity — journal links are authored *inline* via `[[`-autocomplete; the resulting `journalLinks` entries are derived at save time (single source of truth: markdown text; `journalLinks` in JSON is the serialized projection). The chip navigation and `[[`-autocomplete affordances remain deferred beyond pp-00021; the sanitizer already admits the `plotpin://entity/<uuid>` scheme.
 
 > **Migration note for the schema freeze review:** if PM prefers `journalLinks` to be author-editable rather than derived, the derive step becomes bidirectional (parse on load, project on save) — cost is small but the "projection" framing eliminates an entire class of referential-integrity bugs and is our recommendation (recorded as design decision DD-1, pending freeze-review sign-off).
 

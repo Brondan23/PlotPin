@@ -136,6 +136,27 @@ fn handle_request(gate: &SaveGate, request: &str) -> Value {
                 Err(error) => json!({ "ok": false, "error": error }),
             }
         }
+        Some("attach_asset") => {
+            let args = request.get("args").cloned().unwrap_or(Value::Null);
+            let dir = match args.get("dir").and_then(Value::as_str) {
+                Some(dir) => PathBuf::from(dir),
+                None => return json!({ "ok": false, "error": transport("missing args.dir") }),
+            };
+            let file_name = match args.get("fileName").and_then(Value::as_str) {
+                Some(file_name) => file_name.to_owned(),
+                None => return json!({ "ok": false, "error": transport("missing args.fileName") }),
+            };
+            let data_base64 = match args.get("dataBase64").and_then(Value::as_str) {
+                Some(data) => data.to_owned(),
+                None => {
+                    return json!({ "ok": false, "error": transport("missing args.dataBase64") })
+                }
+            };
+            match plotpin_core::attach_asset(&dir, &file_name, &data_base64) {
+                Ok(receipt) => json!({ "ok": true, "data": receipt }),
+                Err(error) => json!({ "ok": false, "error": error }),
+            }
+        }
         other => json!({
             "ok": false,
             "error": transport(&format!("unknown command: {other:?}")),

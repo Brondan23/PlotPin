@@ -89,6 +89,12 @@ export interface AssetBytes {
   readonly bytes: Uint8Array<ArrayBuffer>;
 }
 
+/** Proof that a panel image was copied into `<dir>/assets/`. */
+export interface AssetAttachReceipt {
+  /** Campaign-relative path under `assets/`, safe to store in `assetPaths`. */
+  readonly path: string;
+}
+
 export interface StorageClient {
   /**
    * Persist `json` as `<dir>/campaign.json`.
@@ -121,6 +127,16 @@ export interface StorageClient {
    * `StorageError`. The Viewport Seam receives bytes, never a filesystem path.
    */
   readAsset(dir: string, path: string): Promise<AssetBytes>;
+
+  /**
+   * Copy one panel image into `<dir>/assets/` and return its relative path.
+   *
+   * The core proves the media type from the extension and signature, sanitizes
+   * the source name, guarantees a collision-free target inside `assets/` and
+   * commits it atomically. The WebView never chooses the final path or writes
+   * the file itself.
+   */
+  attachAsset(dir: string, fileName: string, dataBase64: string): Promise<AssetAttachReceipt>;
 }
 
 export type { StorageError };
