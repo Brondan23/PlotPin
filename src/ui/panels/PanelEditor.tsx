@@ -269,6 +269,17 @@ export function PanelEditor({
             Preview
           </button>
         </div>
+        <button
+          type="button"
+          className="panel-save-button"
+          onClick={() => {
+            flushPending();
+            useAppStore.getState().clearPanelDirty();
+          }}
+          disabled={pendingRef.current === null}
+        >
+          Save
+        </button>
         <label className="panel-attach">
           <span>Attach image</span>
           <input
