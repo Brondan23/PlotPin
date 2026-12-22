@@ -2,7 +2,7 @@
 description: Run PlotPin verification (typecheck, lint, tests)
 ---
 
-Verify the working tree per `AGENTS.md` ("Verify before finishing"). Run these in order and report failures with output:
+Verify the working tree per `AGENTS.md`.
 
 1. `npm run typecheck`
 2. `npm run lint` (includes zero-network + seam-boundary rules)
