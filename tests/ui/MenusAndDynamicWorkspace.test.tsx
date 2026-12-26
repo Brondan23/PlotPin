@@ -351,6 +351,9 @@ describe('Quick Lookup command palette (Ctrl+K)', () => {
     fireEvent.keyDown(searchInput, { key: 'Enter' });
 
     expect(useAppStore.getState().ui.selection).toEqual([FIRST_PIN.id]);
+    expect(screen.getByRole('region', { name: `Read ${attachedPanel.title}` })).toBeTruthy();
+    expect(screen.queryByLabelText('Note title')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
     expect(screen.getByLabelText('Note title')).toHaveProperty('value', attachedPanel.title);
   });
 });

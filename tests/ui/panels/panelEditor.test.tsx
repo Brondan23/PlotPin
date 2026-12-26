@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Note editor acceptance cases PN1–PN8 (pp-00021).
+ * Note editor acceptance cases PN1–PN10 (pp-00021).
  *
  * Drives the real App shell from the Pin menu into the note workspace: create
  * and edit with the 500 ms coalesced command, unified dirty state and autosave,
@@ -158,6 +158,7 @@ describe('Note editor', () => {
     const { fake } = renderCampaign();
     openNotes(fake);
     fireEvent.click(screen.getByRole('button', { name: `Open ${ATTACHED_PANEL.title}` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
 
     const unsafe =
       '# Safe heading\n\n**bold** and *em*\n\n<script>window.pwned = true</script>\n\n' +
@@ -280,6 +281,29 @@ describe('Note editor', () => {
     });
     expect(panelById(ATTACHED_PANEL.id)).toEqual(ATTACHED_PANEL);
     expect(must(pinById(PIN.id), 'Pin').panelIds).toContain(ATTACHED_PANEL.id);
+  });
+
+  it('PN10 opens an attached note read-only and switches to the existing editor via its Edit button', () => {
+    const { fake } = renderCampaign();
+    openNotes(fake);
+    fireEvent.click(screen.getByRole('button', { name: `Open ${ATTACHED_PANEL.title}` }));
+
+    const reader = within(screen.getByRole('region', { name: `Read ${ATTACHED_PANEL.title}` }));
+    expect(reader.getByRole('heading', { name: ATTACHED_PANEL.title })).toBeTruthy();
+    const editButton = reader.getByRole('button', { name: 'Edit note' });
+    expect(editButton.querySelector('svg')).not.toBeNull();
+    expect(reader.queryByLabelText('Note title')).toBeNull();
+    expect(reader.queryByLabelText('Note body')).toBeNull();
+    expect(reader.getByLabelText('Note content').querySelector('.panel-markdown')).not.toBeNull();
+    expect(reader.getByLabelText('Note content').textContent).toContain(ATTACHED_PANEL.bodyMarkdown);
+
+    fireEvent.click(editButton);
+
+    expect(screen.getByLabelText('Note title')).toHaveProperty('value', ATTACHED_PANEL.title);
+    expect(screen.getByLabelText('Note body')).toHaveProperty('value', ATTACHED_PANEL.bodyMarkdown);
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeTruthy();
+    expect(screen.getByLabelText('Attach image')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: `Read ${ATTACHED_PANEL.title}` })).toBeNull();
   });
 
   it('PN7 note deletion is confirm-gated, cascades panelIds and undoes exactly', () => {

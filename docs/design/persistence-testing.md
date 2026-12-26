@@ -565,6 +565,7 @@ DOMPurify allowlist plus a link/image policy pass, and images restricted to decl
 | PN7 | panel deletion is confirm-gated, cascades `panelIds` and undoes exactly |
 | PN8 | deletes a panel directly from the Pin's Notes list after confirmation and restores it on undo |
 | PN9 | deletes a panel directly from Quick Lookup after confirmation, keeps the palette open and restores it on undo |
+| PN10 | opens an attached Note read-only and switches to the existing editor via its Edit button |
 
 **Projection boundary** (`tests/ui/panels/panelProjectionBoundary.test.tsx`)
 
