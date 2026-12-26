@@ -9,7 +9,9 @@ import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MarkerCategory } from '../../src/domain/campaign.js';
 import { CategoryIcon, IconSecret } from '../../src/ui/icons.js';
-import { categoryLabel } from '../../src/ui/pinLabels.js';
+import { categoryLabel, describePin } from '../../src/ui/pinLabels.js';
+import { generateF0 } from '../fixtures/generateF0.js';
+import { must } from '../fixtures/shared.js';
 
 const CATEGORIES: readonly MarkerCategory[] = ['location', 'npc', 'quest', 'note'];
 
@@ -22,6 +24,10 @@ describe('Pin categories', () => {
     for (const category of CATEGORIES) {
       expect(categoryLabel(category)).not.toBe('Note');
     }
+
+    const marker = must(generateF0().markers.find((pin) => pin.category === 'note'), 'Secret Pin');
+    expect(describePin(marker)).toContain('Secret');
+    expect(describePin(marker)).not.toMatch(/\bnote\b/i);
   });
 
   it('renders a distinct secret keyhole emblem for the Secret Pin category', () => {

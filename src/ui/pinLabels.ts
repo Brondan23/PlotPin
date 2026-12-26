@@ -44,5 +44,5 @@ export function pinTooltipText(pin: Marker): string {
 
 /** The Pin as a screen reader hears it announced. */
 export function describePin(pin: Marker): string {
-  return `${pin.name}, ${pin.category}, ${pinVisibilityLabel(pin).toLowerCase()}, ${pinVisitedLabel(pin).toLowerCase()}`;
+  return `${pin.name}, ${categoryLabel(pin.category)}, ${pinVisibilityLabel(pin).toLowerCase()}, ${pinVisitedLabel(pin).toLowerCase()}`;
 }

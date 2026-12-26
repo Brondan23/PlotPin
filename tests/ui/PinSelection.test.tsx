@@ -176,7 +176,7 @@ describe('announcements', () => {
       vi.advanceTimersByTime(120);
     });
     expect(liveRegion.textContent).toBe(
-      'Old Mill, location, visible to players, visited',
+      'Old Mill, Location, visible to players, visited',
     );
   });
 
@@ -212,7 +212,7 @@ describe('announcements', () => {
     act(() => {
       vi.advanceTimersByTime(120);
     });
-    expect(liveRegion.textContent).toBe('River Ford, location, hidden from players, not visited');
+    expect(liveRegion.textContent).toBe('River Ford, Location, hidden from players, not visited');
   });
 });
 
@@ -252,7 +252,7 @@ describe('selecting', () => {
     act(() => {
       vi.advanceTimersByTime(120);
     });
-    expect(liveRegion.textContent).toBe('Bandit Camp, location, hidden from players, not visited');
+    expect(liveRegion.textContent).toBe('Bandit Camp, Location, hidden from players, not visited');
 
     act(() => {
       onPick(null);
