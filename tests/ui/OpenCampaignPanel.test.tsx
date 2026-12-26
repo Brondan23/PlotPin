@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /**
  * Campaign Chooser (Open Campaign panel) and last-opened Campaign memory
- * (RM1–RM5, docs/design/persistence-testing.md).
+ * (RM1–RM5, RM7–RM8, docs/design/persistence-testing.md).
  *
  * The GM browses folders from their home directory with the mouse and opens a
  * Campaign folder directly; no path has to be typed. In welcome mode a remembered
@@ -270,5 +270,46 @@ describe('OpenCampaignPanel Campaign Chooser', () => {
     expect(storage.loadCalls).toEqual([]);
     expect(storage.listedDirs).toEqual([HOME]);
     expect(useAppStore.getState().status.recovery.kind).toBe('none');
+  });
+
+  it('RM7 keeps a remembered Safe Mode Campaign on its recovery surface', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueLastCampaignDir(CAMPAIGN_DIR);
+    storage.queueLoad({
+      kind: 'safeMode',
+      liveError: 'truncated',
+      bakError: 'also broken',
+      rawLive: '{truncated',
+      lock: NO_LOCK,
+    });
+
+    render(<OpenCampaignPanel storage={storage} resumeRemembered />);
+
+    await waitFor(() => {
+      expect(useAppStore.getState().status.recovery.kind).toBe('safeMode');
+    });
+    expect(storage.loadCalls).toEqual([CAMPAIGN_DIR]);
+    expect(storage.listedDirs).toEqual([]);
+    expect(storage.rememberedDirs).toEqual([CAMPAIGN_DIR]);
+  });
+
+  it('RM8 keeps a remembered load-stop Campaign on its recovery surface', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueLastCampaignDir(CAMPAIGN_DIR);
+    storage.queueLoad({
+      kind: 'loaded',
+      json: JSON.stringify({ ...F0, schemaVersion: 2 }),
+      warnings: [],
+      lock: NO_LOCK,
+    });
+
+    render(<OpenCampaignPanel storage={storage} resumeRemembered />);
+
+    await waitFor(() => {
+      expect(useAppStore.getState().status.recovery.kind).toBe('invalid');
+    });
+    expect(storage.loadCalls).toEqual([CAMPAIGN_DIR]);
+    expect(storage.listedDirs).toEqual([]);
+    expect(storage.rememberedDirs).toEqual([CAMPAIGN_DIR]);
   });
 });

@@ -4,9 +4,13 @@
  * The adapter is the only place where a broken bridge could be mistaken for a
  * disk failure, so every malformed payload shape is pinned here.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createTauriStorageClient } from '../../src/storage/TauriStorageClient.js';
-import { StorageError } from '../../src/storage/errors.js';
+import {
+  clientRejecting,
+  clientReturning,
+  failureOf as failureOfPromise,
+} from '../support/tauriStorageClientDoubles.js';
 
 const RECEIPT = {
   savedAt: '2026-03-04T05:06:07Z',
@@ -14,24 +18,8 @@ const RECEIPT = {
   previousBakAt: null,
 };
 
-function clientReturning(value: unknown) {
-  const invoke = vi.fn().mockResolvedValue(value);
-  return { invoke, client: createTauriStorageClient({ invoke }) };
-}
-
-function clientRejecting(error: unknown) {
-  const invoke = vi.fn().mockRejectedValue(error);
-  return { invoke, client: createTauriStorageClient({ invoke }) };
-}
-
-async function failureOf(client: ReturnType<typeof createTauriStorageClient>) {
-  try {
-    await client.save('/campaigns/barovia', '{}');
-  } catch (error) {
-    if (error instanceof StorageError) return error.failure;
-    throw error;
-  }
-  throw new Error('expected the save to fail');
+function failureOf(client: ReturnType<typeof createTauriStorageClient>) {
+  return failureOfPromise(client.save('/campaigns/barovia', '{}'));
 }
 
 describe('TauriStorageClient', () => {

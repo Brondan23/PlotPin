@@ -5,28 +5,16 @@
  * adapter forwards the request and only accepts a receipt carrying a usable
  * Campaign-relative `assets/` path. Anything malformed is a Transport failure.
  */
-import { describe, expect, it, vi } from 'vitest';
-import { StorageError } from '../../src/storage/errors.js';
+import { describe, expect, it } from 'vitest';
 import { createTauriStorageClient } from '../../src/storage/TauriStorageClient.js';
+import {
+  clientRejecting,
+  clientReturning,
+  failureOf,
+} from '../support/tauriStorageClientDoubles.js';
 
-function clientReturning(value: unknown) {
-  const invoke = vi.fn().mockResolvedValue(value);
-  return { invoke, client: createTauriStorageClient({ invoke }) };
-}
-
-function clientRejecting(error: unknown) {
-  const invoke = vi.fn().mockRejectedValue(error);
-  return { invoke, client: createTauriStorageClient({ invoke }) };
-}
-
-async function attachFailureOf(client: ReturnType<typeof createTauriStorageClient>) {
-  try {
-    await client.attachAsset('/campaigns/barovia', 'map.png', 'iVBORw0KGgo=');
-  } catch (error) {
-    if (error instanceof StorageError) return error.failure;
-    throw error;
-  }
-  throw new Error('expected the asset copy to fail');
+function attachFailureOf(client: ReturnType<typeof createTauriStorageClient>) {
+  return failureOf(client.attachAsset('/campaigns/barovia', 'map.png', 'iVBORw0KGgo='));
 }
 
 describe('TauriStorageClient.attachAsset', () => {

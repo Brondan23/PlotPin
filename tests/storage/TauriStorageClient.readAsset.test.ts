@@ -5,32 +5,20 @@
  * core already proved; a malformed payload must therefore surface as a typed
  * Transport failure instead of a half-read raster.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createTauriStorageClient } from '../../src/storage/TauriStorageClient.js';
-import { StorageError } from '../../src/storage/errors.js';
+import {
+  clientRejecting,
+  clientReturning,
+  failureOf,
+} from '../support/tauriStorageClientDoubles.js';
 
 /** PNG signature — the smallest payload the core would accept as an image/png. */
 const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const PNG_BASE64 = 'iVBORw0KGgo=';
 
-function clientReturning(value: unknown) {
-  const invoke = vi.fn().mockResolvedValue(value);
-  return { invoke, client: createTauriStorageClient({ invoke }) };
-}
-
-function clientRejecting(error: unknown) {
-  const invoke = vi.fn().mockRejectedValue(error);
-  return { invoke, client: createTauriStorageClient({ invoke }) };
-}
-
-async function readFailureOf(client: ReturnType<typeof createTauriStorageClient>) {
-  try {
-    await client.readAsset('/campaigns/barovia', 'maps/overview.png');
-  } catch (error) {
-    if (error instanceof StorageError) return error.failure;
-    throw error;
-  }
-  throw new Error('expected the asset read to fail');
+function readFailureOf(client: ReturnType<typeof createTauriStorageClient>) {
+  return failureOf(client.readAsset('/campaigns/barovia', 'maps/overview.png'));
 }
 
 describe('TauriStorageClient.readAsset', () => {

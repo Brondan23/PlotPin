@@ -9,7 +9,7 @@
 use std::fs;
 use std::path::Path;
 
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
 use crate::commit::{commit_bytes, FileCommitTarget};
 use crate::error::CoreError;
@@ -18,7 +18,7 @@ use crate::fs_ops::StdFs;
 const LAST_CAMPAIGN_FILE: &str = "last-campaign.json";
 const LAST_CAMPAIGN_TMP: &str = "last-campaign.json.tmp";
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Deserialize)]
 struct LastCampaignRecord {
     #[serde(rename = "campaignDir")]
     campaign_dir: String,
@@ -45,23 +45,18 @@ pub fn read_last_campaign(settings_dir: &Path) -> Result<Option<String>, CoreErr
 }
 
 /// Atomically remember `campaign_dir` as the last opened Campaign folder.
+///
+/// The folder must exist and be a directory before it is remembered: the IPC
+/// boundary validates `dir` the same way the Campaign load pipeline does.
 pub fn remember_last_campaign(settings_dir: &Path, campaign_dir: &str) -> Result<(), CoreError> {
-    if campaign_dir.trim().is_empty() {
-        return Err(CoreError::invalid_path(
-            "a Campaign folder is required to remember the last Campaign",
-        ));
+    if campaign_dir.trim().is_empty() || !Path::new(campaign_dir).is_dir() {
+        return Err(CoreError::invalid_path(format!(
+            "Campaign folder is not usable: {campaign_dir}"
+        )));
     }
     fs::create_dir_all(settings_dir)
         .map_err(|error| CoreError::io("create-settings-dir", &error))?;
-    let mut json = serde_json::to_string(&LastCampaignRecord {
-        campaign_dir: campaign_dir.to_owned(),
-    })
-    .map_err(|error| {
-        CoreError::io(
-            "serialize-last-campaign",
-            &std::io::Error::other(error.to_string()),
-        )
-    })?;
+    let mut json = serde_json::json!({ "campaignDir": campaign_dir }).to_string();
     json.push('\n');
     let target = FileCommitTarget::new(
         settings_dir,
@@ -74,7 +69,7 @@ pub fn remember_last_campaign(settings_dir: &Path, campaign_dir: &str) -> Result
 #[cfg(test)]
 mod tests {
     use std::fs;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
 
     use tempfile::TempDir;
 
@@ -87,14 +82,20 @@ mod tests {
         (temp, dir)
     }
 
+    fn campaign_dir(temp: &TempDir, name: &str) -> String {
+        let dir = temp.path().join(name);
+        fs::create_dir_all(&dir).expect("create campaign dir");
+        dir.to_string_lossy().into_owned()
+    }
+
     #[test]
     fn lc1_remember_creates_the_settings_dir_and_round_trips() {
-        let (_temp, settings) = settings_dir();
-        let campaign = "/home/gm/Campaigns/Curse of Strahd ✓";
+        let (temp, settings) = settings_dir();
+        let campaign = campaign_dir(&temp, "Curse of Strahd ✓");
 
-        remember_last_campaign(&settings, campaign).expect("remember");
+        remember_last_campaign(&settings, &campaign).expect("remember");
 
-        expect_last(&settings, Some(campaign));
+        expect_last(&settings, Some(campaign.as_str()));
     }
 
     #[test]
@@ -123,11 +124,14 @@ mod tests {
 
     #[test]
     fn lc4_remembering_again_replaces_the_previous_folder_and_leaves_no_tmp() {
-        let (_temp, settings) = settings_dir();
-        remember_last_campaign(&settings, "/campaigns/first").expect("first");
-        remember_last_campaign(&settings, "/campaigns/second").expect("second");
+        let (temp, settings) = settings_dir();
+        let first = campaign_dir(&temp, "first");
+        let second = campaign_dir(&temp, "second");
 
-        expect_last(&settings, Some("/campaigns/second"));
+        remember_last_campaign(&settings, &first).expect("first");
+        remember_last_campaign(&settings, &second).expect("second");
+
+        expect_last(&settings, Some(second.as_str()));
         assert!(
             !settings.join("last-campaign.json.tmp").exists(),
             "tmp file must be renamed away"
@@ -136,21 +140,23 @@ mod tests {
 
     #[test]
     fn lc5_a_blank_folder_is_rejected_without_overwriting_the_previous_record() {
-        let (_temp, settings) = settings_dir();
-        remember_last_campaign(&settings, "/campaigns/first").expect("first");
+        let (temp, settings) = settings_dir();
+        let first = campaign_dir(&temp, "first");
+        remember_last_campaign(&settings, &first).expect("first");
 
         let error = remember_last_campaign(&settings, "  ").expect_err("blank folder");
 
         assert!(matches!(error, CoreError::InvalidPath { .. }));
-        expect_last(&settings, Some("/campaigns/first"));
+        expect_last(&settings, Some(first.as_str()));
     }
 
     #[test]
     fn lc6_a_settings_path_that_is_not_a_folder_fails_as_io() {
-        let (_temp, settings) = settings_dir();
+        let (temp, settings) = settings_dir();
+        let campaign = campaign_dir(&temp, "first");
         fs::write(&settings, "plain file").expect("seed file");
 
-        let error = remember_last_campaign(&settings, "/campaigns/first").expect_err("not a dir");
+        let error = remember_last_campaign(&settings, &campaign).expect_err("not a dir");
 
         assert!(matches!(error, CoreError::IoFailure { .. }));
         assert_eq!(
@@ -159,7 +165,33 @@ mod tests {
         );
     }
 
-    fn expect_last(settings: &std::path::Path, expected: Option<&str>) {
+    #[test]
+    fn lc7_a_missing_or_file_campaign_path_is_rejected_without_overwriting() {
+        let (temp, settings) = settings_dir();
+        let first = campaign_dir(&temp, "first");
+        let plain_file = temp.path().join("plain.txt");
+        fs::write(&plain_file, "x").expect("seed file");
+        remember_last_campaign(&settings, &first).expect("first");
+
+        for bad in [temp.path().join("missing"), plain_file] {
+            let bad = bad.to_string_lossy().into_owned();
+            let error = remember_last_campaign(&settings, &bad).expect_err("not a folder");
+            assert!(matches!(error, CoreError::InvalidPath { .. }));
+            expect_last(&settings, Some(first.as_str()));
+        }
+    }
+
+    #[test]
+    fn lc8_an_unreadable_preference_fails_as_io() {
+        let (_temp, settings) = settings_dir();
+        fs::create_dir_all(settings.join("last-campaign.json")).expect("preference directory");
+
+        let error = read_last_campaign(&settings).expect_err("directory is not a preference file");
+
+        assert!(matches!(error, CoreError::IoFailure { .. }));
+    }
+
+    fn expect_last(settings: &Path, expected: Option<&str>) {
         let actual = read_last_campaign(settings).expect("read preference");
         assert_eq!(actual.as_deref(), expected);
     }

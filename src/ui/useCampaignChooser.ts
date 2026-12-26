@@ -4,8 +4,59 @@ import { useAppStore, type CampaignDirEntry, type SessionStorage } from '../stor
 const SAVE_BEFORE_SWITCH_FAILED =
   'PlotPin could not save your current Campaign before switching. Your edits are still open here — check the Campaign folder and try again.';
 
+type CampaignOpenOutcome =
+  | 'hydrated'
+  | 'recoverable'
+  | 'safeMode'
+  | 'invalid'
+  | 'failed'
+  | 'blocked';
+
 function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
+}
+
+async function readRememberedCampaign(storage: SessionStorage): Promise<string | null> {
+  try {
+    return await storage.lastCampaignDir();
+  } catch {
+    // Preference storage is advisory; an unreadable preference falls back to the chooser.
+    return null;
+  }
+}
+
+interface ResumeContext {
+  readonly storage: SessionStorage;
+  readonly isCurrent: () => boolean;
+  readonly openCampaign: (dir: string) => Promise<CampaignOpenOutcome>;
+  readonly browseHome: () => Promise<void>;
+  readonly markOpening: () => void;
+}
+
+/**
+ * Open the remembered Campaign when startup has one; otherwise (or when that
+ * Campaign cannot be loaded) browse home. Recovery outcomes stay on their
+ * recovery surface instead of falling back to a folder list.
+ */
+async function resumeRememberedCampaign({
+  storage,
+  isCurrent,
+  openCampaign,
+  browseHome,
+  markOpening,
+}: ResumeContext): Promise<void> {
+  const remembered = await readRememberedCampaign(storage);
+  if (!isCurrent()) return;
+  if (remembered === null) {
+    await browseHome();
+    return;
+  }
+  markOpening();
+  const outcome = await openCampaign(remembered);
+  if (!isCurrent()) return;
+  if (outcome !== 'failed' && outcome !== 'blocked') return;
+  useAppStore.getState().dismissFailedLoad();
+  await browseHome();
 }
 
 export interface CampaignChooserOptions {
@@ -50,16 +101,21 @@ export function useCampaignChooser(
   const [openError, setOpenError] = useState<string | null>(null);
   const latestRequestRef = useRef(0);
   const onHydratedRef = useRef(onHydrated);
+  const openingDirRef = useRef<string | null>(null);
 
   useEffect(() => {
     onHydratedRef.current = onHydrated;
   }, [onHydrated]);
 
+  const beginRequest = useCallback((): (() => boolean) => {
+    const request = latestRequestRef.current + 1;
+    latestRequestRef.current = request;
+    return () => latestRequestRef.current === request;
+  }, []);
+
   const browse = useCallback(
     async (dir: string | null): Promise<void> => {
-      const request = latestRequestRef.current + 1;
-      latestRequestRef.current = request;
-      const isCurrent = (): boolean => latestRequestRef.current === request;
+      const isCurrent = beginRequest();
       setBrowsing(true);
       setBrowseError(null);
       setOpenError(null);
@@ -78,62 +134,13 @@ export function useCampaignChooser(
         if (isCurrent()) setBrowsing(false);
       }
     },
-    [storage],
+    [beginRequest, storage],
   );
 
-  useEffect(() => {
-    if (!resumeRemembered) {
-      void browse(null);
-      return () => {
-        latestRequestRef.current += 1;
-      };
-    }
-
-    const request = latestRequestRef.current + 1;
-    latestRequestRef.current = request;
-    const isCurrent = (): boolean => latestRequestRef.current === request;
-
-    void (async () => {
-      let remembered: string | null = null;
-      try {
-        remembered = await storage.lastCampaignDir();
-      } catch {
-        remembered = null;
-      }
-      if (!isCurrent()) return;
-      if (remembered === null) {
-        await browse(null);
-        return;
-      }
-
-      setBrowsing(false);
-      setOpeningDir(remembered);
-      setOpenError(null);
-      try {
-        const kind = await useAppStore.getState().openCampaign(remembered, storage);
-        if (!isCurrent()) return;
-        if (kind === 'hydrated') {
-          onHydratedRef.current?.();
-          return;
-        }
-        if (kind !== 'failed') return;
-        useAppStore.getState().dismissFailedLoad();
-      } catch {
-        if (isCurrent()) useAppStore.getState().dismissFailedLoad();
-      } finally {
-        if (isCurrent()) setOpeningDir(null);
-      }
-      if (isCurrent()) await browse(null);
-    })();
-
-    return () => {
-      latestRequestRef.current += 1;
-    };
-  }, [browse, resumeRemembered, storage]);
-
-  const openCampaign = useCallback(
-    async (dir: string): Promise<void> => {
-      if (openingDir !== null) return;
+  const runOpenCampaign = useCallback(
+    async (dir: string): Promise<CampaignOpenOutcome> => {
+      if (openingDirRef.current !== null) return 'blocked';
+      openingDirRef.current = dir;
       setOpeningDir(dir);
       setOpenError(null);
       try {
@@ -144,24 +151,53 @@ export function useCampaignChooser(
           const saved = await store.flushAutosave();
           if (!saved) {
             setOpenError(SAVE_BEFORE_SWITCH_FAILED);
-            return;
+            return 'blocked';
           }
         }
         const kind = await useAppStore.getState().openCampaign(dir, storage);
         if (kind === 'hydrated') {
-          onHydrated?.();
+          onHydratedRef.current?.();
         } else {
           setOpenError(
             `The Campaign could not be opened (${kind}). Details are on the recovery surface.`,
           );
         }
+        return kind;
       } catch (cause: unknown) {
         setOpenError(errorMessage(cause));
+        return 'failed';
       } finally {
+        openingDirRef.current = null;
         setOpeningDir(null);
       }
     },
-    [onHydrated, openingDir, storage],
+    [storage],
+  );
+
+  useEffect(() => {
+    const isCurrent = beginRequest();
+    const start = resumeRemembered
+      ? resumeRememberedCampaign({
+          storage,
+          isCurrent,
+          openCampaign: runOpenCampaign,
+          browseHome: () => browse(null),
+          markOpening: () => {
+            setBrowsing(false);
+          },
+        })
+      : browse(null);
+    void start;
+    return () => {
+      latestRequestRef.current += 1;
+    };
+  }, [beginRequest, browse, resumeRemembered, runOpenCampaign, storage]);
+
+  const openCampaign = useCallback(
+    async (dir: string): Promise<void> => {
+      await runOpenCampaign(dir);
+    },
+    [runOpenCampaign],
   );
 
   return {

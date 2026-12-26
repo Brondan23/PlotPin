@@ -4,29 +4,12 @@
  * The preference file lets startup resume the last Campaign without the chooser;
  * the adapter is the only place a malformed preference payload could reach the UI.
  */
-import { describe, expect, it, vi } from 'vitest';
-import { createTauriStorageClient } from '../../src/storage/TauriStorageClient.js';
-import { StorageError } from '../../src/storage/errors.js';
-
-function clientReturning(value: unknown) {
-  const invoke = vi.fn().mockResolvedValue(value);
-  return { invoke, client: createTauriStorageClient({ invoke }) };
-}
-
-function clientRejecting(error: unknown) {
-  const invoke = vi.fn().mockRejectedValue(error);
-  return { invoke, client: createTauriStorageClient({ invoke }) };
-}
-
-async function failureOf(promise: Promise<unknown>) {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof StorageError) return error.failure;
-    throw error;
-  }
-  throw new Error('expected the call to fail');
-}
+import { describe, expect, it } from 'vitest';
+import {
+  clientRejecting,
+  clientReturning,
+  failureOf,
+} from '../support/tauriStorageClientDoubles.js';
 
 describe('TauriStorageClient last Campaign memory', () => {
   it('TA30 invokes last_campaign_dir, returns a remembered folder or null and rejects malformed payloads', async () => {

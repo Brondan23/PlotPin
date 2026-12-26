@@ -349,6 +349,27 @@ describe('session actions', () => {
     await useAppStore.getState().openCampaign('/campaigns/next', recoverableStorage);
     expect(recoverableStorage.rememberedDirs).toEqual(['/campaigns/next']);
 
+    const safeModeStorage = createInMemoryStorageClient();
+    safeModeStorage.queueLoad({
+      kind: 'safeMode',
+      liveError: 'truncated',
+      bakError: 'also broken',
+      rawLive: '{truncated',
+      lock: NO_LOCK,
+    });
+    await useAppStore.getState().openCampaign('/campaigns/safe', safeModeStorage);
+    expect(safeModeStorage.rememberedDirs).toEqual(['/campaigns/safe']);
+
+    const invalidStorage = createInMemoryStorageClient();
+    invalidStorage.queueLoad({
+      kind: 'loaded',
+      json: JSON.stringify({ ...F0, schemaVersion: 2 }),
+      warnings: [],
+      lock: NO_LOCK,
+    });
+    await useAppStore.getState().openCampaign('/campaigns/invalid', invalidStorage);
+    expect(invalidStorage.rememberedDirs).toEqual(['/campaigns/invalid']);
+
     const failedStorage = createInMemoryStorageClient();
     failedStorage.queueLoad({ kind: 'Transport', detail: 'folder missing' });
     await useAppStore.getState().openCampaign('/campaigns/missing', failedStorage);

@@ -19,12 +19,26 @@ fn settings_dir(app: &AppHandle) -> Result<PathBuf, CoreError> {
 
 /// Return the remembered Campaign folder, or `null` when none is stored.
 #[tauri::command]
-pub fn last_campaign_dir(app: AppHandle) -> Result<Option<String>, CoreError> {
-    plotpin_core::read_last_campaign(&settings_dir(&app)?)
+pub async fn last_campaign_dir(app: AppHandle) -> Result<Option<String>, CoreError> {
+    let settings = settings_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || plotpin_core::read_last_campaign(&settings))
+        .await
+        .map_err(|error| CoreError::IoFailure {
+            op: "read-last-campaign-task".to_owned(),
+            errno: error.to_string(),
+        })?
 }
 
 /// Remember `dir` as the last successfully selected Campaign folder.
 #[tauri::command]
-pub fn remember_campaign_dir(app: AppHandle, dir: String) -> Result<(), CoreError> {
-    plotpin_core::remember_last_campaign(&settings_dir(&app)?, &dir)
+pub async fn remember_campaign_dir(app: AppHandle, dir: String) -> Result<(), CoreError> {
+    let settings = settings_dir(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        plotpin_core::remember_last_campaign(&settings, &dir)
+    })
+    .await
+    .map_err(|error| CoreError::IoFailure {
+        op: "remember-last-campaign-task".to_owned(),
+        errno: error.to_string(),
+    })?
 }

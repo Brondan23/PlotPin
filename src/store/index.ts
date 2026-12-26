@@ -369,11 +369,10 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   dismissFailedLoad() {
-    set((state) =>
-      state.status.recovery.kind === 'failed'
-        ? { status: { ...state.status, recovery: { kind: 'none' } } }
-        : {},
-    );
+    if (get().status.recovery.kind !== 'failed') return;
+    set((state) => ({
+      status: { ...state.status, recovery: { kind: 'none' } },
+    }));
   },
 
   async restoreBackup(storage) {

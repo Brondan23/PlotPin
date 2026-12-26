@@ -89,7 +89,8 @@ Full tables and consequences: `docs/ADRs/ADR-001-storage-seam.md`,
 ┌───────────────────────┴──────────────────────────────┐         │
 │  Rust core (src-tauri)                                        │
 │  commands: load_campaign, save_campaign, lock, unlock,        │
-│  read_asset, attach_asset, home_dir, list_campaign_dir ·      │
+│  read_asset, attach_asset, home_dir, list_campaign_dir,       │
+│  last_campaign_dir, remember_campaign_dir ·                   │
 │  + atomic pipeline, recovery, watch? (no)                     │
 └───────────────────────────────────────────────────────────────┘
 ```
@@ -124,6 +125,14 @@ fn home_dir() -> Result<String, CoreError>;
 
 #[tauri::command]
 async fn list_campaign_dir(dir: String) -> Result<Vec<CampaignDirEntry>, CoreError>;
+
+// Last-opened Campaign memory: shell resolves the app config directory and runs
+// the core preference read/write on a blocking task like every other storage command.
+#[tauri::command]
+async fn last_campaign_dir(app: AppHandle) -> Result<Option<String>, CoreError>;
+
+#[tauri::command]
+async fn remember_campaign_dir(app: AppHandle, dir: String) -> Result<(), CoreError>;
 ```
 
 **Save pipeline (Rust, normative):**
@@ -260,9 +269,10 @@ at the home drive's root, so a Campaign on another drive is not offered until a
 drive picker exists.
 
 `lastCampaignDir` and `rememberCampaignDir` feed the last-opened Campaign memory. The
-Rust core stores one advisory JSON record (`last-campaign.json`) in the shell's app
-config directory through the shared atomic commit; a missing or malformed record reads
-as `null` so startup falls back to the chooser. `store.openCampaign` remembers the
+Rust core proves the remembered folder exists and is a directory, then stores one
+advisory JSON record (`last-campaign.json`) in the shell's app config directory through
+the shared atomic commit; a missing or malformed record reads as `null` so startup
+falls back to the chooser. `store.openCampaign` remembers the
 folder for every non-failed load decision (hydrated or recovery), and a failed
 preference write never fails the Campaign open. On first launch the welcome
 `OpenCampaignPanel` asks for the remembered folder and opens it directly; if that
@@ -386,12 +396,15 @@ interface RootStore {
 }
 ```
 
-The store also carries the `SessionActions` (`openCampaign`, `restoreBackup`,
-`retryLoad`, `attachStorage`, `detachStorage`, `flushAutosave`, `dispatch`,
-`addPin`, `requestDelete`, `confirmDelete`, `confirmPendingDeletions`,
+The store also carries the `SessionActions` (`openCampaign`, `dismissFailedLoad`,
+`restoreBackup`, `retryLoad`, `attachStorage`, `detachStorage`, `flushAutosave`,
+`dispatch`, `addPin`, `requestDelete`, `confirmDelete`, `confirmPendingDeletions`,
 `undoCommand`, `redoCommand`, `saveNow`, `setActiveMap`, `selectPin`,
 `setLookupOpen`, `setLookupQuery`) defined
-alongside the shape in `src/store/index.ts`. `dispatch(command)` is the single
+alongside the shape in `src/store/index.ts`. `openCampaign` remembers every non-failed
+folder through `StorageClient.rememberCampaignDir`; `dismissFailedLoad` clears only a
+failed load so startup can fall back to the welcome chooser without disturbing a
+recovery surface. `dispatch(command)` is the single
 entry for the GM command vocabulary in `src/domain/commands.ts` (`addPin`,
 `movePin`, `updatePin`, `delete`, `restore`; `restorePin` is the inverse of
 move/update and is never dispatched by the UI). Every command applies immutably,
@@ -544,13 +557,13 @@ Dependency-cruiser enforces this in CI; violations fail the build.
 | Risk | Severity | Mitigation |
 |---|---|---|
 | **Path traversal** via crafted `imagePath`/`assetPath` (a campaign folder is user-shareable data) | High | Double containment check (Rust canonicalize + TS allowlist); Rust rejects any resolved path outside `dir`; symlink escapes rejected; tested with adversarial fixtures |
-| **IPC as attack surface** | Medium | Tauri allowlist: only the commands above exposed; args validated (`dir` must exist & be dir); no arbitrary `read_file` command, ever |
+| **IPC as attack surface** | Medium | Tauri allowlist: only the commands above exposed; args validated (`dir` must exist & be dir, including the remembered Campaign folder); no arbitrary `read_file` command, ever |
 | **XSS via panel markdown** | Medium | DOMPurify allowlist post-parse; no `dangerouslySetInnerHTML` outside the sanitized pipeline; image `src` allowlist; CSP forbids remote origins |
 | **Crash-injection gaps** (atomicity believed but not proven) | High | INV-1 property tests kill the process at injected syscalls across the pipeline ×100 permutations in CI (native harness, part of Stage 1 DoD) |
 | **Canvas hit-test drift** (marker visually here, clickable elsewhere) | Medium | Single shared `CoordMapper` — geometry used for draw and pick is identical by construction; golden-layout tests assert pixel equality |
 | **Undo inverse bugs** | Medium | Property tests: `apply(inverse(apply(cmd))) ≡ identity` for every command × F0–F2 states |
 | **Leaflet 1.9 maintenance mode** (project effectively frozen upstream) | Low–Med | Documented: CRS.Simple is simple enough to reimplement behind the seam if ever needed; escape hatch = swap Viewport seam implementation, contract stays |
-| **Privacy** | — | By construction: no network calls, no telemetry, no auto-update phoning home (Tauri updater disabled); all data in user-chosen folder; verified by CI netstub (any `fetch`/socket import fails lint) |
+| **Privacy** | — | By construction: no network calls, no telemetry, no auto-update phoning home (Tauri updater disabled); all Campaign data stays in the user-chosen folder, with only the last-opened folder path stored in the app-config `last-campaign.json` preference; verified by CI netstub (any `fetch`/socket import fails lint) |
 
 ---
 

@@ -401,7 +401,7 @@ bug would be silent instead of loud.
 | SS12 | a recovery decision keeps its observed lock in `status.lock` |
 | SS13 | a safe-mode decision keeps its observed lock in `status.lock` |
 | SS14 | an invalid decision keeps its observed lock in `status.lock` |
-| SS15 | a selected Campaign folder is remembered unless the load itself fails |
+| SS15 | a selected Campaign folder is remembered for hydrated, recoverable, Safe Mode and load-stop decisions, but not a failed load |
 | SS16 | a failed preference write does not fail opening the Campaign |
 | SS17 | `dismissFailedLoad` clears only a failed load surface |
 
@@ -608,6 +608,8 @@ non-failed load decisions are remembered; a failed preference write never fails 
 | LC4 | remembering again replaces the previous folder and leaves no tmp file |
 | LC5 | a blank folder is rejected without overwriting the previous record |
 | LC6 | a settings path that is not a folder fails as `IoFailure` |
+| LC7 | a missing or file Campaign path is rejected without overwriting the previous record |
+| LC8 | an unreadable preference file fails as `IoFailure` |
 
 **UI and App (`tests/ui/OpenCampaignPanel.test.tsx`, `tests/ui/AppRememberedCampaign.test.tsx`)**
 
@@ -616,6 +618,8 @@ non-failed load decisions are remembered; a failed preference write never fails 
 | RM1 | opens the remembered Campaign directly without browsing the home folder |
 | RM2 | starts at the home folder when no Campaign is remembered |
 | RM3 | falls back to the home chooser when the remembered Campaign cannot be opened |
-| RM4 | keeps a remembered Campaign on its recovery surface instead of browsing home |
+| RM4 | keeps a remembered recoverable Campaign on its recovery surface instead of browsing home |
 | RM5 | falls back to the home chooser when reading the remembered preference fails |
 | RM6 | App opens a remembered Campaign on launch and remembers a newly chosen one for the next launch |
+| RM7 | keeps a remembered Safe Mode Campaign on its recovery surface |
+| RM8 | keeps a remembered load-stop Campaign on its recovery surface |

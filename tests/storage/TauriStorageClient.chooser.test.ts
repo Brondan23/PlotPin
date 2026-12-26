@@ -4,29 +4,12 @@
  * `homeDir` and `listCampaignDir` feed the mouse-driven Campaign Chooser; the
  * adapter is the only place a malformed listing payload could reach the UI.
  */
-import { describe, expect, it, vi } from 'vitest';
-import { createTauriStorageClient } from '../../src/storage/TauriStorageClient.js';
-import { StorageError } from '../../src/storage/errors.js';
-
-function clientReturning(value: unknown) {
-  const invoke = vi.fn().mockResolvedValue(value);
-  return { invoke, client: createTauriStorageClient({ invoke }) };
-}
-
-function clientRejecting(error: unknown) {
-  const invoke = vi.fn().mockRejectedValue(error);
-  return { invoke, client: createTauriStorageClient({ invoke }) };
-}
-
-async function failureOf(promise: Promise<unknown>) {
-  try {
-    await promise;
-  } catch (error) {
-    if (error instanceof StorageError) return error.failure;
-    throw error;
-  }
-  throw new Error('expected the call to fail');
-}
+import { describe, expect, it } from 'vitest';
+import {
+  clientRejecting,
+  clientReturning,
+  failureOf,
+} from '../support/tauriStorageClientDoubles.js';
 
 describe('TauriStorageClient Campaign Chooser', () => {
   it('TA27 invokes home_dir, returns the home path and rejects malformed payloads', async () => {
