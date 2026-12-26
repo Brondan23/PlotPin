@@ -1399,7 +1399,7 @@ textarea:focus-visible,
 .chooser-empty {
   margin: 0;
   padding: 18px 12px;
-  background: rgba(26, 26, 30, 0.55);
+  background: var(--surface-void);
   border: 1px dashed var(--line);
   border-radius: var(--radius);
   color: var(--text-muted);
@@ -1442,8 +1442,8 @@ textarea:focus-visible,
   gap: 10px;
   width: 100%;
   padding: 9px 10px;
-  background: linear-gradient(135deg, rgba(109, 74, 255, 0.14), rgba(44, 44, 51, 0.42));
-  border: 1px solid rgba(109, 74, 255, 0.28);
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface-raised));
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius);
   color: var(--text-strong);
   text-align: left;
@@ -1452,8 +1452,8 @@ textarea:focus-visible,
 }
 
 .chooser-campaign:hover:not(:disabled) {
-  background: linear-gradient(135deg, rgba(109, 74, 255, 0.24), rgba(44, 44, 51, 0.6));
-  border-color: var(--accent-line);
+  background: linear-gradient(135deg, var(--accent-soft), var(--surface-hover));
+  border-color: var(--accent-bright);
 }
 
 .chooser-campaign:active:not(:disabled) {
@@ -1472,8 +1472,8 @@ textarea:focus-visible,
   flex-shrink: 0;
   width: 34px;
   height: 34px;
-  background: rgba(18, 18, 21, 0.55);
-  border: 1px solid rgba(109, 74, 255, 0.32);
+  background: var(--surface-void);
+  border: 1px solid var(--accent-line);
   border-radius: var(--radius);
   color: #c7b8ff;
 }
@@ -1532,7 +1532,7 @@ textarea:focus-visible,
   gap: 8px;
   width: 100%;
   padding: 8px 9px;
-  background: rgba(44, 44, 51, 0.42);
+  background: var(--surface-raised);
   border: 1px solid var(--line-subtle);
   border-radius: var(--radius);
   color: var(--text-strong);
@@ -1542,7 +1542,7 @@ textarea:focus-visible,
 }
 
 .chooser-folder:hover:not(:disabled) {
-  background: var(--surface-raised);
+  background: var(--surface-hover);
   border-color: var(--line);
 }
 
@@ -1585,10 +1585,10 @@ textarea:focus-visible,
 .chooser-retry {
   flex-shrink: 0;
   padding: 3px 8px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(224, 85, 85, 0.45);
+  background: var(--danger-soft);
+  border: 1px solid var(--danger);
   border-radius: var(--radius-sm);
-  color: #ffd0d0;
+  color: var(--text-strong);
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
@@ -1596,7 +1596,7 @@ textarea:focus-visible,
 }
 
 .chooser-retry:hover {
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--surface-hover);
 }
 
 .open-campaign-error {

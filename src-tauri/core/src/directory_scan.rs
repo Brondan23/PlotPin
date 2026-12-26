@@ -41,40 +41,52 @@ pub fn list_campaign_dir(root: &Path) -> Result<Vec<CampaignDirEntry>, CoreError
     let mut entries = Vec::new();
     for listed in std::fs::read_dir(root).map_err(|error| CoreError::io("list-dir", &error))? {
         let entry = listed.map_err(|error| CoreError::io("list-dir-entry", &error))?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if name.starts_with('.') {
-            continue;
+        if let Some(scanned) = scan_entry(&entry)? {
+            entries.push(scanned);
         }
-        let file_type = entry
-            .file_type()
-            .map_err(|error| CoreError::io("list-dir-entry", &error))?;
-        if !file_type.is_dir() || file_type.is_symlink() {
-            continue;
-        }
-
-        let campaign_file = entry.path().join("campaign.json");
-        // Follow no symlink for `campaign.json` either: the chooser scans metadata
-        // only and must not read a file that resolves outside the listed folder.
-        let is_campaign = std::fs::symlink_metadata(&campaign_file)
-            .map(|metadata| metadata.file_type().is_file())
-            .unwrap_or(false);
-        let campaign_name = if is_campaign {
-            campaign_name_of(&campaign_file)
-        } else {
-            None
-        };
-        entries.push(CampaignDirEntry {
-            name,
-            is_campaign,
-            campaign_name,
-        });
     }
 
-    entries.sort_by(|left, right| left.name.to_lowercase().cmp(&right.name.to_lowercase()));
+    // Case-insensitive alphabetical order, with the raw name breaking case-only
+    // ties so the listing never depends on filesystem iteration order.
+    entries.sort_by_cached_key(|entry| (entry.name.to_lowercase(), entry.name.clone()));
     Ok(entries)
 }
 
-/** `meta.name` from a `campaign.json`, when the file parses and carries one. */
+/// Turn one directory entry into a chooser row, or `None` when it is not a
+/// visible real subfolder.
+fn scan_entry(entry: &std::fs::DirEntry) -> Result<Option<CampaignDirEntry>, CoreError> {
+    let name = entry.file_name().to_string_lossy().into_owned();
+    if name.starts_with('.') {
+        return Ok(None);
+    }
+    // `DirEntry::file_type` never follows symlinks, so `is_dir()` rejects
+    // symlinked folders along with plain files.
+    let file_type = entry
+        .file_type()
+        .map_err(|error| CoreError::io("list-dir-entry", &error))?;
+    if !file_type.is_dir() {
+        return Ok(None);
+    }
+
+    let campaign_file = entry.path().join("campaign.json");
+    // Follow no symlink for `campaign.json` either: the chooser scans metadata
+    // only and must not read a file that resolves outside the listed folder.
+    let is_campaign = std::fs::symlink_metadata(&campaign_file)
+        .map(|metadata| metadata.file_type().is_file())
+        .unwrap_or(false);
+    let campaign_name = if is_campaign {
+        campaign_name_of(&campaign_file)
+    } else {
+        None
+    };
+    Ok(Some(CampaignDirEntry {
+        name,
+        is_campaign,
+        campaign_name,
+    }))
+}
+
+/// `meta.name` from a `campaign.json`, when the file parses and carries one.
 fn campaign_name_of(campaign_file: &Path) -> Option<String> {
     let text = std::fs::read_to_string(campaign_file).ok()?;
     let parsed: serde_json::Value = serde_json::from_str(&text).ok()?;
@@ -183,6 +195,19 @@ mod tests {
 
         let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
         expect_names(&names, &["real"]);
+    }
+
+    #[test]
+    fn cd7_case_only_folder_name_ties_sort_deterministically() {
+        let (_temp, root) = scan_root();
+        fs::create_dir_all(root.join("zulu")).expect("dir zulu");
+        fs::create_dir_all(root.join("alpha")).expect("dir alpha");
+        fs::create_dir_all(root.join("Alpha")).expect("dir Alpha");
+
+        let entries = list_campaign_dir(&root).expect("list");
+
+        let names: Vec<&str> = entries.iter().map(|entry| entry.name.as_str()).collect();
+        expect_names(&names, &["Alpha", "alpha", "zulu"]);
     }
 
     #[cfg(unix)]

@@ -113,12 +113,14 @@ describe('OpenCampaignPanel Campaign Chooser', () => {
     expect(await screen.findByRole('button', { name: 'Browse campaigns' })).toBeTruthy();
   });
 
-  it('surfaces a failed Campaign open without hydrating', async () => {
+  it('surfaces a failed Campaign open without hydrating and clears it on navigation', async () => {
     const storage = createInMemoryStorageClient();
     storage.queueHomeDir(HOME);
     storage.queueCampaignDir([
       { name: 'barovia', isCampaign: true, campaignName: 'Barovia' },
+      { name: 'notes', isCampaign: false, campaignName: null },
     ]);
+    storage.queueCampaignDir([]);
     storage.queueLoad({ kind: 'Transport', detail: 'ipc closed' });
 
     render(<OpenCampaignPanel storage={storage} />);
@@ -130,6 +132,24 @@ describe('OpenCampaignPanel Campaign Chooser', () => {
       expect.stringContaining('failed'),
     );
     expect(useAppStore.getState().campaign).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Browse notes' }));
+    expect(await screen.findByText('/home/gm/notes')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('does not tell the GM to go up when the listing is already at the filesystem root', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueHomeDir('/');
+    storage.queueCampaignDir([]);
+
+    render(<OpenCampaignPanel storage={storage} />);
+
+    expect(await screen.findByText('/')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Up one folder' })).toHaveProperty('disabled', true);
+    const empty = screen.getByText(/No subfolders here/i);
+    expect(empty.textContent).toContain('top of the folder tree');
+    expect(empty.textContent).not.toMatch(/go up/i);
   });
 
   it('recovers from a missing home folder with Try again', async () => {

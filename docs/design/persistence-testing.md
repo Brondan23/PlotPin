@@ -1,9 +1,10 @@
-# Persistence test matrix (pp-00012, extended by pp-00014, pp-00019, pp-00021)
+# Persistence test matrix (pp-00012, extended by pp-00014, pp-00019, pp-00021, Campaign Chooser)
 
 **Owner:** Dev Team PlotPin · **Status:** normative for the Storage Seam tests
 **Scope:** the atomic save pipeline and load/recovery core (`src-tauri/core`), the
 TypeScript seam (`src/storage`), the save/load orchestration (`src/store`), the recovery
-surface (`src/ui/RecoverySurface.tsx`) and the INV-4 deletion primitives.
+surface (`src/ui/RecoverySurface.tsx`), the read-only Campaign Chooser directory scan and
+chooser UI (`src/ui/OpenCampaignPanel.tsx`), and the INV-4 deletion primitives.
 
 This document is the review artifact for "every branch has a test". A case id appears
 both here and as the prefix of exactly one test name; `tests/meta/case-matrix.test.ts`
@@ -13,10 +14,10 @@ both here and as the prefix of exactly one test name; `tests/meta/case-matrix.te
 
 | Layer | Location | Proves |
 |---|---|---|
-| L1 pure unit | `src-tauri/core/src/{schema,containment,validation,integrity,recovery_report}.rs` | schema acceptance/rejection, path containment, hydratability, quarantine classification, report/evidence naming |
+| L1 pure unit | `src-tauri/core/src/{schema,containment,validation,integrity,recovery_report,directory_scan}.rs` | schema acceptance/rejection, path containment, hydratability, quarantine classification, report/evidence naming, chooser folder listing |
 | L2 pipeline on a real temp dir | `src-tauri/core/src/{commit,atomic_write,load_campaign}.rs` with `ScriptedFs`/`StdFs` | operation order, rotation, receipt, every failure boundary, torn writes, fallback and restore |
 | L3 real process abort | `src-tauri/core/examples/probe.rs` driven from `tests/e2e/persistence/crash.e2e.test.ts` | a killed save leaves the old *or* the new complete file |
-| L4 TS unit | `tests/storage`, `tests/store`, `tests/domain`, `tests/ui` | adapter mapping, debounce/single-flight, INV-2 refusal before IPC, deletion inverses, recovery surfaces |
+| L4 TS unit | `tests/storage`, `tests/store`, `tests/domain`, `tests/ui` | adapter mapping, debounce/single-flight, INV-2 refusal before IPC, deletion inverses, recovery surfaces, chooser browsing |
 | L5 process E2E | `tests/e2e/persistence` | production adapter → real core binary → real disk → production loader |
 
 L2 runs on a **real** filesystem with a recording/failing wrapper, never an in-memory
@@ -574,3 +575,4 @@ validates, opens or writes a Campaign.
 | CD4 | a missing or non-folder root is an `InvalidPath` |
 | CD5 | symlinked folders are never offered (unix) |
 | CD6 | a symlinked `campaign.json` is not read or offered as a Campaign (unix) |
+| CD7 | case-only folder-name ties sort deterministically |
