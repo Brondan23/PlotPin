@@ -212,6 +212,7 @@ export type AppState = {
  * component may receive the client, but it must not reach into `storage/` itself.
  */
 export type SessionStorage = StorageClient;
+export type { CampaignDirEntry } from '../storage/StorageClient.js';
 export type {
   CampaignDoc,
   CampaignMap,

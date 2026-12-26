@@ -64,6 +64,19 @@ function renderWorkspace(options: {
   return { ...view, fake, storage, onQuit };
 }
 
+
+function queueSwitchTarget(storage: InMemoryStorageClient): void {
+  storage.queueHomeDir('/campaigns');
+  storage.queueCampaignDir([
+    { name: 'barovia', isCampaign: true, campaignName: 'Barovia' },
+    { name: 'next-world', isCampaign: true, campaignName: 'Next World' },
+  ]);
+}
+
+async function openNextWorld(dialog: HTMLElement): Promise<void> {
+  fireEvent.click(await within(dialog).findByRole('button', { name: 'Open Campaign Next World' }));
+}
+
 beforeEach(resetStore);
 afterEach(() => {
   cleanup();
@@ -121,6 +134,7 @@ describe('Campaign menu and global studio shortcuts', () => {
     const storage = createInMemoryStorageClient();
     renderWorkspace({ storage });
 
+    queueSwitchTarget(storage);
     fireEvent.click(screen.getByRole('button', { name: 'Campaign menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Open Campaign folder/i }));
 
@@ -131,10 +145,7 @@ describe('Campaign menu and global studio shortcuts', () => {
       warnings: [],
       lock: { state: 'none' },
     });
-    fireEvent.change(within(dialog).getByLabelText('Campaign folder path'), {
-      target: { value: '/campaigns/next-world' },
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Open' }));
+    await openNextWorld(dialog);
 
     await waitFor(() => {
       expect(storage.loadCalls).toContain('/campaigns/next-world');
@@ -155,6 +166,7 @@ describe('Campaign menu and global studio shortcuts', () => {
     });
     expect(useAppStore.getState().status.dirty).toBe(true);
 
+    queueSwitchTarget(storage);
     fireEvent.click(screen.getByRole('button', { name: 'Campaign menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Open Campaign folder/i }));
     const dialog = screen.getByRole('dialog', { name: 'Open a Campaign' });
@@ -164,10 +176,7 @@ describe('Campaign menu and global studio shortcuts', () => {
       warnings: [],
       lock: { state: 'none' },
     });
-    fireEvent.change(within(dialog).getByLabelText('Campaign folder path'), {
-      target: { value: '/campaigns/next-world' },
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Open' }));
+    await openNextWorld(dialog);
 
     await waitFor(() => {
       expect(storage.loadCalls).toContain('/campaigns/next-world');
@@ -190,6 +199,7 @@ describe('Campaign menu and global studio shortcuts', () => {
     });
     storage.failWith({ kind: 'Transport', detail: 'disk full' }, 1);
 
+    queueSwitchTarget(storage);
     fireEvent.click(screen.getByRole('button', { name: 'Campaign menu' }));
     fireEvent.click(screen.getByRole('menuitem', { name: /Open Campaign folder/i }));
     const dialog = screen.getByRole('dialog', { name: 'Open a Campaign' });
@@ -199,10 +209,7 @@ describe('Campaign menu and global studio shortcuts', () => {
       warnings: [],
       lock: { state: 'none' },
     });
-    fireEvent.change(within(dialog).getByLabelText('Campaign folder path'), {
-      target: { value: '/campaigns/next-world' },
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Open' }));
+    await openNextWorld(dialog);
 
     await waitFor(() => {
       expect(within(dialog).getByRole('alert').textContent).toMatch(/could not save/i);

@@ -238,10 +238,44 @@ export function IconMenuDots(props: IconProps): ReactElement {
   );
 }
 
+export function IconFolder(props: IconProps): ReactElement {
+  return (
+    <Svg {...props}>
+      <path d="M2.2 4.2C2.2 3.65 2.65 3.2 3.2 3.2H6.1L7.5 4.8H12.8C13.35 4.8 13.8 5.25 13.8 5.8V11.8C13.8 12.35 13.35 12.8 12.8 12.8H3.2C2.65 12.8 2.2 12.35 2.2 11.8V4.2Z" />
+    </Svg>
+  );
+}
+
 export function IconFolderOpen(props: IconProps): ReactElement {
   return (
     <Svg {...props}>
       <path d="M2.2 4.5C2.2 3.95 2.65 3.5 3.2 3.5H6.1L7.5 5H12.8C13.35 5 13.8 5.45 13.8 6V11.8C13.8 12.45 13.3 13 12.6 13H3.4C2.74 13 2.2 12.45 2.2 11.8V4.5Z" />
+    </Svg>
+  );
+}
+
+export function IconArrowUp(props: IconProps): ReactElement {
+  return (
+    <Svg {...props}>
+      <path d="M8 12.8V3.4" />
+      <path d="M4.2 7.2L8 3.4L11.8 7.2" />
+    </Svg>
+  );
+}
+
+export function IconRefresh(props: IconProps): ReactElement {
+  return (
+    <Svg {...props}>
+      <path d="M13 8A5 5 0 1 1 11.4 4.3" />
+      <path d="M11.8 2.3V4.8H9.3" />
+    </Svg>
+  );
+}
+
+export function IconChevronRight(props: IconProps): ReactElement {
+  return (
+    <Svg {...props}>
+      <path d="M6.2 4L10.2 8L6.2 12" />
     </Svg>
   );
 }

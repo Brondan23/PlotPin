@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 /**
- * Open Campaign panel (Stage 1 minimal).
+ * Campaign Chooser (Open Campaign panel).
  *
- * The GM enters the absolute Campaign folder path; a hydrated outcome loads the
- * Campaign into the store, anything else either surfaces an alert here (transport
- * failure) or projects into the recovery surface (handled by App).
+ * The GM browses folders from their home directory with the mouse and opens a
+ * Campaign folder directly; no path has to be typed. A hydrated outcome loads
+ * the Campaign into the store, anything else either surfaces an alert here
+ * (transport failure) or projects into the recovery surface (handled by App).
  */
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -17,7 +18,8 @@ afterEach(cleanup);
 
 const F0 = generateF0();
 const NO_LOCK = { state: 'none' } as const;
-const DIR = '/campaigns/barovia';
+const HOME = '/home/gm';
+const CAMPAIGN_DIR = '/home/gm/campaigns/barovia';
 
 function resetStore(): void {
   useAppStore.setState({
@@ -38,32 +40,127 @@ function resetStore(): void {
 
 beforeEach(resetStore);
 
-describe('OpenCampaignPanel', () => {
-  it('opens the Campaign at the entered path and hydrates the store', async () => {
+describe('OpenCampaignPanel Campaign Chooser', () => {
+  it('starts at the home folder and opens a Campaign with the mouse alone', async () => {
     const storage = createInMemoryStorageClient();
+    storage.queueHomeDir(HOME);
+    storage.queueCampaignDir([
+      { name: 'campaigns', isCampaign: false, campaignName: null },
+      { name: 'notes', isCampaign: false, campaignName: null },
+    ]);
+    storage.queueCampaignDir([
+      { name: 'barovia', isCampaign: true, campaignName: 'Barovia' },
+    ]);
     storage.queueLoad({ kind: 'loaded', json: JSON.stringify(F0), warnings: [], lock: NO_LOCK });
 
     render(<OpenCampaignPanel storage={storage} />);
 
-    fireEvent.change(screen.getByLabelText('Campaign folder path'), { target: { value: DIR } });
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('searchbox')).toBeNull();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Browse campaigns' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Campaign Barovia' }));
 
     await waitFor(() => {
       expect(useAppStore.getState().campaign?.meta.id).toBe(F0.meta.id);
     });
-    expect(storage.loadCalls).toEqual([DIR]);
+    expect(storage.listedDirs).toEqual([HOME, `${HOME}/campaigns`]);
+    expect(storage.loadCalls).toEqual([CAMPAIGN_DIR]);
   });
 
-  it('surfaces a transport failure instead of hydrating', async () => {
+  it('shows the Campaign name from campaign.json and falls back to the folder name', async () => {
     const storage = createInMemoryStorageClient();
+    storage.queueHomeDir(HOME);
+    storage.queueCampaignDir([
+      { name: 'barovia', isCampaign: true, campaignName: 'Curse of Strahd' },
+      { name: 'nameless-world', isCampaign: true, campaignName: null },
+      { name: 'notes', isCampaign: false, campaignName: null },
+    ]);
+
+    render(<OpenCampaignPanel storage={storage} />);
+
+    expect(await screen.findByRole('button', { name: 'Open Campaign Curse of Strahd' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Open Campaign nameless-world' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Browse notes' })).toBeTruthy();
+  });
+
+  it('navigates into folders, goes back up, and refreshes the listing', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueHomeDir(HOME);
+    storage.queueCampaignDir([{ name: 'campaigns', isCampaign: false, campaignName: null }]);
+    storage.queueCampaignDir([]);
+    storage.queueCampaignDir([]);
+    storage.queueCampaignDir([{ name: 'campaigns', isCampaign: false, campaignName: null }]);
+
+    render(<OpenCampaignPanel storage={storage} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Browse campaigns' }));
+    expect(await screen.findByText('/home/gm/campaigns')).toBeTruthy();
+    expect(screen.getByText(/No subfolders here/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Up one folder' }));
+    expect(await screen.findByText(HOME)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh folder' }));
+    await waitFor(() => {
+      expect(storage.listedDirs).toEqual([
+        HOME,
+        `${HOME}/campaigns`,
+        HOME,
+        HOME,
+      ]);
+    });
+    expect(await screen.findByRole('button', { name: 'Browse campaigns' })).toBeTruthy();
+  });
+
+  it('surfaces a failed Campaign open without hydrating', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueHomeDir(HOME);
+    storage.queueCampaignDir([
+      { name: 'barovia', isCampaign: true, campaignName: 'Barovia' },
+    ]);
     storage.queueLoad({ kind: 'Transport', detail: 'ipc closed' });
 
     render(<OpenCampaignPanel storage={storage} />);
 
-    fireEvent.change(screen.getByLabelText('Campaign folder path'), { target: { value: DIR } });
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Open Campaign Barovia' }));
 
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', expect.stringContaining('failed'));
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      expect.stringContaining('failed'),
+    );
     expect(useAppStore.getState().campaign).toBeNull();
+  });
+
+  it('recovers from a missing home folder with Try again', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueHomeDir({ kind: 'IoFailure', op: 'home', errno: 'permission denied' });
+    storage.queueHomeDir(HOME);
+    storage.queueCampaignDir([{ name: 'campaigns', isCampaign: false, campaignName: null }]);
+
+    render(<OpenCampaignPanel storage={storage} />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('permission denied');
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('button', { name: 'Browse campaigns' })).toBeTruthy();
+    expect(screen.getByText(HOME)).toBeTruthy();
+  });
+
+  it('recovers from a failed folder listing with Try again', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueHomeDir(HOME);
+    storage.queueCampaignDir({ kind: 'IoFailure', op: 'list-dir', errno: 'disk unreadable' });
+    storage.queueCampaignDir([{ name: 'campaigns', isCampaign: false, campaignName: null }]);
+
+    render(<OpenCampaignPanel storage={storage} />);
+
+    const alert = await screen.findByRole('alert');
+    expect(alert.textContent).toContain('disk unreadable');
+    expect(screen.getByText(HOME)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(await screen.findByRole('button', { name: 'Browse campaigns' })).toBeTruthy();
   });
 });

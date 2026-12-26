@@ -89,7 +89,8 @@ Full tables and consequences: `docs/ADRs/ADR-001-storage-seam.md`,
 ┌───────────────────────┴──────────────────────────────┐         │
 │  Rust core (src-tauri)                                        │
 │  commands: load_campaign, save_campaign, lock, unlock,        │
-│  probe_asset · + atomic pipeline, recovery, watch? (no)        │
+│  read_asset, attach_asset, home_dir, list_campaign_dir ·      │
+│  + atomic pipeline, recovery, watch? (no)                     │
 └───────────────────────────────────────────────────────────────┘
 ```
 
@@ -117,6 +118,12 @@ async fn save_campaign(dir: PathBuf, json: String, state: State<AppState>)
 
 #[tauri::command]
 async fn read_asset(dir: String, path: String) -> Result<AssetResponse, CoreError>;
+
+#[tauri::command]
+fn home_dir() -> Result<String, CoreError>;
+
+#[tauri::command]
+async fn list_campaign_dir(dir: String) -> Result<Vec<CampaignDirEntry>, CoreError>;
 ```
 
 **Save pipeline (Rust, normative):**
@@ -172,6 +179,10 @@ export interface StorageClient {
   // signature, sanitizes the source name and commits a collision-free path under
   // assets/; the WebView never chooses the final path or writes the file.
   attachAsset(dir: string, fileName: string, dataBase64: string): Promise<AssetAttachReceipt>;
+  // Campaign Chooser: the user's home directory as the mouse-driven starting
+  // folder, and a read-only metadata listing of one directory's subfolders.
+  homeDir(): Promise<string>;
+  listCampaignDir(dir: string): Promise<readonly CampaignDirEntry[]>;
 }
 
 interface AssetBytes {
@@ -180,6 +191,12 @@ interface AssetBytes {
 }
 
 interface AssetAttachReceipt { path: string }       // Campaign-relative path under assets/
+
+interface CampaignDirEntry {
+  name: string;                                     // folder name inside the listed directory
+  isCampaign: boolean;                              // folder contains a campaign.json
+  campaignName: string | null;                      // meta.name from that file when readable
+}
 
 type LoadOutcome =
   | { kind: "loaded"; json: string; warnings: string[]; lock: LockStatus }
@@ -224,6 +241,16 @@ overwritten, and the returned path is always relative (`assets/<stem>-<id>.<ext>
 so moving the Campaign folder keeps attachments working. The editor reaches it
 through the store's `PanelAssetPort`, keeping `ui/` off `storage/` and off the
 filesystem.
+
+`homeDir` and `listCampaignDir` feed the Campaign Chooser (`OpenCampaignPanel`), so
+the GM opens a Campaign with the mouse instead of typing an absolute path. `homeDir`
+resolves the shell's user-home folder through `dirs`; `listCampaignDir` calls
+`plotpin_core::list_campaign_dir`, a read-only metadata scan that lists real
+(non-hidden, non-symlink) subfolders alphabetically, marks folders containing
+`campaign.json` as Campaign candidates, and attaches `meta.name` when that file
+parses. The scan never validates, opens or writes a Campaign: clicking a candidate
+still goes through `store.openCampaign` and the normal load/recovery pipeline (with
+the flush-before-switch guard for an already-open Campaign).
 
 ```typescript
 // viewport/RasterSource.ts — the ONLY raster abstraction (R1.4 swap point)

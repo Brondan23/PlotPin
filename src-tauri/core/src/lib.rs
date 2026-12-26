@@ -17,6 +17,7 @@ mod asset;
 mod atomic_write;
 mod commit;
 mod containment;
+mod directory_scan;
 mod error;
 mod fs_ops;
 mod gate;
@@ -36,6 +37,7 @@ pub use asset::{
     attach_asset, read_asset, AssetAttachReceipt, AssetPayload, AssetResponse, MediaType,
 };
 pub use atomic_write::{save_campaign, SaveReceipt};
+pub use directory_scan::{list_campaign_dir, CampaignDirEntry};
 pub use error::CoreError;
 pub use gate::SaveGate;
 pub use load_campaign::{load_campaign, restore_backup, LoadOutcome, RestoreReceipt};

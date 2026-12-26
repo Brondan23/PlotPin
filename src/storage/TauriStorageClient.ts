@@ -13,6 +13,7 @@ import type {
   AssetAttachReceipt,
   AssetBytes,
   AssetMediaType,
+  CampaignDirEntry,
   LoadOutcome,
   LockStatus,
   RestoreReceipt,
@@ -29,6 +30,8 @@ const LOAD_COMMAND = 'load_campaign';
 const RESTORE_COMMAND = 'restore_campaign_backup';
 const READ_ASSET_COMMAND = 'read_asset';
 const ATTACH_ASSET_COMMAND = 'attach_asset';
+const HOME_DIR_COMMAND = 'home_dir';
+const LIST_CAMPAIGN_DIR_COMMAND = 'list_campaign_dir';
 
 const RENDERABLE_MEDIA_TYPES: ReadonlySet<string> = new Set<AssetMediaType>([
   'image/png',
@@ -65,16 +68,29 @@ export function createTauriStorageClient(options: TauriStorageClientOptions = {}
       const response = await call(invoke, ATTACH_ASSET_COMMAND, { dir, fileName, dataBase64 });
       return toAttachReceipt(response);
     },
+    async homeDir() {
+      const response = await call(invoke, HOME_DIR_COMMAND);
+      if (typeof response !== 'string' || response.length === 0) {
+        throw transport(
+          `${HOME_DIR_COMMAND} payload has no usable home path: ${JSON.stringify(response)}`,
+        );
+      }
+      return response;
+    },
+    async listCampaignDir(dir) {
+      const response = await call(invoke, LIST_CAMPAIGN_DIR_COMMAND, { dir });
+      return toCampaignDirEntries(response);
+    },
   };
 }
 
 async function call(
   invoke: Invoke,
   command: string,
-  args: Record<string, unknown>,
+  args?: Record<string, unknown>,
 ): Promise<unknown> {
   try {
-    return await invoke(command, args);
+    return args === undefined ? await invoke(command) : await invoke(command, args);
   } catch (error) {
     // A rejection may carry a typed core failure or a transport fault; the
     // recogniser keeps the distinction instead of flattening both.
@@ -167,6 +183,31 @@ function toAssetBytes(response: unknown): AssetBytes {
   }
 
   return { mediaType, bytes: decodeBase64(encoded) };
+}
+
+function toCampaignDirEntries(response: unknown): readonly CampaignDirEntry[] {
+  if (!Array.isArray(response)) {
+    throw transport(
+      `${LIST_CAMPAIGN_DIR_COMMAND} returned ${describeValue(response)}, expected an array`,
+    );
+  }
+  return response.map((item: unknown) => {
+    const candidate = asObject(item, LIST_CAMPAIGN_DIR_COMMAND);
+    const name = readString(candidate, 'name', LIST_CAMPAIGN_DIR_COMMAND);
+    const isCampaign = candidate['isCampaign'];
+    if (typeof isCampaign !== 'boolean') {
+      throw transport(
+        `${LIST_CAMPAIGN_DIR_COMMAND} payload has no usable isCampaign: ${JSON.stringify(isCampaign)}`,
+      );
+    }
+    const rawCampaignName = candidate['campaignName'];
+    if (rawCampaignName !== null && typeof rawCampaignName !== 'string') {
+      throw transport(
+        `${LIST_CAMPAIGN_DIR_COMMAND} payload has an unusable campaignName: ${JSON.stringify(rawCampaignName)}`,
+      );
+    }
+    return { name, isCampaign, campaignName: rawCampaignName };
+  });
 }
 
 function isAssetMediaType(value: unknown): value is AssetMediaType {

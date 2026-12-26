@@ -191,6 +191,9 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | TA24 | returns the Campaign-relative `assets/` path from the receipt |
 | TA25 | a receipt without a usable `assets/` path becomes `Transport` |
 | TA26 | a typed core rejection is preserved as `StorageError` |
+| TA27 | invokes `home_dir` and returns the home path; malformed payloads become `Transport` |
+| TA28 | invokes `list_campaign_dir` with exactly `{ dir }` and maps folder entries |
+| TA29 | malformed folder entries become `Transport` and typed core rejections are preserved |
 
 ### 4.8 Autosave scheduler (`tests/store/autosaveScheduler.test.ts`)
 
@@ -555,3 +558,19 @@ DOMPurify allowlist plus a link/image policy pass, and images restricted to decl
 | ID | Case |
 |---|---|
 | PV1 | renders only panels present in the `PlayerProjection`; GM-only and force-hidden panels stay absent and embedded scripts are stripped |
+
+### 4.28 Campaign Chooser directory scan (`core/src/directory_scan.rs`)
+
+The Campaign Chooser lists browsable subfolders through `plotpin_core::list_campaign_dir`
+(read-only, metadata only) so the GM can open a Campaign with the mouse. A folder's
+display name comes from `campaign.json` `meta.name` when the file parses; the scan never
+validates, opens or writes a Campaign.
+
+| ID | Case |
+|---|---|
+| CD1 | lists only real subfolders, skipping files and hidden folders, in alphabetical order |
+| CD2 | marks a folder containing `campaign.json` as a Campaign and carries its `meta.name` |
+| CD3 | a broken or nameless `campaign.json` still lists as a Campaign candidate without a name |
+| CD4 | a missing or non-folder root is an `InvalidPath` |
+| CD5 | symlinked folders are never offered (unix) |
+| CD6 | a symlinked `campaign.json` is not read or offered as a Campaign (unix) |

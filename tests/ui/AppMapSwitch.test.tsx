@@ -108,6 +108,8 @@ describe('App Map switching (pp-00046)', () => {
       restoreBackup: () => Promise.reject(new Error('Map switching must not restore')),
       readAsset: () => Promise.reject(new Error('Map switching must not read assets')),
       attachAsset: () => Promise.reject(new Error('Map switching must not copy assets')),
+      homeDir: () => Promise.reject(new Error('Map switching must not copy assets')),
+      listCampaignDir: () => Promise.reject(new Error('Map switching must not copy assets')),
     };
     const load = vi.fn((map: { id: string; imageWidth: number; imageHeight: number }) =>
       Promise.resolve({

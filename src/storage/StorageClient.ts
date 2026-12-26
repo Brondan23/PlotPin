@@ -95,6 +95,16 @@ export interface AssetAttachReceipt {
   readonly path: string;
 }
 
+/** One browsable folder inside the Campaign Chooser's directory browser. */
+export interface CampaignDirEntry {
+  /** Folder name inside the listed directory. */
+  readonly name: string;
+  /** True when the folder contains a `campaign.json` file. */
+  readonly isCampaign: boolean;
+  /** `meta.name` from that file when it parses and carries a name; else `null`. */
+  readonly campaignName: string | null;
+}
+
 export interface StorageClient {
   /**
    * Persist `json` as `<dir>/campaign.json`.
@@ -137,6 +147,21 @@ export interface StorageClient {
    * the file itself.
    */
   attachAsset(dir: string, fileName: string, dataBase64: string): Promise<AssetAttachReceipt>;
+
+  /**
+   * The user's home directory; the Campaign Chooser starts browsing here so no
+   * path has to be typed. Resolves through the shell's path resolver.
+   */
+  homeDir(): Promise<string>;
+
+  /**
+   * List the browsable subfolders inside `dir` for the Campaign Chooser.
+   *
+   * Read-only metadata: a folder containing `campaign.json` is marked as a
+   * Campaign candidate with its `meta.name` when readable; the scan never
+   * validates, opens or writes a Campaign.
+   */
+  listCampaignDir(dir: string): Promise<readonly CampaignDirEntry[]>;
 }
 
 export type { StorageError };

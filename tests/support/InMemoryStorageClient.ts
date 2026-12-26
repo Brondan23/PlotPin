@@ -11,6 +11,7 @@
 import type {
   AssetAttachReceipt,
   AssetBytes,
+  CampaignDirEntry,
   LoadOutcome,
   RestoreReceipt,
   SaveReceipt,
@@ -56,6 +57,12 @@ export interface InMemoryStorageClient extends StorageClient {
   queueAsset(asset: AssetBytes | StorageFailure): void;
   /** Queue the outcome of the next `attachAsset` call. */
   queueAttach(receipt: AssetAttachReceipt | StorageFailure): void;
+  /** Directory listings requested by the Campaign Chooser, in order. */
+  readonly listedDirs: readonly string[];
+  /** Queue the outcome of the next `homeDir` call. */
+  queueHomeDir(dir: string | StorageFailure): void;
+  /** Queue the outcome of the next `listCampaignDir` call. */
+  queueCampaignDir(entries: readonly CampaignDirEntry[] | StorageFailure): void;
 }
 
 const BASE_RECEIPT: SaveReceipt = {
@@ -109,6 +116,9 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
   const restoreQueue: Scripted<RestoreReceipt>[] = [];
   const assetQueue: Scripted<AssetBytes>[] = [];
   const attachQueue: Scripted<AssetAttachReceipt>[] = [];
+  const listedDirs: string[] = [];
+  const homeQueue: Scripted<string>[] = [];
+  const campaignDirQueue: Scripted<readonly CampaignDirEntry[]>[] = [];
   let gate: Promise<void> | null = null;
 
   return {
@@ -117,6 +127,7 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
     restoreCalls,
     assetCalls,
     attachCalls,
+    listedDirs,
 
     failWith(failure, times = Number.POSITIVE_INFINITY) {
       for (let index = 0; index < times; index += 1) failures.push(failure);
@@ -154,6 +165,16 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
       );
     },
 
+    queueHomeDir(dir) {
+      homeQueue.push(isFailure(dir) ? { ok: false, failure: dir } : { ok: true, value: dir });
+    },
+
+    queueCampaignDir(entries) {
+      campaignDirQueue.push(
+        isFailure(entries) ? { ok: false, failure: entries } : { ok: true, value: entries },
+      );
+    },
+
     async save(dir, json) {
       calls.push({ dir, json });
 
@@ -185,6 +206,25 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
     attachAsset(dir, fileName, dataBase64) {
       attachCalls.push({ dir, fileName, dataBase64 });
       return Promise.resolve().then(() => take(attachQueue, 'attachAsset'));
+    },
+
+    homeDir() {
+      const next = homeQueue.shift();
+      if (next === undefined) return Promise.resolve('/home/gm');
+      return Promise.resolve().then(() => {
+        if (!next.ok) throw new StorageError(next.failure);
+        return next.value;
+      });
+    },
+
+    listCampaignDir(dir) {
+      listedDirs.push(dir);
+      const next = campaignDirQueue.shift();
+      if (next === undefined) return Promise.resolve([]);
+      return Promise.resolve().then(() => {
+        if (!next.ok) throw new StorageError(next.failure);
+        return next.value;
+      });
     },
   };
 }
