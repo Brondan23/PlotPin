@@ -3,7 +3,13 @@
  * editing and Event Links navigation, lists the Map's Pins when nothing is
  * selected, and hosts the Pin's panel workspace (pp-00021).
  */
-import { useEffect, useMemo, useState, type ReactElement } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactElement,
+} from 'react';
 import {
   useAppStore,
   type CampaignDoc,
@@ -14,7 +20,10 @@ import {
 } from '../store/index.js';
 import {
   CategoryIcon,
+  IconCheck,
   IconChevronLeft,
+  IconClose,
+  IconEdit,
   IconEye,
   IconEyeOff,
   IconLink,
@@ -45,6 +54,108 @@ export interface InspectorProps {
 
 function mapNameFor(campaign: CampaignDoc | null, mapId: string): string {
   return campaign?.maps.find((map) => map.id === mapId)?.name ?? 'Map';
+}
+
+/** The selected Pin's title with an inline rename editor opened by its edit button. */
+function PinTitle({ pin }: { readonly pin: Marker }): ReactElement {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState(pin.name);
+  const trimmed = draft.trim();
+
+  useEffect(() => {
+    setEditing(false);
+    setDraft(pin.name);
+  }, [pin.id, pin.name]);
+
+  const startEditing = (): void => {
+    setDraft(pin.name);
+    setEditing(true);
+  };
+
+  const commit = (): void => {
+    if (trimmed === '') return;
+    if (trimmed !== pin.name) {
+      useAppStore.getState().dispatch({
+        type: 'updatePin',
+        pinId: pin.id,
+        patch: { name: trimmed },
+      });
+    }
+    setEditing(false);
+  };
+
+  const cancel = (): void => {
+    setDraft(pin.name);
+    setEditing(false);
+  };
+
+  const onInputKeyDown = (event: ReactKeyboardEvent<HTMLInputElement>): void => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commit();
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      event.stopPropagation();
+      cancel();
+    }
+  };
+
+  if (editing) {
+    return (
+      <div className="inspector-pin-name-editor">
+        <input
+          type="text"
+          className="inspector-pin-name-input"
+          aria-label="Pin name"
+          value={draft}
+          autoFocus
+          onFocus={(event) => {
+            event.currentTarget.select();
+          }}
+          onChange={(event) => {
+            setDraft(event.target.value);
+          }}
+          onKeyDown={onInputKeyDown}
+        />
+        <button
+          type="button"
+          className="inspector-pin-name-action"
+          aria-label="Save Pin name"
+          title="Save Pin name"
+          disabled={trimmed === ''}
+          onClick={commit}
+        >
+          <IconCheck size={13} />
+        </button>
+        <button
+          type="button"
+          className="inspector-pin-name-action"
+          aria-label="Cancel Pin name edit"
+          title="Cancel"
+          onClick={cancel}
+        >
+          <IconClose size={13} />
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="inspector-pin-title-row">
+      <h3 className="inspector-pin-name">{pin.name}</h3>
+      <button
+        type="button"
+        className="inspector-pin-edit-btn"
+        aria-label="Edit Pin name"
+        title="Edit Pin name"
+        onClick={startEditing}
+      >
+        <IconEdit size={13} />
+      </button>
+    </div>
+  );
 }
 
 export function Inspector({
@@ -218,7 +329,7 @@ export function Inspector({
             />
           </span>
           <div className="inspector-pin-heading">
-            <h3 className="inspector-pin-name">{pin.name}</h3>
+            <PinTitle key={pin.id} pin={pin} />
             <p className="surface-hint pin-details-line">{pinDetails(pin)}</p>
           </div>
         </div>

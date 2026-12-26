@@ -411,6 +411,56 @@ describe('Dynamic Inspector, Pin Directory, Event Links, and Map Controls HUD', 
     expect(useAppStore.getState().ui.selection).toEqual([targetPin.id]);
   });
 
+  it('renames the selected Pin directly from the Inspector title with an edit button', () => {
+    renderWorkspace();
+    act(() => {
+      useAppStore.getState().selectPin(FIRST_PIN.id);
+    });
+
+    const inspector = within(screen.getByLabelText('Inspector'));
+    expect(inspector.getByRole('heading', { name: FIRST_PIN.name })).toBeTruthy();
+    const editButton = inspector.getByRole('button', { name: 'Edit Pin name' });
+    expect(editButton.querySelector('svg')).not.toBeNull();
+
+    // Escape cancels without changing the Pin or dirtying the Campaign.
+    fireEvent.click(editButton);
+    let input = inspector.getByRole('textbox', { name: 'Pin name' });
+    expect(input).toHaveProperty('value', FIRST_PIN.name);
+    fireEvent.change(input, { target: { value: 'Discarded Name' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(inspector.getByRole('heading', { name: FIRST_PIN.name })).toBeTruthy();
+    expect(
+      useAppStore.getState().campaign?.markers.find((marker) => marker.id === FIRST_PIN.id)?.name,
+    ).toBe(FIRST_PIN.name);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+
+    // Enter commits a trimmed name through the undoable Pin command.
+    fireEvent.click(inspector.getByRole('button', { name: 'Edit Pin name' }));
+    input = inspector.getByRole('textbox', { name: 'Pin name' });
+    fireEvent.change(input, { target: { value: '  Renamed Pin  ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(inspector.getByRole('heading', { name: 'Renamed Pin' })).toBeTruthy();
+    const renamed = useAppStore.getState().campaign?.markers.find((marker) => marker.id === FIRST_PIN.id);
+    expect(renamed?.name).toBe('Renamed Pin');
+    expect(renamed?.category).toBe(FIRST_PIN.category);
+    expect(useAppStore.getState().status.dirty).toBe(true);
+
+    act(() => {
+      useAppStore.getState().undoCommand();
+    });
+    expect(inspector.getByRole('heading', { name: FIRST_PIN.name })).toBeTruthy();
+
+    // A blank title cannot be saved; Cancel restores the original heading.
+    fireEvent.click(inspector.getByRole('button', { name: 'Edit Pin name' }));
+    input = inspector.getByRole('textbox', { name: 'Pin name' });
+    fireEvent.change(input, { target: { value: '   ' } });
+    expect(inspector.getByRole('button', { name: 'Save Pin name' })).toHaveProperty('disabled', true);
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(inspector.getByRole('textbox', { name: 'Pin name' })).toBeTruthy();
+    fireEvent.click(inspector.getByRole('button', { name: 'Cancel Pin name edit' }));
+    expect(inspector.getByRole('heading', { name: FIRST_PIN.name })).toBeTruthy();
+  });
+
   it('collapses and expands the Inspector dock, and drives Viewport HUD zoom and reset controls', () => {
     const { fake, container } = renderWorkspace();
 
