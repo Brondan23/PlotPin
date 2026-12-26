@@ -141,14 +141,12 @@ export function IconQuest(props: IconProps): ReactElement {
   );
 }
 
-/** Note: field chronicle page with folded corner. */
-export function IconNote(props: IconProps): ReactElement {
+/** Secret: keyhole mark for the hidden/schemed Pin type. */
+export function IconSecret(props: IconProps): ReactElement {
   return (
     <Svg {...props}>
-      <path d="M4 2.5H10L12.5 5V13.5H4V2.5Z" />
-      <path d="M9.8 2.6V5.2H12.4" />
-      <path d="M6 8H10.2" />
-      <path d="M6 10.5H9" />
+      <circle cx="8" cy="6.1" r="2.7" />
+      <path d="M6.4 8.4L5.6 13.2H10.4L9.6 8.4" />
     </Svg>
   );
 }
@@ -169,7 +167,7 @@ export function CategoryIcon({
     case 'quest':
       return <IconQuest size={size} />;
     case 'note':
-      return <IconNote size={size} />;
+      return <IconSecret size={size} />;
   }
 }
 

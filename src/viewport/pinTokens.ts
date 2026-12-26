@@ -8,9 +8,10 @@
  * dark, mid-tone and parchment terrain (Screen 5).
  *
  * The wireframe names the four palette roles enemy / quest / secret / location;
- * the Campaign schema names them location / npc / quest / note. They map by
- * role onto the same four frozen hexes (ratified for pp-00020):
- *   location → blue, npc → red, quest → gold, note → purple.
+ * the Campaign schema names them location / npc / quest / note, and the UI labels
+ * the schema `note` category Secret. They map by role onto the same four frozen
+ * hexes (ratified for pp-00020):
+ *   location → blue, npc → red, quest → gold, note/Secret → purple.
  *
  * GM-only Pins (hidden from players) keep the reserved hollow semantic but are
  * styled for GM legibility (direction 2026-12-21): every radius grows by

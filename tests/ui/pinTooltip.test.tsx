@@ -99,14 +99,15 @@ describe('Pin hover tooltip and visibility echo', () => {
     expect(tooltip.hidden).toBe(true);
   });
 
-  it('PR10 keeps user-facing GM strings free of the word "marker"', () => {
+  it('PR10 keeps user-facing GM strings free of the word "marker" and names the Pin type Secret', () => {
     const hidden = pin({ category: 'note', playerVisible: false });
     const { listener, tooltip, container } = renderSurface([hidden]);
 
     act(() => {
       listener({ pin: hidden, at: { x: 120, y: 90 } });
     });
-    expect(tooltip.textContent).toContain('Note');
+    expect(tooltip.textContent).toContain('Secret');
+    expect(tooltip.textContent).not.toContain('Note');
     expect(container.textContent).not.toMatch(/\bmarker\b/i);
     for (const element of container.querySelectorAll('[aria-label]')) {
       expect(element.getAttribute('aria-label') ?? '').not.toMatch(/\bmarker\b/i);

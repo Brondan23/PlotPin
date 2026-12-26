@@ -383,7 +383,9 @@ describe('Dynamic Inspector, Pin Directory, Event Links, and Map Controls HUD', 
     expect(inspector.getByRole('heading', { name: FIRST_PIN.name })).toBeTruthy();
 
     // Change category directly via category chip
-    const nextCategory = FIRST_PIN.category === 'quest' ? 'Note' : 'Quest';
+    expect(inspector.getByRole('button', { name: 'Set category to Secret' })).toBeTruthy();
+    expect(inspector.queryByRole('button', { name: 'Set category to Note' })).toBeNull();
+    const nextCategory = FIRST_PIN.category === 'quest' ? 'Secret' : 'Quest';
     const expectedCategoryCode = FIRST_PIN.category === 'quest' ? 'note' : 'quest';
     fireEvent.click(inspector.getByRole('button', { name: `Set category to ${nextCategory}` }));
     expect(

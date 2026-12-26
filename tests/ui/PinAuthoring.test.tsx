@@ -71,6 +71,10 @@ describe('Pin authoring on the Map', () => {
       registeredListener(fake.spies.onDoubleClick.mock.calls)({ x: 120, y: 80 });
     });
     const editor = screen.getByRole('dialog', { name: 'Pin details' });
+    const categoryOptions = within(within(editor).getByRole('combobox'))
+      .getAllByRole('option')
+      .map((option) => option.textContent);
+    expect(categoryOptions).toEqual(['Location', 'NPC', 'Quest', 'Secret']);
     const name = within(editor).getByRole('textbox');
     fireEvent.change(name, { target: { value: 'The Old Mill' } });
     fireEvent.change(within(editor).getByRole('combobox'), { target: { value: 'quest' } });

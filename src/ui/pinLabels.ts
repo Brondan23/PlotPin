@@ -6,12 +6,16 @@
  */
 import type { Marker, MarkerCategory } from '../store/index.js';
 
-/** Category names as the GM sees them in menus and the Pin editor. */
+/**
+ * Category names as the GM sees them in menus and the Pin editor.
+ * The frozen schema category `note` is presented as Secret (the wireframe's
+ * fourth palette role).
+ */
 const CATEGORY_LABELS: Record<MarkerCategory, string> = {
   location: 'Location',
   npc: 'NPC',
   quest: 'Quest',
-  note: 'Note',
+  note: 'Secret',
 };
 
 export function categoryLabel(category: MarkerCategory): string {
