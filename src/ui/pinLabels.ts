@@ -30,7 +30,7 @@ export function pinVisitedLabel(pin: Marker): string {
 
 /** The Pin as the inspector shows it: name on its own line, then the details. */
 export function pinDetails(pin: Marker): string {
-  return `${pin.category} · ${pinVisibilityLabel(pin)} · ${pinVisitedLabel(pin)}`;
+  return `${categoryLabel(pin.category)} · ${pinVisibilityLabel(pin)} · ${pinVisitedLabel(pin)}`;
 }
 
 /** Hover tooltip text: name, category and visibility (echoes the hollow glyph). */

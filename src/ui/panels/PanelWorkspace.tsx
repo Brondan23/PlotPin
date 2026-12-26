@@ -19,14 +19,26 @@ import { PanelEditor } from './PanelEditor.js';
 
 const NO_PANELS: readonly Panel[] = [];
 
+export interface OpenPanelRequest {
+  readonly panelId: Uuid;
+  readonly token: number;
+}
+
 export interface PanelWorkspaceProps {
   readonly pin: Marker;
   readonly assetPort: PanelAssetPort;
   /** Bumped when the Pin menu's "Open panels" asks the workspace to take focus. */
   readonly focusToken: number;
+  /** Quick Lookup can open one attached panel directly in the editor. */
+  readonly openPanelRequest?: OpenPanelRequest | null;
 }
 
-export function PanelWorkspace({ pin, assetPort, focusToken }: PanelWorkspaceProps): ReactElement {
+export function PanelWorkspace({
+  pin,
+  assetPort,
+  focusToken,
+  openPanelRequest = null,
+}: PanelWorkspaceProps): ReactElement {
   const allPanels = useAppStore((state) => state.campaign?.panels ?? NO_PANELS);
   const [activePanelId, setActivePanelId] = useState<Uuid | null>(null);
   const [attachChoice, setAttachChoice] = useState('');
@@ -42,6 +54,12 @@ export function PanelWorkspace({ pin, assetPort, focusToken }: PanelWorkspacePro
   useEffect(() => {
     if (focusToken > 0) newPanelRef.current?.focus();
   }, [focusToken]);
+
+  useEffect(() => {
+    if (openPanelRequest === null) return;
+    if (!pin.panelIds.includes(openPanelRequest.panelId)) return;
+    setActivePanelId(openPanelRequest.panelId);
+  }, [openPanelRequest, pin.id, pin.panelIds]);
 
   const attached = pin.panelIds
     .map((panelId) => allPanels.find((panel) => panel.id === panelId))

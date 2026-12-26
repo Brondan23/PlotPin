@@ -298,9 +298,12 @@ image pixels and the Pin it snapped to — snapping within the documented
 `PIN_SNAP_SCREEN_PX = 8` screen px, and clamping a release outside the raster to
 the image bounds. `onDoubleClick(listener)` reports a double-click on empty Map
 in image pixels, `onContextMenu(listener)` reports the Pin under the pointer (or
-null) plus the container point, and `imagePointToContainer(position)` /
-`viewCentre()` place an overlay or the "Add Pin" action. The UI turns each
-gesture into a command; the seam only reports.
+null) plus the container point, `imagePointToContainer(position)` /
+`viewCentre()` place an overlay or the "Add Pin" action, and `zoomIn()`,
+`zoomOut()`, `resetView()` plus `onViewSettled(listener)` drive viewport zoom
+controls and settled scale chrome via DOM refs without touching `leaflet` or
+`mapper` from `ui/`. The UI turns each gesture into a command; the seam only
+reports.
 
 Pin rendering and hover (pp-00020) stay behind the same surface: the canvas
 paints the frozen double-ring palette (`viewport/pinTokens.ts`) — player-visible
@@ -340,7 +343,8 @@ interface RootStore {
 The store also carries the `SessionActions` (`openCampaign`, `restoreBackup`,
 `retryLoad`, `attachStorage`, `detachStorage`, `flushAutosave`, `dispatch`,
 `addPin`, `requestDelete`, `confirmDelete`, `confirmPendingDeletions`,
-`undoCommand`, `redoCommand`, `saveNow`, `setActiveMap`, `selectPin`) defined
+`undoCommand`, `redoCommand`, `saveNow`, `setActiveMap`, `selectPin`,
+`setLookupOpen`, `setLookupQuery`) defined
 alongside the shape in `src/store/index.ts`. `dispatch(command)` is the single
 entry for the GM command vocabulary in `src/domain/commands.ts` (`addPin`,
 `movePin`, `updatePin`, `delete`, `restore`; `restorePin` is the inverse of
@@ -406,7 +410,7 @@ position resets to the declared view on switch (each Map keeps no camera
 memory in v1). Selection, dirty state, undo, deletion session, lookup and
 the Campaign document are preserved; no save or autosave is triggered.
 
-The only React re-renders caused by the map are on `moveend`-derived, throttled UI chrome (zoom %, minimap) — never the map layers themselves. As of pp-00045 the `moveend` hop only refreshes the `CoordMapper` cache; `viewportRatio` (zoom % in the UI) is not wired yet and remains intentionally deferred.
+The only React re-renders caused by the map are on `moveend`-derived, throttled UI chrome (zoom %, minimap) — never the map layers themselves. As of pp-00045 the `moveend` hop only refreshes the `CoordMapper` cache. The Viewport HUD reads the settled zoom scale through `MapSurface.onViewSettled` and writes it straight into a ref'd DOM node, so zoom readout updates cause zero React commits per frame; persisting `viewportRatio` in the store remains intentionally deferred.
 
 ### 5.6 Canvas marker layer
 
@@ -421,14 +425,14 @@ seam interface detail.
 - States drawn in-canvas (hover ring, selected glow, category color from a fixed 4-color palette). Marker shapes are vector-drawn glyphs (no per-marker image assets in v1).
 - Keyboard affordance compensates accessibility loss: marker list panel (sortable, filterable) with full keyboard nav, and `Ctrl+K` lookup navigates identically.
 
-### 5.7 Lookup (G2) — index design
+### 5.7 Lookup (G2) — matching design
 
-In-memory inverted index over markers (name), panels (title + body), maps (name):
+`QuickLookupModal` searches Pins (name, category, Map name), Panels (title + body markdown), and Maps (name) across the hydrated Campaign:
 
-- Built at load; incrementally patched by `dispatch` (each command declares its index deltas — same choke point as undo).
-- Ranking: trigram substring score + recency boost for currently-open entities; fuzzy tolerance = 1 edit distance at ≥4 chars (hand-rolled ~120 lines; **fuse.js rejected** — its scoring is opaque and uninstallable-in-head, violating the solo-maintainer constraint).
-- Budget enforcement is mechanical: E2E test asserts the scripted happy path (`Ctrl+K → type "vila" → Enter`) lands on the target marker within 3 recorded interactions.
-- Perf guard: index build must be <150 ms on F2 (CI-checked); otherwise fall back to linear scan (which at 500 markers is also fine — the index is a latency insurance, not a feature).
+- Matching runs against the hydrated document in a memoized pass on each query change — no persisted index yet. At the F2 scale a linear scan stays inside the interactive budget; a load-built index incrementally patched by `dispatch` is deferred until a CI perf guard shows the scan needs it.
+- Ranking: exact and word-prefix matches outrank substrings, which outrank secondary-field hits; a 1-edit fuzzy tolerance applies to word starts for queries of ≥4 characters, and an active-Map boost plus a recency boost for the selected Pin (and Panels attached to it) breaks close scores.
+- Budget enforcement is mechanical: the lookup budget test asserts the scripted happy path (`Ctrl+K → type "vila" → Enter`) lands on the target Pin within 3 recorded interactions; the Playwright E2E layer (roadmap §13) repeats it against the built app.
+- Perf guard: lookup must stay <150 ms on F2 (CI-checked); otherwise build the index above.
 
 ### 5.8 Panel editor & markdown pipeline
 

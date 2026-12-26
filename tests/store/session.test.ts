@@ -331,4 +331,21 @@ describe('session actions', () => {
     expect(state.status.lock).toEqual(lock);
     expect(state.status.recovery.kind).toBe('invalid');
   });
+
+  it('toggles lookup open state and updates query without dirtying or touching the Campaign', async () => {
+    const storage = storageWith();
+    await useAppStore.getState().openCampaign(DIR, storage);
+    const before = useAppStore.getState();
+
+    useAppStore.getState().setLookupOpen(true);
+    useAppStore.getState().setLookupQuery('barovia');
+    expect(useAppStore.getState().ui.lookup).toEqual({ open: true, query: 'barovia' });
+    expect(useAppStore.getState().campaign).toBe(before.campaign);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(useAppStore.getState().undo).toBe(before.undo);
+
+    useAppStore.getState().setLookupOpen(false);
+    expect(useAppStore.getState().ui.lookup).toEqual({ open: false, query: '' });
+    expect(storage.calls).toEqual([]);
+  });
 });

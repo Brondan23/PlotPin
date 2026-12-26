@@ -1,0 +1,390 @@
+// @vitest-environment jsdom
+/**
+ * Menus, icons, Quick Lookup, Map HUD, Status Bar and dynamic Inspector workspace.
+ *
+ * Exercises the upgraded authoring shell end-to-end against the real store and
+ * fake MapSurface: Campaign dropdown menu, Ctrl+S save, Campaign switcher modal,
+ * Keyboard Shortcuts dialog, Quick Lookup (Ctrl+K) across Maps/Pins/Panels,
+ * Inspector Pin Directory + direct Pin property editing + Event Links navigation,
+ * collapsible dock, and Viewport HUD zoom/reset controls.
+ */
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { startDeletionSession } from '../../src/store/deletionSession.js';
+import { useAppStore, type CampaignDoc, type Marker } from '../../src/store/index.js';
+import * as mapSurface from '../../src/viewport/leafletMapSurface.js';
+import type { RasterSource } from '../../src/viewport/RasterSource.js';
+import { App } from '../../src/ui/App.js';
+import { generateF0 } from '../fixtures/generateF0.js';
+import { must } from '../fixtures/shared.js';
+import { SECOND_MAP, TWO_MAP_CAMPAIGN } from '../fixtures/twoMapCampaign.js';
+import { fakeMapSurface } from '../support/fakeMapSurface.js';
+import {
+  createInMemoryStorageClient,
+  type InMemoryStorageClient,
+} from '../support/InMemoryStorageClient.js';
+import { resetStore } from '../support/resetStore.js';
+
+const F0 = generateF0();
+const FIRST_MAP = must(F0.maps[0], 'first Map');
+const FIRST_PIN = must(F0.markers[0], 'first Pin');
+const SECOND_MAP_PIN: Marker = {
+  ...must(F0.markers[1], 'template Pin'),
+  id: '77777777-7777-4777-8777-777777777777',
+  mapId: SECOND_MAP.id,
+  name: 'Amber Watchtower',
+  category: 'quest',
+  playerVisible: false,
+};
+const MULTI_MAP_DOC: CampaignDoc = {
+  ...TWO_MAP_CAMPAIGN,
+  markers: [...F0.markers, SECOND_MAP_PIN],
+};
+const DIR = '/campaigns/barovia';
+const rasterSource: RasterSource = { kind: 'single-image', load: () => new Promise(() => undefined) };
+
+function renderWorkspace(options: {
+  doc?: CampaignDoc;
+  storage?: InMemoryStorageClient;
+  onQuit?: () => void;
+} = {}) {
+  const doc = options.doc ?? MULTI_MAP_DOC;
+  const storage = options.storage ?? createInMemoryStorageClient();
+  const onQuit = options.onQuit ?? vi.fn();
+  const state = useAppStore.getState();
+  useAppStore.setState({
+    campaign: doc,
+    deletionSession: startDeletionSession(doc),
+    ui: { ...state.ui, activeMapId: FIRST_MAP.id, selection: [], lookup: { open: false, query: '' } },
+    status: { ...state.status, dir: DIR, dirty: false, saving: 'idle', lastSavedAt: null },
+  });
+  const fake = fakeMapSurface(doc.markers.filter((marker) => marker.mapId === FIRST_MAP.id));
+  vi.spyOn(mapSurface, 'createLeafletMapSurface').mockImplementation(fake.createSurface);
+  const view = render(<App storage={storage} rasterSource={rasterSource} onQuit={onQuit} />);
+  return { ...view, fake, storage, onQuit };
+}
+
+beforeEach(resetStore);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('Campaign menu and global studio shortcuts', () => {
+  it('navigates the Campaign menu with keyboard arrows, opens Shortcuts dialog, saves now, and quits', async () => {
+    const storage = createInMemoryStorageClient();
+    const onQuit = vi.fn();
+    renderWorkspace({ storage, onQuit });
+
+    act(() => {
+      useAppStore.getState().dispatch({
+        type: 'updatePin',
+        pinId: FIRST_PIN.id,
+        patch: { name: 'Edited Village' },
+      });
+    });
+    expect(useAppStore.getState().status.dirty).toBe(true);
+
+    const trigger = screen.getByRole('button', { name: 'Campaign menu' });
+    fireEvent.click(trigger);
+
+    const menu = screen.getByRole('menu', { name: 'Campaign menu' });
+    const items = within(menu).getAllByRole('menuitem');
+    expect(items.length).toBeGreaterThanOrEqual(4);
+    expect(document.activeElement).toBe(items[0]);
+
+    fireEvent.keyDown(document.activeElement as Element, { key: 'ArrowDown' });
+    expect(document.activeElement).toBe(items[1]);
+
+    // Save Campaign now persists pending edits immediately.
+    fireEvent.click(within(menu).getByRole('menuitem', { name: /Save Campaign now/i }));
+    await waitFor(() => {
+      expect(storage.calls).toHaveLength(1);
+    });
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(screen.queryByRole('menu', { name: 'Campaign menu' })).toBeNull();
+
+    // Pressing '?' outside fields opens the Keyboard Shortcuts dialog; Escape closes it.
+    fireEvent.keyDown(window, { key: '?' });
+    const shortcutsDialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
+    expect(within(shortcutsDialog).getByText(/Double-click/i)).toBeTruthy();
+    fireEvent.keyDown(shortcutsDialog, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull();
+
+    // Quit PlotPin invokes onQuit.
+    fireEvent.click(screen.getByRole('button', { name: 'Campaign menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Quit PlotPin/i }));
+    expect(onQuit).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows opening another Campaign folder from the Campaign menu while one is already open', async () => {
+    const storage = createInMemoryStorageClient();
+    renderWorkspace({ storage });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Campaign menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Open Campaign folder/i }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Open a Campaign' });
+    storage.queueLoad({
+      kind: 'loaded',
+      json: JSON.stringify(F0),
+      warnings: [],
+      lock: { state: 'none' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Campaign folder path'), {
+      target: { value: '/campaigns/next-world' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open' }));
+
+    await waitFor(() => {
+      expect(storage.loadCalls).toContain('/campaigns/next-world');
+    });
+    expect(screen.queryByRole('dialog', { name: 'Open a Campaign' })).toBeNull();
+  });
+
+  it('flushes pending autosave before switching to another Campaign', async () => {
+    const storage = createInMemoryStorageClient();
+    renderWorkspace({ storage });
+
+    act(() => {
+      useAppStore.getState().dispatch({
+        type: 'updatePin',
+        pinId: FIRST_PIN.id,
+        patch: { name: 'Pending Switch Edit' },
+      });
+    });
+    expect(useAppStore.getState().status.dirty).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Campaign menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Open Campaign folder/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Open a Campaign' });
+    storage.queueLoad({
+      kind: 'loaded',
+      json: JSON.stringify(F0),
+      warnings: [],
+      lock: { state: 'none' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Campaign folder path'), {
+      target: { value: '/campaigns/next-world' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open' }));
+
+    await waitFor(() => {
+      expect(storage.loadCalls).toContain('/campaigns/next-world');
+    });
+    expect(storage.calls).toHaveLength(1);
+    expect(storage.calls[0]?.dir).toBe(DIR);
+    expect(storage.calls[0]?.json).toContain('Pending Switch Edit');
+  });
+
+  it('keeps the current Campaign open when pending edits cannot be saved before switching', async () => {
+    const storage = createInMemoryStorageClient();
+    renderWorkspace({ storage });
+
+    act(() => {
+      useAppStore.getState().dispatch({
+        type: 'updatePin',
+        pinId: FIRST_PIN.id,
+        patch: { name: 'Must Not Vanish' },
+      });
+    });
+    storage.failWith({ kind: 'Transport', detail: 'disk full' }, 1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Campaign menu' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: /Open Campaign folder/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Open a Campaign' });
+    storage.queueLoad({
+      kind: 'loaded',
+      json: JSON.stringify(F0),
+      warnings: [],
+      lock: { state: 'none' },
+    });
+    fireEvent.change(within(dialog).getByLabelText('Campaign folder path'), {
+      target: { value: '/campaigns/next-world' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Open' }));
+
+    await waitFor(() => {
+      expect(within(dialog).getByRole('alert').textContent).toMatch(/could not save/i);
+    });
+    expect(storage.loadCalls).toEqual([]);
+    expect(useAppStore.getState().status.dir).toBe(DIR);
+    expect(
+      useAppStore.getState().campaign?.markers.find((marker) => marker.id === FIRST_PIN.id)?.name,
+    ).toBe('Must Not Vanish');
+  });
+
+  it('keeps Quick Lookup and Map chrome off the recovery surface', () => {
+    renderWorkspace();
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(screen.getByRole('dialog', { name: 'Quick lookup' })).toBeTruthy();
+
+    act(() => {
+      useAppStore.setState((state) => ({
+        status: {
+          ...state.status,
+          recovery: { kind: 'failed', dir: '/campaigns/broken', detail: 'disk unreadable' },
+        },
+      }));
+    });
+
+    expect(useAppStore.getState().ui.lookup.open).toBe(false);
+    expect(screen.queryByRole('dialog', { name: 'Quick lookup' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Quick lookup' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Add Pin' })).toBeNull();
+
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    expect(screen.queryByRole('dialog', { name: 'Quick lookup' })).toBeNull();
+    expect(useAppStore.getState().ui.lookup.open).toBe(false);
+  });
+
+  it('saves immediately on Ctrl+S when a Campaign has unsaved changes', async () => {
+    const storage = createInMemoryStorageClient();
+    renderWorkspace({ storage });
+
+    act(() => {
+      useAppStore.getState().dispatch({
+        type: 'updatePin',
+        pinId: FIRST_PIN.id,
+        patch: { name: 'Quick Saved Pin' },
+      });
+    });
+
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true });
+    await waitFor(() => {
+      expect(storage.calls).toHaveLength(1);
+    });
+    expect(useAppStore.getState().status.dirty).toBe(false);
+  });
+});
+
+describe('Quick Lookup command palette (Ctrl+K)', () => {
+  it('opens via Ctrl+K, filters across Maps, Pins, and Panels, and jumps to a cross-Map Pin in 3 interactions', () => {
+    renderWorkspace();
+
+    // Interaction 1: Ctrl+K
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
+    const dialog = screen.getByRole('dialog', { name: 'Quick lookup' });
+    const searchInput = within(dialog).getByRole('searchbox', { name: 'Search Campaign' });
+
+    // Interaction 2: type query matching SECOND_MAP_PIN
+    fireEvent.change(searchInput, { target: { value: 'Amber Watchtower' } });
+
+    // Interaction 3: Enter selects the top match
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+
+    expect(useAppStore.getState().ui.activeMapId).toBe(SECOND_MAP.id);
+    expect(useAppStore.getState().ui.selection).toEqual([SECOND_MAP_PIN.id]);
+    expect(useAppStore.getState().ui.lookup.open).toBe(false);
+    expect(screen.queryByRole('dialog', { name: 'Quick lookup' })).toBeNull();
+  });
+
+  it('opens a Panel directly inside the owning Pin Inspector when selected from Quick Lookup', () => {
+    renderWorkspace();
+    const attachedPanel = must(
+      F0.panels.find((panel) => FIRST_PIN.panelIds.includes(panel.id)),
+      'attached panel',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Quick lookup/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Quick lookup' });
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Panels/i }));
+
+    const searchInput = within(dialog).getByRole('searchbox', { name: 'Search Campaign' });
+    fireEvent.change(searchInput, { target: { value: attachedPanel.title } });
+    fireEvent.keyDown(searchInput, { key: 'Enter' });
+
+    expect(useAppStore.getState().ui.selection).toEqual([FIRST_PIN.id]);
+    expect(screen.getByLabelText('Panel title')).toHaveProperty('value', attachedPanel.title);
+  });
+});
+
+describe('Dynamic Inspector, Pin Directory, Event Links, and Map Controls HUD', () => {
+  it('filters Pins in the Map Pin Directory when no Pin is selected and selects a Pin on click', () => {
+    const { fake } = renderWorkspace();
+    const inspector = within(screen.getByLabelText('Inspector'));
+
+    expect(inspector.getByText('Pin details will appear here.')).toBeTruthy();
+
+    // Filter by searchbox inside the directory
+    const filterBox = inspector.getByRole('searchbox', { name: 'Filter Pins' });
+    fireEvent.change(filterBox, { target: { value: FIRST_PIN.name } });
+
+    const pinButton = inspector.getByRole('button', { name: new RegExp(`Select ${FIRST_PIN.name}`, 'i') });
+    fireEvent.click(pinButton);
+
+    expect(useAppStore.getState().ui.selection).toEqual([FIRST_PIN.id]);
+    expect(fake.spies.focusPin).toHaveBeenLastCalledWith(FIRST_PIN.id);
+  });
+
+  it('edits category, player visibility, and name directly in the Inspector and navigates Event Links', () => {
+    renderWorkspace();
+    act(() => {
+      useAppStore.getState().selectPin(FIRST_PIN.id);
+    });
+
+    const inspector = within(screen.getByLabelText('Inspector'));
+    expect(inspector.getByRole('heading', { name: FIRST_PIN.name })).toBeTruthy();
+
+    // Change category directly via category chip
+    const nextCategory = FIRST_PIN.category === 'quest' ? 'Note' : 'Quest';
+    const expectedCategoryCode = FIRST_PIN.category === 'quest' ? 'note' : 'quest';
+    fireEvent.click(inspector.getByRole('button', { name: `Set category to ${nextCategory}` }));
+    expect(
+      useAppStore.getState().campaign?.markers.find((m) => m.id === FIRST_PIN.id)?.category,
+    ).toBe(expectedCategoryCode);
+
+    // Toggle player visibility directly in Inspector
+    const wasVisible = FIRST_PIN.playerVisible === true;
+    fireEvent.click(inspector.getByRole('button', { name: /Toggle player visibility/i }));
+    expect(
+      useAppStore.getState().campaign?.markers.find((m) => m.id === FIRST_PIN.id)?.playerVisible,
+    ).toBe(!wasVisible);
+
+    // Navigate an Event Link from FIRST_PIN to its linked target Pin
+    const link = must(
+      F0.journalLinks.find((entry) => entry.fromId === FIRST_PIN.id || entry.toId === FIRST_PIN.id),
+      'Event Link on FIRST_PIN',
+    );
+    const targetId = link.fromId === FIRST_PIN.id ? link.toId : link.fromId;
+    const targetPin = must(F0.markers.find((m) => m.id === targetId), 'linked target Pin');
+
+    fireEvent.click(inspector.getByRole('button', { name: new RegExp(`Go to ${targetPin.name}`, 'i') }));
+    expect(useAppStore.getState().ui.selection).toEqual([targetPin.id]);
+  });
+
+  it('collapses and expands the Inspector dock, and drives Viewport HUD zoom and reset controls', () => {
+    const { fake, container } = renderWorkspace();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
+    expect(fake.spies.zoomIn).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
+    expect(fake.spies.zoomOut).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Map view' }));
+    expect(fake.spies.resetView).toHaveBeenCalledTimes(1);
+
+    // Settled view callback updates the zoom readout via DOM ref
+    const settledListener = fake.spies.onViewSettled.mock.calls[0]?.[0];
+    expect(settledListener).toBeDefined();
+    act(() => {
+      settledListener?.(1.4);
+    });
+    expect(screen.getByTestId('map-zoom-readout').textContent).toBe('140%');
+
+    // Collapse & expand Inspector dock
+    const toggleBtn = screen.getByRole('button', { name: 'Collapse Inspector' });
+    fireEvent.click(toggleBtn);
+    expect(screen.queryByLabelText('Inspector')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Inspector' }));
+    expect(screen.getByLabelText('Inspector')).toBeTruthy();
+
+    // Terminology invariant: zero user-facing "marker" occurrences anywhere
+    expect(container.textContent).not.toMatch(/\bmarker\b/i);
+    for (const element of container.querySelectorAll('[aria-label]')) {
+      expect(element.getAttribute('aria-label') ?? '').not.toMatch(/\bmarker\b/i);
+    }
+  });
+});

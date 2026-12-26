@@ -35,9 +35,11 @@ import { usePinGestures, type PinGestures } from './hooks/usePinGestures.js';
 import { usePinTooltip } from './hooks/usePinTooltip.js';
 import { useRasterLoading } from './hooks/useRasterLoading.js';
 
-/** Context that exposes the current viewport surface to children (e.g. PinAuthoring). */
+/** Context that exposes the current viewport surface to children (e.g. PinAuthoring, HUD). */
 interface ViewportContextValue {
   readonly surfaceRef: React.RefObject<MapSurface | null>;
+  /** The surface instance once mounted; updates only when the surface is replaced. */
+  readonly surface: MapSurface | null;
 }
 const ViewportContext = createContext<ViewportContextValue | null>(null);
 export const useViewportSurface = (): ViewportContextValue => {
@@ -102,7 +104,7 @@ export function MapViewport({
   const containerRef = useRef<HTMLDivElement | null>(null);
   const proxyRef = useRef<HTMLButtonElement | null>(null);
   const tooltipRef = useRef<HTMLDivElement | null>(null);
-  const surfaceRef = useLeafletSurface(createSurface, containerRef);
+  const { surfaceRef, surface } = useLeafletSurface(createSurface, containerRef);
   const cursor = usePinCursor(surfaceRef, {
     markers,
     selectedPinId,
@@ -208,7 +210,7 @@ export function MapViewport({
           Pins
         </button>
       ) : null}
-      <ViewportContext.Provider value={{ surfaceRef }}>
+      <ViewportContext.Provider value={{ surfaceRef, surface }}>
         {children}
       </ViewportContext.Provider>
       <div className="visually-hidden" aria-live="polite" aria-atomic="true">

@@ -180,6 +180,15 @@ export interface SessionActions {
    */
   selectPin(pinId: Uuid | null): void;
   /**
+   * Open or close the Quick Lookup palette. Closing clears the query. UI/session
+   * state only: never mutates the Campaign document or triggers autosave.
+   */
+  setLookupOpen(open: boolean): void;
+  /**
+   * Update the Quick Lookup search query. UI/session state only.
+   */
+  setLookupQuery(query: string): void;
+  /**
    * Save the current campaign through the INV-4-aware path: unconfirmed deletions
    * are restored in the save view, and only a save whose bytes match the confirmed
    * view hardens those deletions.
@@ -205,6 +214,7 @@ export type AppState = {
 export type SessionStorage = StorageClient;
 export type {
   CampaignDoc,
+  CampaignMap,
   JournalLink,
   Marker,
   MarkerCategory,
@@ -457,6 +467,25 @@ export const useAppStore = create<AppState>((set, get) => ({
         && state.ui.selection.every((id, position) => id === nextSelection[position]);
       if (unchanged) return {};
       return { ui: { ...state.ui, selection: nextSelection } };
+    });
+  },
+
+  setLookupOpen(open) {
+    set((state) => {
+      const nextLookup: LookupState = open
+        ? { ...state.ui.lookup, open: true }
+        : { open: false, query: '' };
+      if (state.ui.lookup.open === nextLookup.open && state.ui.lookup.query === nextLookup.query) {
+        return {};
+      }
+      return { ui: { ...state.ui, lookup: nextLookup } };
+    });
+  },
+
+  setLookupQuery(query) {
+    set((state) => {
+      if (state.ui.lookup.query === query) return {};
+      return { ui: { ...state.ui, lookup: { ...state.ui.lookup, query } } };
     });
   },
 
