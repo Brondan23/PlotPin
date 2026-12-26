@@ -26,6 +26,7 @@ import {
 import { pinIconBox, pinVisualFor } from '../../src/viewport/pinTokens.js';
 import type { LoadedRaster, RasterMapRef } from '../../src/viewport/RasterSource.js';
 import { createCanvasMock, type RecordedPaint } from '../support/canvasMock.js';
+import { pathOrigin, strokesWith } from '../support/pinPaint.js';
 
 const MAP: RasterMapRef = {
   id: 'map-a',
@@ -64,14 +65,9 @@ function setup(markers: readonly Marker[] = []) {
   return { ...canvas, container, surface };
 }
 
-/** The casing stroke of a focus ring, which no icon casing shares. */
+/** The casing stroke of a focus frame, which no icon casing shares. */
 const ringPaints = (paints: readonly RecordedPaint[]): RecordedPaint[] =>
-  paints.filter(
-    (paint) =>
-      paint.kind === 'stroke'
-      && paint.strokeStyle === FOCUS_RING_CASING
-      && paint.lineWidth === FOCUS_RING_CASING_WIDTH,
-  );
+  strokesWith(paints, FOCUS_RING_CASING, FOCUS_RING_CASING_WIDTH);
 
 /** Where a ring around `pin` drawn at container `at` starts its rounded path. */
 function ringOrigin(pin: Marker, at: { x: number; y: number }): [number, number] {
@@ -80,12 +76,6 @@ function ringOrigin(pin: Marker, at: { x: number; y: number }): [number, number]
     box.left - FOCUS_RING_PADDING + FOCUS_RING_CORNER_RADIUS,
     box.top - FOCUS_RING_PADDING,
   ];
-}
-
-function origin(paint: RecordedPaint): [number, number] {
-  const first = paint.path[0];
-  if (first === undefined || first.op !== 'move') throw new Error('expected a path origin');
-  return [first.args[0] ?? Number.NaN, first.args[1] ?? Number.NaN];
 }
 
 function key(key: string, shiftKey = false): KeyboardEvent {
@@ -112,7 +102,7 @@ describe('focus ring', () => {
 
     const rings = ringPaints(paints);
     expect(rings).toHaveLength(1);
-    expect(origin(rings[0] as RecordedPaint)).toEqual(ringOrigin(pin, { x: 200, y: 300 }));
+    expect(pathOrigin(rings[0] as RecordedPaint)).toEqual(ringOrigin(pin, { x: 200, y: 300 }));
     expect(strokeStyles.slice(-2)).toEqual([FOCUS_RING_CASING, FOCUS_RING_COLOR]);
     surface.destroy();
   });
@@ -127,7 +117,7 @@ describe('focus ring', () => {
 
     const rings = ringPaints(paints);
     expect(rings).toHaveLength(1);
-    expect(origin(rings[0] as RecordedPaint)).toEqual(ringOrigin(pin, { x: 300, y: 300 }));
+    expect(pathOrigin(rings[0] as RecordedPaint)).toEqual(ringOrigin(pin, { x: 300, y: 300 }));
     surface.destroy();
   });
 
@@ -162,7 +152,7 @@ describe('focus ring', () => {
     // Panning redraws mid-gesture and again on settle; the ring ends in one place.
     const rings = ringPaints(paints);
     expect(rings.length).toBeGreaterThan(0);
-    expect(origin(rings.at(-1) as RecordedPaint)).toEqual(ringOrigin(pin, ring));
+    expect(pathOrigin(rings.at(-1) as RecordedPaint)).toEqual(ringOrigin(pin, ring));
     surface.destroy();
   });
 

@@ -8,11 +8,12 @@
  */
 import type { ReactElement, SVGProps } from 'react';
 import type { MarkerCategory } from '../store/index.js';
-import { PIN_ICON_BOX, pinIconFor, pinIconPath } from '../viewport/pinIcons.js';
+import { PIN_ICON_BOX, pinIconPath } from '../viewport/pinIcons.js';
 import {
   PIN_ICON_FILL,
   PIN_ICON_HIDDEN_STROKE,
   PIN_ICON_INK,
+  pinVisualFor,
 } from '../viewport/pinTokens.js';
 
 type IconProps = SVGProps<SVGSVGElement> & {
@@ -88,8 +89,11 @@ export function PinGlyph({
   readonly size?: number;
   readonly className?: string;
 }): ReactElement {
-  const d = pinIconPath(pinIconFor(category));
-  const filled = playerVisible === true;
+  // One decision point: the canvas recipe decides filled vs outlined and the
+  // widths; the SVG only converts those screen-pixel widths into design units.
+  const visual = pinVisualFor({ category, playerVisible });
+  const d = pinIconPath(visual.icon);
+  const scale = size / PIN_ICON_BOX;
   return (
     <svg
       width={size}
@@ -99,12 +103,18 @@ export function PinGlyph({
       focusable="false"
       className={className === undefined ? 'pp-pin-glyph' : `pp-pin-glyph ${className}`}
     >
-      <path d={d} fill="none" stroke={PIN_ICON_INK} strokeWidth={3} strokeLinejoin="round" />
       <path
         d={d}
-        fill={filled ? PIN_ICON_FILL : 'none'}
-        stroke={filled ? PIN_ICON_INK : PIN_ICON_HIDDEN_STROKE}
-        strokeWidth={1.5}
+        fill="none"
+        stroke={PIN_ICON_INK}
+        strokeWidth={visual.casingWidth / scale}
+        strokeLinejoin="round"
+      />
+      <path
+        d={d}
+        fill={visual.filled ? PIN_ICON_FILL : 'none'}
+        stroke={visual.filled ? PIN_ICON_INK : PIN_ICON_HIDDEN_STROKE}
+        strokeWidth={visual.strokeWidth / scale}
         strokeLinejoin="round"
       />
     </svg>

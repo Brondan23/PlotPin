@@ -123,6 +123,8 @@ function drawPin(context: CanvasRenderingContext2D, position: ContainerPoint, vi
   context.shadowBlur = visual.shadowBlurPx;
   context.shadowOffsetX = 0;
   context.shadowOffsetY = visual.shadowOffsetYPx;
+  // One trace: the path survives `stroke()`, so casing, fill and icon line all
+  // paint the same outline without re-walking the geometry.
   tracePinIcon(context, visual.icon, scale, box.left, box.top);
   context.lineWidth = visual.casingWidth;
   context.strokeStyle = PIN_ICON_INK;
@@ -132,7 +134,6 @@ function drawPin(context: CanvasRenderingContext2D, position: ContainerPoint, vi
   context.shadowOffsetX = 0;
   context.shadowOffsetY = 0;
 
-  tracePinIcon(context, visual.icon, scale, box.left, box.top);
   if (visual.filled) {
     context.fillStyle = PIN_ICON_FILL;
     context.fill();
@@ -179,6 +180,16 @@ function drawFocusRing(context: CanvasRenderingContext2D, box: PinIconBox): void
   context.lineWidth = FOCUS_RING_WIDTH;
   context.strokeStyle = FOCUS_RING_COLOR;
   context.stroke();
+}
+
+/** True when a container point lands on a Pin's icon box, plus pick tolerance. */
+function withinIconBox(point: ContainerPoint, box: PinIconBox): boolean {
+  return (
+    point.x >= box.left - PICK_TOLERANCE_PX
+    && point.x <= box.left + box.width + PICK_TOLERANCE_PX
+    && point.y >= box.top - PICK_TOLERANCE_PX
+    && point.y <= box.top + box.height + PICK_TOLERANCE_PX
+  );
 }
 
 /** How much a sideways offset counts against a candidate, per pixel. */
@@ -339,15 +350,10 @@ export function createPinLayer(map: LeafletMap) {
         map, candidate.minX, candidate.minY, pinMap.imageHeight,
       );
       const box = pinIconBox(position, pinVisualFor(candidate));
-      const inside =
-        containerPoint.x >= box.left - PICK_TOLERANCE_PX
-        && containerPoint.x <= box.left + box.width + PICK_TOLERANCE_PX
-        && containerPoint.y >= box.top - PICK_TOLERANCE_PX
-        && containerPoint.y <= box.top + box.height + PICK_TOLERANCE_PX;
-      if (!inside) continue;
+      if (!withinIconBox(containerPoint, box)) continue;
       const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
       const distance = distanceSquared(containerPoint, centre);
-      if (nearest === null || distance < nearestDistance) {
+      if (distance < nearestDistance) {
         nearest = candidate;
         nearestDistance = distance;
       }

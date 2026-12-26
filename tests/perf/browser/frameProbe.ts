@@ -78,8 +78,8 @@ export function createFrameProbe(): FrameProbe {
     return originalCreateObjectUrl(object);
   };
 
-  // Every Pin icon paints a casing stroke and an icon line; counting strokes
-  // measures how many Pins each frame paints, whatever icon they carry.
+  // Every Pin icon paints a casing stroke and an icon line, so counting strokes
+  // shows that Pins were painted; the focus frame adds two more strokes.
   const contextPrototype = CanvasRenderingContext2D.prototype;
   // The original must keep the drawing context as its receiver, so it cannot be bound
   // to the prototype; it is invoked below with `this` set to the real context.

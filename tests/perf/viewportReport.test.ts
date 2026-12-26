@@ -120,7 +120,7 @@ describe('F2 browser report contract (pp-00049)', () => {
         pan: counters({ moveends: SAMPLES_PER_CLASS, settles: SAMPLES_PER_CLASS, canvasPinStrokes: 0 }),
       },
     };
-    expect(validateViewportReport(blank)).toEqual([expect.stringContaining('pan canvasPinStrokes')]);
+    expect(validateViewportReport(blank)).toEqual([expect.stringContaining('pan recorded no Pin paints')]);
   });
 
   it('PF6 flags a verdict, a percentile order or a sample count that contradicts the data', () => {

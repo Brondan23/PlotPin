@@ -2,7 +2,7 @@
 /**
  * GM hover tooltip and visibility echo (pp-00020, #17).
  *
- * The hollow glyph means "hidden from players"; the tooltip and the Pin card
+ * The outlined icon means "hidden from players"; the tooltip and the Pin card
  * echo the same state through the shared labels, and no GM-facing copy calls a
  * Pin a "marker".
  */

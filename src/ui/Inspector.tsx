@@ -234,6 +234,15 @@ export function Inspector({
             />
           </label>
 
+          <ul className="pin-legend" aria-label="Pin types">
+            {CATEGORIES.map((category) => (
+              <li key={category}>
+                <CategoryIcon category={category} size={13} />
+                <span>{categoryLabel(category)}</span>
+              </li>
+            ))}
+          </ul>
+
           {filteredPins.length === 0 ? (
             <div className="directory-empty">
               <span className="directory-empty-mark" aria-hidden="true">
@@ -321,7 +330,7 @@ export function Inspector({
         </div>
 
         <div className="inspector-pin-identity">
-          <span className={`inspector-pin-glyph${isVisible ? '' : ' is-hollow'}`}>
+          <span className="inspector-pin-glyph">
             <PinGlyph
               category={pin.category}
               playerVisible={pin.playerVisible}

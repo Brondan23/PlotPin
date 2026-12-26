@@ -98,30 +98,42 @@ export function pinIconFor(category: MarkerCategory): PinIconShape {
   return ICONS[category];
 }
 
-function number(value: number): string {
-  return Number.isInteger(value) ? String(value) : String(value);
-}
-
 /** SVG path data for one icon, so `ui/` renders exactly what the canvas draws. */
 export function pinIconPath(shape: PinIconShape): string {
   return shape.commands
     .map((command) => {
       switch (command.kind) {
         case 'move':
-          return `M${number(command.x)} ${number(command.y)}`;
+          return `M${String(command.x)} ${String(command.y)}`;
         case 'line':
-          return `L${number(command.x)} ${number(command.y)}`;
+          return `L${String(command.x)} ${String(command.y)}`;
         case 'curve':
-          return `C${number(command.x1)} ${number(command.y1)} ${number(command.x2)} ${number(command.y2)} ${number(command.x)} ${number(command.y)}`;
+          return `C${String(command.x1)} ${String(command.y1)} ${String(command.x2)} ${String(command.y2)} ${String(command.x)} ${String(command.y)}`;
         case 'circle': {
           const { cx, cy, r } = command;
-          return `M${number(cx - r)} ${number(cy)}a${number(r)} ${number(r)} 0 1 0 ${number(2 * r)} 0a${number(r)} ${number(r)} 0 1 0 ${number(-2 * r)} 0Z`;
+          return `M${String(cx - r)} ${String(cy)}a${String(r)} ${String(r)} 0 1 0 ${String(2 * r)} 0a${String(r)} ${String(r)} 0 1 0 ${String(-2 * r)} 0Z`;
         }
         case 'close':
           return 'Z';
       }
     })
     .join('');
+}
+
+/** The first canvas point `tracePinIcon` moves to; tests align on it. */
+export function pinIconFirstPoint(
+  shape: PinIconShape,
+  scale: number,
+  originX: number,
+  originY: number,
+): readonly [number, number] {
+  const first = shape.commands[0];
+  if (first === undefined) throw new Error('icon has no commands');
+  if (first.kind === 'move') return [originX + first.x * scale, originY + first.y * scale];
+  if (first.kind === 'circle') {
+    return [originX + (first.cx - first.r) * scale, originY + first.cy * scale];
+  }
+  throw new Error('an icon must start with a move or a circle');
 }
 
 /**

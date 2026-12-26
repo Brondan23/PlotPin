@@ -31,6 +31,15 @@ export const FRAME_COUNTER_NAMES = [
 export type FrameCounterName = (typeof FRAME_COUNTER_NAMES)[number];
 export type FrameCounters = Readonly<Record<FrameCounterName, number>>;
 
+/** Reports archived before the 2026-12-26 icon renderer recorded Pin draws as `canvasArcs`. */
+type ArchivedFrameCounters = FrameCounters & { readonly canvasArcs?: number };
+
+/** Pin paints observed in one class, from the current or the archived counter. */
+function pinDraws(counters: FrameCounters): number {
+  const archived = (counters as ArchivedFrameCounters).canvasArcs;
+  return counters.canvasPinStrokes > 0 ? counters.canvasPinStrokes : archived ?? 0;
+}
+
 /** Work a pan or zoom frame must never do: the frame-path discipline (ADR-002). */
 export const FRAME_PATH_FORBIDDEN_COUNTERS: readonly FrameCounterName[] = [
   'storeNotifications',
@@ -132,9 +141,9 @@ function frameProblems(
   if (counters.moveends !== measuredSamples) {
     problems.push(`${cls} moveends (${String(counters.moveends)}) must equal measured samples (${String(measuredSamples)})`);
   }
-  if (counters.canvasPinStrokes <= 0) {
+  if (pinDraws(counters) <= 0) {
     problems.push(
-      `${cls} canvasPinStrokes is 0: no Pins were drawn, so the frame proof would be vacuous`,
+      `${cls} recorded no Pin paints, so the frame proof would be vacuous`,
     );
   }
   return problems;

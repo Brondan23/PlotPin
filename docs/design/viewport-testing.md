@@ -132,7 +132,7 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 
 | Case | Test | Expectation |
 |---|---|---|
-| PK1 | `PK1 rings the focused Pin with a two-tone stroke at its mapped position` | one ring arc at the seam-mapped position; dark casing then the ring |
+| PK1 | `PK1 rings the focused Pin with a two-tone frame around its icon` | one rounded frame at the seam-mapped icon box; wider dark casing, then the parchment ring |
 | PK2 | `PK2 follows the Pin through zoom using the live seam transform` | ring uses the current transform, not the settled cache |
 | PK3 | `PK3 draws no ring for no Pin, an unknown Pin, or another Map's Pin` | only a Pin of the active Map's snapshot is ringed |
 | PK4 | `PK4 brings an off-screen focused Pin into view with a margin` | pans so the ring sits at least `FOCUS_MARGIN_PX` inside the viewport |
@@ -142,7 +142,7 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 | PK8 | `PK8 moves to the nearest Pin in the pressed direction, preferring the same row` | lateral offset is weighted; straight-ahead wins |
 | PK9 | `PK9 does not step backwards when no Pin lies in that direction` | null keeps the cursor where it is |
 | PK10 | `PK10 has no Pin to move to while the active Map has none` | `stepPinCursor()` returns null |
-| PK11 | `PK11 picks the Pin under the click using the live seam transform` | click reach is a screen distance at every zoom; empty map picks null |
+| PK11 | `PK11 picks the Pin whose icon box is under the click using the live seam transform` | a click inside the icon box (plus 4 px) picks it at every zoom; outside is empty map |
 | PK12 | `PK12 stops reporting picks once unsubscribed or destroyed` | no listener call after unsubscribe or `destroy()` |
 | PK16 | `PK16 breaks an exact tie in document order` | two Pins equidistant from the click: the earlier Pin in the document is picked, whatever the order they were supplied in |
 | PK13 | `PK13 consumes zoom and pan keys and leaves Pin cursor keys to the focus proxy` | `handleKey` consumes `+`/`-`/Shift+Arrow; arrows, Enter, Escape are left to the proxy |
@@ -206,6 +206,11 @@ without a React render.
 | PR9 | `PR9 echoes "Hidden from players" in the tooltip and the Pin card, matching the outlined icon` | tooltip and inspector share the visibility label; tooltip hides on leave |
 | PR10 | `PR10 keeps user-facing GM strings free of the word "marker"` | rendered GM tooltip/card/chrome text and accessible labels contain no "marker" |
 | PR11 | `PR11 draws GM-only Pins larger, outlined and pickable across their icon box` | GM-only/unset icons are 30 px outlines; the pick box covers the icon |
+
+**Known gap (2026-12-26):** the icon renderer has not been re-measured on F2. The
+archived browser report (`docs/perf/f2-viewport-report.json`) predates it and its
+`canvasArcs` counts are historical; re-running `npm run bench:viewport` is the
+open follow-up for the Tech Spec §7 frame-path evidence.
 
 ### Icon token review checklist (amended 2026-12-26)
 
@@ -311,7 +316,7 @@ the rows below pin the rules the harness and the published report must satisfy.
 | PF2 | `PF2 accepts a report that is consistent with its protocol, verdict and frame-path claim` | a clean report validates with no problems |
 | PF3 | `PF3 flags any store, JSON, React or raster work during pan or zoom` | each forbidden counter is a separate problem |
 | PF4 | `PF4 requires exactly one move and one settle per measured interaction` | settles equal moveends, moveends equal samples |
-| PF5 | `PF5 refuses a pan or zoom that drew no Pins, since the frame proof would be vacuous` | `canvasPinStrokes` must be positive |
+| PF5 | `PF5 refuses a pan or zoom that drew no Pins, since the frame proof would be vacuous` | Pin paints must be positive (`canvasPinStrokes`, or `canvasArcs` in archived reports) |
 | PF6 | `PF6 flags a verdict, a percentile order or a sample count that contradicts the data` | verdict, percentile order and count are checked against the data |
 | PF7 | `PF7 accepts a red verdict when the data really is red` | a consistent red report is valid |
 | PF8 | `PF8 the committed F2 report is valid and its prose names the same fixture and verdict` | `docs/perf/` JSON validates and the prose matches it |

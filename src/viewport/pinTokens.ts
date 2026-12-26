@@ -8,7 +8,7 @@
  *
  * Player-visible Pins are filled. GM-only Pins (`playerVisible !== true`,
  * including the S7 fail-safe of an absent field) keep the reserved *outline*
- * meaning: the same icon drawn hollow, a little larger, so hidden Pins read as
+ * meaning: the same icon drawn outlined, a little larger, so hidden Pins read as
  * "not on the players' map" without needing a colour legend.
  *
  * `pinVisualFor` is the one decision point; no presentation state (focus,
@@ -29,9 +29,11 @@ export const PIN_ICON_CASING_WIDTH = 5;
 export const PIN_ICON_STROKE_WIDTH = 1.6;
 
 export const PIN_ICON_INK = '#1a120c';
-export const PIN_ICON_FILL = '#f3e6c4';
+/** The one light tone every Pin icon is drawn in. */
+const PIN_ICON_PARCHMENT = '#f3e6c4';
+export const PIN_ICON_FILL = PIN_ICON_PARCHMENT;
 /** Hidden Pins draw the same icon as an outline instead of a filled shape. */
-export const PIN_ICON_HIDDEN_STROKE = '#f3e6c4';
+export const PIN_ICON_HIDDEN_STROKE = PIN_ICON_PARCHMENT;
 
 export const PIN_SHADOW_COLOR = 'rgba(0,0,0,0.55)';
 export const PIN_SHADOW_BLUR_PX = 6;

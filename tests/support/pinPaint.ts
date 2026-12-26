@@ -6,7 +6,7 @@
  * instead of raw canvas calls.
  */
 import type { Marker } from '../../src/domain/campaign.js';
-import { PIN_ICON_BOX } from '../../src/viewport/pinIcons.js';
+import { PIN_ICON_BOX, pinIconFirstPoint } from '../../src/viewport/pinIcons.js';
 import {
   PIN_ICON_CASING_WIDTH,
   PIN_ICON_INK,
@@ -15,14 +15,20 @@ import {
 } from '../../src/viewport/pinTokens.js';
 import type { RecordedPaint } from './canvasMock.js';
 
-/** The dark casing stroke of every drawn Pin, in paint order. */
-export const casingPaints = (paints: readonly RecordedPaint[]): RecordedPaint[] =>
+/** Every stroke painted with one colour and width, in paint order. */
+export const strokesWith = (
+  paints: readonly RecordedPaint[],
+  strokeStyle: string,
+  lineWidth: number,
+): RecordedPaint[] =>
   paints.filter(
     (paint) =>
-      paint.kind === 'stroke'
-      && paint.strokeStyle === PIN_ICON_INK
-      && paint.lineWidth === PIN_ICON_CASING_WIDTH,
+      paint.kind === 'stroke' && paint.strokeStyle === strokeStyle && paint.lineWidth === lineWidth,
   );
+
+/** The dark casing stroke of every drawn Pin. */
+export const casingPaints = (paints: readonly RecordedPaint[]): RecordedPaint[] =>
+  strokesWith(paints, PIN_ICON_INK, PIN_ICON_CASING_WIDTH);
 
 /** The first point of a painted path. */
 export function pathOrigin(paint: RecordedPaint): [number, number] {
@@ -35,12 +41,6 @@ export function pathOrigin(paint: RecordedPaint): [number, number] {
 export function iconPathOrigin(pin: Marker, at: { x: number; y: number }): [number, number] {
   const visual = pinVisualFor(pin);
   const box = pinIconBox(at, visual);
-  const scale = visual.size / PIN_ICON_BOX;
-  const first = visual.icon.commands[0];
-  if (first === undefined) throw new Error('icon has no commands');
-  if (first.kind === 'move') return [box.left + first.x * scale, box.top + first.y * scale];
-  if (first.kind === 'circle') {
-    return [box.left + (first.cx - first.r) * scale, box.top + first.cy * scale];
-  }
-  throw new Error('an icon must start with a move or a circle');
+  const [x, y] = pinIconFirstPoint(visual.icon, visual.size / PIN_ICON_BOX, box.left, box.top);
+  return [x, y];
 }
