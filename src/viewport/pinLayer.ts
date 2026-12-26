@@ -7,31 +7,37 @@ import {
   zoomToScale,
 } from './coordMapper.js';
 import type { RasterMapRef } from './RasterSource.js';
+import { PIN_ICON_BOX, tracePinIcon } from './pinIcons.js';
 import {
-  PIN_GM_ONLY_CORE_RADIUS,
-  PIN_GM_ONLY_GLYPH_RADIUS,
+  PIN_GM_ONLY_ICON_SIZE,
+  PIN_ICON_FILL,
+  PIN_ICON_HIDDEN_STROKE,
+  PIN_ICON_INK,
   PIN_SHADOW_NONE,
+  pinIconBox,
   pinVisualFor,
+  type PinIconBox,
   type PinVisual,
 } from './pinTokens.js';
 
 /** Extra screen pixels around the viewport included in each draw query. */
 const VIEW_PADDING = 64;
-/** The GM-only variant is the largest glyph, so bounds and picks clear it. */
-const QUERY_PADDING = VIEW_PADDING + PIN_GM_ONLY_GLYPH_RADIUS;
+/** The GM-only variant is the largest icon, so bounds and picks clear it. */
+const QUERY_PADDING = VIEW_PADDING + PIN_GM_ONLY_ICON_SIZE;
 
-/**
- * Radius of the focus ring drawn around the cursor or selected Pin. It clears
- * the largest (GM-only) glyph halo with a small gap.
- */
-export const FOCUS_RING_RADIUS = 18;
+/** Gap between a focused Pin's icon and the rounded focus ring around it. */
+export const FOCUS_RING_PADDING = 6;
+/** Corner radius of the focus ring; small enough to read as a frame, not a Pin. */
+export const FOCUS_RING_CORNER_RADIUS = 8;
 const FOCUS_RING_WIDTH = 3;
-/** Dark casing first, high-contrast ring on top: visible on any raster tone. */
-export const FOCUS_RING_CASING = '#191c23';
-export const FOCUS_RING_COLOR = '#f4f1e8';
+/** Casing drawn under the ring; wider than any icon casing so tests can tell them apart. */
+export const FOCUS_RING_CASING_WIDTH = FOCUS_RING_WIDTH + 3;
+/** Dark casing first, parchment ring on top: visible on any raster tone. */
+export const FOCUS_RING_CASING = PIN_ICON_INK;
+export const FOCUS_RING_COLOR = PIN_ICON_FILL;
 /** Screen pixels kept clear around a focused Pin when it is panned into view. */
 export const FOCUS_MARGIN_PX = 48;
-/** Slack beyond the largest (GM-only) Pin core radius within which a click still picks it. */
+/** Slack beyond a Pin icon's box within which a click still picks it. */
 const PICK_TOLERANCE_PX = 4;
 /**
  * Screen distance at which a dragged Pin jumps onto another Pin (FR-2: 8 px).
@@ -101,33 +107,78 @@ function clampToImage(position: Point, pinMap: RasterMapRef): Point {
   };
 }
 
-/** One frozen Pin glyph at a screen position: halo (with shadow), outer ring, core. */
+/**
+ * One Pin icon at a screen position: an ink casing (with shadow) under the
+ * icon, then the icon itself — filled for player-visible Pins, outlined for
+ * GM-only ones.
+ */
 function drawPin(context: CanvasRenderingContext2D, position: ContainerPoint, visual: PinVisual): void {
-  // Halo first so its drop shadow lies under the whole glyph, never over the core.
+  const box = pinIconBox(position, visual);
+  const scale = visual.size / PIN_ICON_BOX;
+  context.lineJoin = 'round';
+  context.lineCap = 'round';
+
+  // Casing first so its drop shadow lies under the whole icon, never over it.
   context.shadowColor = visual.shadowColor;
   context.shadowBlur = visual.shadowBlurPx;
   context.shadowOffsetX = 0;
   context.shadowOffsetY = visual.shadowOffsetYPx;
-  context.beginPath();
-  context.arc(position.x, position.y, visual.haloRingRadius, 0, 2 * Math.PI);
-  context.lineWidth = visual.haloRingWidth;
-  context.strokeStyle = visual.haloRing;
+  tracePinIcon(context, visual.icon, scale, box.left, box.top);
+  context.lineWidth = visual.casingWidth;
+  context.strokeStyle = PIN_ICON_INK;
   context.stroke();
   context.shadowColor = PIN_SHADOW_NONE;
   context.shadowBlur = 0;
   context.shadowOffsetX = 0;
   context.shadowOffsetY = 0;
 
-  context.beginPath();
-  context.arc(position.x, position.y, visual.outerRingRadius, 0, 2 * Math.PI);
-  context.lineWidth = visual.outerRingWidth;
-  context.strokeStyle = visual.outerRing;
+  tracePinIcon(context, visual.icon, scale, box.left, box.top);
+  if (visual.filled) {
+    context.fillStyle = PIN_ICON_FILL;
+    context.fill();
+  }
+  context.lineWidth = visual.strokeWidth;
+  context.strokeStyle = visual.filled ? PIN_ICON_INK : PIN_ICON_HIDDEN_STROKE;
   context.stroke();
+}
 
+/** Rounded rectangle path used by the focus ring; no round Pin form is implied. */
+function traceRoundedRect(
+  context: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  width: number,
+  height: number,
+  radius: number,
+): void {
   context.beginPath();
-  context.arc(position.x, position.y, visual.coreRadius, 0, 2 * Math.PI);
-  context.fillStyle = visual.coreFill;
-  context.fill();
+  context.moveTo(x + radius, y);
+  context.lineTo(x + width - radius, y);
+  context.arc(x + width - radius, y + radius, radius, -Math.PI / 2, 0);
+  context.lineTo(x + width, y + height - radius);
+  context.arc(x + width - radius, y + height - radius, radius, 0, Math.PI / 2);
+  context.lineTo(x + radius, y + height);
+  context.arc(x + radius, y + height - radius, radius, Math.PI / 2, Math.PI);
+  context.lineTo(x, y + radius);
+  context.arc(x + radius, y + radius, radius, Math.PI, 1.5 * Math.PI);
+  context.closePath();
+}
+
+/** Two-tone rounded ring around one focused Pin's icon box. */
+function drawFocusRing(context: CanvasRenderingContext2D, box: PinIconBox): void {
+  const x = box.left - FOCUS_RING_PADDING;
+  const y = box.top - FOCUS_RING_PADDING;
+  const width = box.width + FOCUS_RING_PADDING * 2;
+  const height = box.height + FOCUS_RING_PADDING * 2;
+  const radius = Math.min(FOCUS_RING_CORNER_RADIUS, width / 2, height / 2);
+  context.lineJoin = 'round';
+  traceRoundedRect(context, x, y, width, height, radius);
+  context.lineWidth = FOCUS_RING_CASING_WIDTH;
+  context.strokeStyle = FOCUS_RING_CASING;
+  context.stroke();
+  context.lineWidth = FOCUS_RING_WIDTH;
+  context.strokeStyle = FOCUS_RING_COLOR;
+  context.stroke();
 }
 
 /** How much a sideways offset counts against a candidate, per pixel. */
@@ -234,10 +285,10 @@ export function createPinLayer(map: LeafletMap) {
     });
     visible.sort((a, b) => a.order - b.order);
     const draggedId = drag?.moved === true ? drag.pinId : null;
-    let focused: ContainerPoint | null = null;
+    let focusedEntry: IndexedPin | null = null;
     for (const entry of visible) {
       const position = mapPixelToContainerPoint(map, entry.minX, entry.minY, imageHeight);
-      if (entry.id === focusedId) focused = position;
+      if (entry.id === focusedId) focusedEntry = entry;
       // A Pin being dragged is drawn at the pointer, once, below.
       if (entry.id === draggedId) continue;
       drawPin(context, position, pinVisualFor(entry));
@@ -249,14 +300,11 @@ export function createPinLayer(map: LeafletMap) {
         : mapPixelToContainerPoint(map, snapped.geometry.x, snapped.geometry.y, imageHeight);
       drawPin(context, position, pinVisualFor(drag.pin));
     }
-    if (focused === null) return;
-    context.beginPath();
-    context.arc(focused.x, focused.y, FOCUS_RING_RADIUS, 0, 2 * Math.PI);
-    context.lineWidth = FOCUS_RING_WIDTH;
-    context.strokeStyle = FOCUS_RING_CASING;
-    context.stroke();
-    context.strokeStyle = FOCUS_RING_COLOR;
-    context.stroke();
+    if (focusedEntry === null) return;
+    const focusedPosition = mapPixelToContainerPoint(
+      map, focusedEntry.minX, focusedEntry.minY, imageHeight,
+    );
+    drawFocusRing(context, pinIconBox(focusedPosition, pinVisualFor(focusedEntry)));
   }
 
   /** Pan just enough that the Pin sits at least FOCUS_MARGIN_PX inside the viewport. */
@@ -276,7 +324,7 @@ export function createPinLayer(map: LeafletMap) {
     if (pinMap === null) return null;
     const clicked = containerPointToMapPixel(map, containerPoint, pinMap.imageHeight);
     // Reach is a screen distance; convert once so it survives every zoom level.
-    const reach = (PIN_GM_ONLY_CORE_RADIUS + PICK_TOLERANCE_PX) / zoomToScale(map.getZoom());
+    const reach = (PIN_GM_ONLY_ICON_SIZE + PICK_TOLERANCE_PX) / zoomToScale(map.getZoom());
     const candidates = index.search({
       minX: clicked.x - reach, minY: clicked.y - reach,
       maxX: clicked.x + reach, maxY: clicked.y + reach,
@@ -284,13 +332,25 @@ export function createPinLayer(map: LeafletMap) {
     // Reading order first, then a strict comparison: an exact tie goes to the
     // earlier Pin in the document, the same rule `step` applies.
     candidates.sort((a, b) => a.order - b.order);
-    const reachSquared = reach ** 2;
     let nearest: IndexedPin | null = null;
+    let nearestDistance = Number.POSITIVE_INFINITY;
     for (const candidate of candidates) {
-      const distance = distanceSquared(clicked, candidate.geometry);
-      const withinReach = distance <= reachSquared;
-      const closerThanBest = nearest === null || distance < distanceSquared(clicked, nearest.geometry);
-      if (withinReach && closerThanBest) nearest = candidate;
+      const position = mapPixelToContainerPoint(
+        map, candidate.minX, candidate.minY, pinMap.imageHeight,
+      );
+      const box = pinIconBox(position, pinVisualFor(candidate));
+      const inside =
+        containerPoint.x >= box.left - PICK_TOLERANCE_PX
+        && containerPoint.x <= box.left + box.width + PICK_TOLERANCE_PX
+        && containerPoint.y >= box.top - PICK_TOLERANCE_PX
+        && containerPoint.y <= box.top + box.height + PICK_TOLERANCE_PX;
+      if (!inside) continue;
+      const centre = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      const distance = distanceSquared(containerPoint, centre);
+      if (nearest === null || distance < nearestDistance) {
+        nearest = candidate;
+        nearestDistance = distance;
+      }
     }
     return nearest;
   }
@@ -395,8 +455,9 @@ export function createPinLayer(map: LeafletMap) {
       reportHover(null);
       return;
     }
-    const at = mapPixelToContainerPoint(map, pin.geometry.x, pin.geometry.y, pinMap.imageHeight);
-    reportHover({ pin, at });
+    const position = mapPixelToContainerPoint(map, pin.geometry.x, pin.geometry.y, pinMap.imageHeight);
+    const box = pinIconBox(position, pinVisualFor(pin));
+    reportHover({ pin, at: { x: box.left + box.width / 2, y: box.top } });
   };
   const onMouseLeave = (): void => {
     reportHover(null);

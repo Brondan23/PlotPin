@@ -33,7 +33,7 @@ within the hardware note below.
 | Protocol | 25 warm-up runs per class (discarded), then 3 interleaved passes × 30 samples per class (90 measured per class) |
 | Sample | dispatch → two painted frames (`requestAnimationFrame`×2), as in the G4 spike |
 | Production code | `MapViewport`, `createLeafletMapSurface`, `createFullImageRasterSource`, `CoordMapper`, `pinLayer`, run from a production bundle of the bench page (React and Leaflet minified, via the bench's own Vite config in `tests/perf/browser/`) |
-| Renderer | Frozen double-ring palette (pp-00020), including the larger brighter-ring GM-only variant: three `arc` passes per Pin (halo, outer ring, core) |
+| Renderer | Frozen double-ring palette (pp-00020), including the larger brighter-ring GM-only variant: three `arc` passes per Pin (halo, outer ring, core). **This archived run predates the 2026-12-26 Pin icon renderer**; its counts are historical, and the JSON counter is now named `canvasPinStrokes` |
 | Host | CachyOS (reference host), recorded as `os=` in the hardware note |
 
 Re-measured 2026-12-21 after the pp-00020 frozen Pin renderer (including the
@@ -77,7 +77,7 @@ event fire and nothing else happened; see the positive control below.
 | Raster reads / object URLs created | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
 | `CoordMapper.settle` | 90 | 90 | — | — |
 | Leaflet `moveend` | 90 | 90 | — | — |
-| Canvas Pin draws (`arc`, 3 per Pin) | 13635 (≈152 per sample) | 38340 (≈426 per sample) | 14040 (≈156 per sample) | 14040 (≈156 per sample) |
+| Canvas Pin draws (archived as `arc`, 3 per Pin; now `canvasPinStrokes`) | 13635 (≈152 per sample) | 38340 (≈426 per sample) | 14040 (≈156 per sample) | 14040 (≈156 per sample) |
 
 - `settle` equals `moveend` and both equal the sample count: one settled-view refresh
   per completed move, none per frame (ADR-002, pp-00045).
@@ -116,7 +116,7 @@ raster work per frame; each completed move refreshes the settled view once.
   `marker-add` and `marker-drag` classes call the seam's `setMarkers` port with 551 Pins
   (add) or one Pin moved (drag). Pin creation, editing and drag belong to #16, #17 and #19.
 - **Counters see only global calls.** The probe wraps `JSON.parse`, `JSON.stringify`,
-  `URL.createObjectURL` and the canvas `arc` on their globals. A caller that captured
+  `URL.createObjectURL` and the canvas `stroke` on their globals. A caller that captured
   a reference before the probe was installed would not be counted. The positive
   control proves the probe sees calls through the globals, not every possible path.
 - **Headless and GPU-less.** A desktop GPU, WebKitGTK (the Tauri webview) or a

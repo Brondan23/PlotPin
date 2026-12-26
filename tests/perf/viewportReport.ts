@@ -25,7 +25,7 @@ export const FRAME_COUNTER_NAMES = [
   'objectUrlsCreated',
   'settles',
   'moveends',
-  'canvasArcs',
+  'canvasPinStrokes',
 ] as const;
 
 export type FrameCounterName = (typeof FRAME_COUNTER_NAMES)[number];
@@ -132,8 +132,10 @@ function frameProblems(
   if (counters.moveends !== measuredSamples) {
     problems.push(`${cls} moveends (${String(counters.moveends)}) must equal measured samples (${String(measuredSamples)})`);
   }
-  if (counters.canvasArcs <= 0) {
-    problems.push(`${cls} canvasArcs is 0: no Pins were drawn, so the frame proof would be vacuous`);
+  if (counters.canvasPinStrokes <= 0) {
+    problems.push(
+      `${cls} canvasPinStrokes is 0: no Pins were drawn, so the frame proof would be vacuous`,
+    );
   }
   return problems;
 }

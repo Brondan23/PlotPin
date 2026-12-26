@@ -1,166 +1,93 @@
 /**
- * Frozen Pin visual tokens and the reserved hollow semantics (pp-00020, #17).
+ * Pin visual tokens and the reserved outline semantics (pp-00020, amended 2026-12-26).
  *
- * Player-visible Pins use the frozen Design Handoff Rev. 0.4 / Wireframe
- * Iteration 4 tokens: a 2 px dark outer ring (`#121215`) with a 2 px light halo
- * (`#f0f0f4`) outside it, a category-coloured core, and a soft drop shadow. The
- * core colour never carries contrast alone — the matched ring pair separates on
- * dark, mid-tone and parchment terrain (Screen 5).
+ * A Pin is its type's icon — flag (Location), figure (NPC), exclamation mark
+ * (Quest) or keyhole (Secret) — drawn on a warm parchment fill with an ink
+ * casing so it separates from any raster tone. Shape, not colour, tells the
+ * types apart; the palette stays one ink/parchment pair.
  *
- * The wireframe names the four palette roles enemy / quest / secret / location;
- * the Campaign schema names them location / npc / quest / note, and the UI labels
- * the schema `note` category Secret. They map by role onto the same four frozen
- * hexes (ratified for pp-00020):
- *   location → blue, npc → red, quest → gold, note/Secret → purple.
+ * Player-visible Pins are filled. GM-only Pins (`playerVisible !== true`,
+ * including the S7 fail-safe of an absent field) keep the reserved *outline*
+ * meaning: the same icon drawn hollow, a little larger, so hidden Pins read as
+ * "not on the players' map" without needing a colour legend.
  *
- * GM-only Pins (hidden from players) keep the reserved hollow semantic but are
- * styled for GM legibility (direction 2026-12-21): every radius grows by
- * `PIN_GM_ONLY_SIZE_DELTA_PX`, the rings brighten to `#3b3b46` / `#ffffff`,
- * and the hollow core carries the Pin's category RGB at low alpha instead of a
- * neutral white tint.
- *
- * Option B (ratified): only `playerVisible !== true` (hidden or unset, S7
- * fail-safe) selects the hollow recipes in GM Mode. `pinVisualFor` is the one
- * decision point; no presentation state (focus, hover, selection, drag, later
- * ghost preview) is an input, so none can collide with the reserved hollow
- * construction. Player Mode never renders this layer's GM snapshot — it renders
- * from `projectPlayerView`.
+ * `pinVisualFor` is the one decision point; no presentation state (focus,
+ * hover, selection, drag, later ghost preview) is an input, so none can collide
+ * with the reserved outline. Player Mode never renders this layer's GM
+ * snapshot — it renders from `projectPlayerView`.
  */
 import type { MarkerCategory } from '../domain/campaign.js';
+import { PIN_ICON_BOX, pinIconFor, type PinIconShape } from './pinIcons.js';
 
-export const PIN_RING_OUTER = '#121215';
-export const PIN_RING_HALO = '#f0f0f4';
-export const PIN_RING_OUTER_WIDTH = 2;
-export const PIN_RING_HALO_WIDTH = 2;
+/** Design size of a player-visible Pin icon, in screen pixels. */
+export const PIN_ICON_SIZE = 26;
+/** GM-only (hidden) Pins are drawn larger so the outline stays legible. */
+export const PIN_GM_ONLY_ICON_SIZE = 30;
+/** Dark casing drawn under every icon so it separates from any raster tone. */
+export const PIN_ICON_CASING_WIDTH = 5;
+/** Ink line that keeps the icon's own silhouette crisp inside the casing. */
+export const PIN_ICON_STROKE_WIDTH = 1.6;
 
-/** Brighter GM-only ring pair, applied only to Pins hidden from players. */
-export const PIN_GM_ONLY_RING_OUTER = '#3b3b46';
-export const PIN_GM_ONLY_RING_HALO = '#ffffff';
+export const PIN_ICON_INK = '#1a120c';
+export const PIN_ICON_FILL = '#f3e6c4';
+/** Hidden Pins draw the same icon as an outline instead of a filled shape. */
+export const PIN_ICON_HIDDEN_STROKE = '#f3e6c4';
 
-/** Category-tinted hollow core: same category RGB at low alpha, hidden Pins only. */
-export const PIN_HOLLOW_TINT_ALPHA = 0.28;
-
-export const PIN_SHADOW_COLOR = 'rgba(0,0,0,0.5)';
-/** Canvas reset after the halo pass; matches CanvasRenderingContext2D's default. */
-export const PIN_SHADOW_NONE = 'rgba(0, 0, 0, 0)';
+export const PIN_SHADOW_COLOR = 'rgba(0,0,0,0.55)';
 export const PIN_SHADOW_BLUR_PX = 6;
 export const PIN_SHADOW_OFFSET_Y_PX = 2;
-
-export const PIN_CATEGORY_FILL: Readonly<Record<MarkerCategory, string>> = {
-  location: '#4f9ee0',
-  npc: '#e05555',
-  quest: '#e0a02e',
-  note: '#9a5fd0',
-};
-
-const hexToRgb = (hex: string): readonly [number, number, number] => {
-  const value = Number.parseInt(hex.slice(1), 16);
-  return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
-};
-
-const tintedHollow = (categoryFill: string): string => {
-  const [red, green, blue] = hexToRgb(categoryFill);
-  return `rgba(${String(red)},${String(green)},${String(blue)},${String(PIN_HOLLOW_TINT_ALPHA)})`;
-};
-
-/** Hollow core per category: the player-visible hue at `PIN_HOLLOW_TINT_ALPHA`. */
-export const PIN_HOLLOW_FILL: Readonly<Record<MarkerCategory, string>> = {
-  location: tintedHollow(PIN_CATEGORY_FILL.location),
-  npc: tintedHollow(PIN_CATEGORY_FILL.npc),
-  quest: tintedHollow(PIN_CATEGORY_FILL.quest),
-  note: tintedHollow(PIN_CATEGORY_FILL.note),
-};
-
-/**
- * Concentric radii in screen pixels matching the frozen wireframe `.pin`: a
- * 22 px circle whose 2 px dark outer ring encloses the core, plus a 2 px light
- * halo outside it. Each stroke is centred on its radius, so the core fill
- * spans 9 px, the outer ring 10 px and the halo 12 px.
- */
-export const PIN_CORE_RADIUS = 9;
-export const PIN_OUTER_RADIUS = PIN_CORE_RADIUS + PIN_RING_OUTER_WIDTH / 2;
-export const PIN_HALO_RADIUS = PIN_OUTER_RADIUS + PIN_RING_OUTER_WIDTH / 2 + PIN_RING_HALO_WIDTH / 2;
-/** Outermost painted radius of a player-visible glyph. */
-export const PIN_GLYPH_RADIUS = PIN_HALO_RADIUS + PIN_RING_HALO_WIDTH / 2;
-
-/** GM-only Pins add 2 px to every radius (core 9→11, glyph outer 13→15). */
-export const PIN_GM_ONLY_SIZE_DELTA_PX = 2;
-export const PIN_GM_ONLY_CORE_RADIUS = PIN_CORE_RADIUS + PIN_GM_ONLY_SIZE_DELTA_PX;
-export const PIN_GM_ONLY_OUTER_RADIUS = PIN_OUTER_RADIUS + PIN_GM_ONLY_SIZE_DELTA_PX;
-export const PIN_GM_ONLY_HALO_RADIUS = PIN_HALO_RADIUS + PIN_GM_ONLY_SIZE_DELTA_PX;
-export const PIN_GM_ONLY_GLYPH_RADIUS = PIN_GLYPH_RADIUS + PIN_GM_ONLY_SIZE_DELTA_PX;
+/** Canvas reset after the casing pass; matches CanvasRenderingContext2D's default. */
+export const PIN_SHADOW_NONE = 'rgba(0, 0, 0, 0)';
 
 /** The painted Pin recipe for one Pin. */
 export interface PinVisual {
-  readonly coreFill: string;
-  readonly coreRadius: number;
-  readonly outerRing: string;
-  readonly outerRingRadius: number;
-  readonly outerRingWidth: number;
-  readonly haloRing: string;
-  readonly haloRingRadius: number;
-  readonly haloRingWidth: number;
+  readonly icon: PinIconShape;
+  readonly size: number;
+  /** True for player-visible Pins; false draws the reserved outline. */
+  readonly filled: boolean;
+  readonly casingWidth: number;
+  readonly strokeWidth: number;
   readonly shadowColor: string;
   readonly shadowBlurPx: number;
   readonly shadowOffsetYPx: number;
 }
 
-/** The fields of a Pin that determine its painted glyph. */
+/** The fields of a Pin that determine its painted icon. */
 export interface PinVisualInput {
   readonly category: MarkerCategory;
   readonly playerVisible?: boolean | undefined;
 }
 
-type RingRecipe = Omit<PinVisual, 'coreFill'>;
-
-const RING_GEOMETRY = {
-  outerRingWidth: PIN_RING_OUTER_WIDTH,
-  haloRingWidth: PIN_RING_HALO_WIDTH,
-  shadowColor: PIN_SHADOW_COLOR,
-  shadowBlurPx: PIN_SHADOW_BLUR_PX,
-  shadowOffsetYPx: PIN_SHADOW_OFFSET_Y_PX,
-} as const;
-
-const VISIBLE_RING_RECIPE: RingRecipe = {
-  coreRadius: PIN_CORE_RADIUS,
-  outerRing: PIN_RING_OUTER,
-  outerRingRadius: PIN_OUTER_RADIUS,
-  haloRing: PIN_RING_HALO,
-  haloRingRadius: PIN_HALO_RADIUS,
-  ...RING_GEOMETRY,
-};
-
-const GM_ONLY_RING_RECIPE: RingRecipe = {
-  coreRadius: PIN_GM_ONLY_CORE_RADIUS,
-  outerRing: PIN_GM_ONLY_RING_OUTER,
-  outerRingRadius: PIN_GM_ONLY_OUTER_RADIUS,
-  haloRing: PIN_GM_ONLY_RING_HALO,
-  haloRingRadius: PIN_GM_ONLY_HALO_RADIUS,
-  ...RING_GEOMETRY,
-};
-
-function recipeWith(coreFill: string, ringRecipe: RingRecipe): PinVisual {
-  return { coreFill, ...ringRecipe };
+/** Screen-space box of one painted Pin, anchored on its map position. */
+export interface PinIconBox {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
 }
 
-function recipesFor(
-  fills: Readonly<Record<MarkerCategory, string>>,
-  ringRecipe: RingRecipe,
-): Readonly<Record<MarkerCategory, PinVisual>> {
+/** The frozen icon recipe for a Pin; hidden Pins (or unset, S7) use the outline. */
+export function pinVisualFor(pin: PinVisualInput): PinVisual {
+  const filled = pin.playerVisible === true;
   return {
-    location: recipeWith(fills.location, ringRecipe),
-    npc: recipeWith(fills.npc, ringRecipe),
-    quest: recipeWith(fills.quest, ringRecipe),
-    note: recipeWith(fills.note, ringRecipe),
+    icon: pinIconFor(pin.category),
+    size: filled ? PIN_ICON_SIZE : PIN_GM_ONLY_ICON_SIZE,
+    filled,
+    casingWidth: PIN_ICON_CASING_WIDTH,
+    strokeWidth: PIN_ICON_STROKE_WIDTH,
+    shadowColor: PIN_SHADOW_COLOR,
+    shadowBlurPx: PIN_SHADOW_BLUR_PX,
+    shadowOffsetYPx: PIN_SHADOW_OFFSET_Y_PX,
   };
 }
 
-const VISIBLE_RECIPES = recipesFor(PIN_CATEGORY_FILL, VISIBLE_RING_RECIPE);
-const GM_ONLY_RECIPES = recipesFor(PIN_HOLLOW_FILL, GM_ONLY_RING_RECIPE);
-
-/** The frozen glyph recipe for a Pin; GM-only Pins (or unset, S7) use the GM variant. */
-export function pinVisualFor(pin: PinVisualInput): PinVisual {
-  return pin.playerVisible !== true
-    ? GM_ONLY_RECIPES[pin.category]
-    : VISIBLE_RECIPES[pin.category];
+/** Where one icon sits on screen when its tip is drawn at `position`. */
+export function pinIconBox(position: { readonly x: number; readonly y: number }, visual: PinVisual): PinIconBox {
+  const scale = visual.size / PIN_ICON_BOX;
+  return {
+    left: position.x - visual.icon.anchor.x * scale,
+    top: position.y - visual.icon.anchor.y * scale,
+    width: visual.size,
+    height: visual.size,
+  };
 }

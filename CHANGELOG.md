@@ -2,6 +2,14 @@
 
 Notable changes to PlotPin. Dates are UTC. The frozen contracts in `docs/` and `AGENTS.md` outrank anything written here.
 
+## 2026-12-26 — Pin icon system and cartographer's palette (ui-improvements)
+
+- Replaced the round, colour-coded Pin glyph with one icon per Pin type — flag (Location), figure (NPC), exclamation mark (Quest), keyhole (Secret) — drawn on an ink casing in a single parchment/ink palette (`src/viewport/pinIcons.ts`, `src/viewport/pinTokens.ts`, `src/viewport/pinLayer.ts`). Shape, not colour, identifies a type; GM-only Pins keep the reserved meaning as the same icon drawn outlined and 4 px larger. Picking, hovering, snapping and the two-tone focus frame now work on the icon's box.
+- `ui/icons.tsx` renders the same geometry through `PinGlyph`, so lists, category chips, the status legend and Quick Lookup show exactly what the Map draws.
+- Repainted the studio shell on a cartographer's palette: warm ink and leather surfaces, parchment text, brass actions, moss success and ember danger, with river and plum reserved for links and secrets. Category chips no longer carry per-type colours, and the Inspector's round identity plate is gone.
+- The frame-path probe counts Pin strokes (`canvasPinStrokes`) instead of arcs; the archived F2 browser report predates the icon renderer and is kept as historical evidence.
+- Amended Technical Specification FR-2, ADR-002, Architecture & Design Doc §5.6, the viewport test matrix (PR1–PR11) and the wireframe banner; PR1–PR11, PK1–PK16 and DR1–DR9 are re-pinned to the icon contract.
+
 ## 2026-12-21 — Frozen Pin renderer: double-ring palette and reserved hollow (pp-00020, #17, M2)
 
 - Added `src/viewport/pinTokens.ts`: frozen Design Handoff tokens for player-visible Pins (2 px dark outer ring `#121215`, 2 px light halo `#f0f0f4`, shadow, 4-category fills remapped by role: location `#4f9ee0`, npc `#e05555`, quest `#e0a02e`, note `#9a5fd0`) and one `pinVisualFor` decision. The reserved hollow for GM-only Pins (`playerVisible !== true`, fail-safe S7) uses the same category hue at alpha 0.28, +2 px radii and brighter rings (`#3b3b46` / `#ffffff`).

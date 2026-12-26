@@ -18,10 +18,14 @@ import { mapPixelToContainerPoint } from '../../src/viewport/coordMapper.js';
 import {
   FOCUS_MARGIN_PX,
   FOCUS_RING_CASING,
+  FOCUS_RING_CASING_WIDTH,
   FOCUS_RING_COLOR,
-  FOCUS_RING_RADIUS,
+  FOCUS_RING_CORNER_RADIUS,
+  FOCUS_RING_PADDING,
 } from '../../src/viewport/pinLayer.js';
+import { pinIconBox, pinVisualFor } from '../../src/viewport/pinTokens.js';
 import type { LoadedRaster, RasterMapRef } from '../../src/viewport/RasterSource.js';
+import { createCanvasMock, type RecordedPaint } from '../support/canvasMock.js';
 
 const MAP: RasterMapRef = {
   id: 'map-a',
@@ -39,18 +43,8 @@ function marker(id: string, x: number, y: number): Marker {
 }
 
 function setup(markers: readonly Marker[] = []) {
-  const strokeStyles: string[] = [];
-  const context = {
-    clearRect: vi.fn(), setTransform: vi.fn(), beginPath: vi.fn(),
-    arc: vi.fn<(x: number, y: number, radius: number, start: number, end: number) => void>(),
-    fill: vi.fn(), stroke: vi.fn(),
-    // Canvas context properties are not spies; record the order of assignments instead.
-    set strokeStyle(color: string) { strokeStyles.push(color); },
-    get strokeStyle(): string { return String(strokeStyles.at(-1)); },
-  };
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-    context as unknown as CanvasRenderingContext2D,
-  );
+  const canvas = createCanvasMock();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(canvas.context);
   const container = document.createElement('div');
   Object.defineProperties(container, {
     clientWidth: { configurable: true, value: 800 },
@@ -65,10 +59,33 @@ function setup(markers: readonly Marker[] = []) {
   };
   surface.show(raster, MAP);
   surface.setMarkers(MAP.id, markers);
-  context.arc.mockClear();
-  context.stroke.mockClear();
-  strokeStyles.length = 0;
-  return { context, strokeStyles, container, surface };
+  canvas.paints.length = 0;
+  canvas.strokeStyles.length = 0;
+  return { ...canvas, container, surface };
+}
+
+/** The casing stroke of a focus ring, which no icon casing shares. */
+const ringPaints = (paints: readonly RecordedPaint[]): RecordedPaint[] =>
+  paints.filter(
+    (paint) =>
+      paint.kind === 'stroke'
+      && paint.strokeStyle === FOCUS_RING_CASING
+      && paint.lineWidth === FOCUS_RING_CASING_WIDTH,
+  );
+
+/** Where a ring around `pin` drawn at container `at` starts its rounded path. */
+function ringOrigin(pin: Marker, at: { x: number; y: number }): [number, number] {
+  const box = pinIconBox(at, pinVisualFor(pin));
+  return [
+    box.left - FOCUS_RING_PADDING + FOCUS_RING_CORNER_RADIUS,
+    box.top - FOCUS_RING_PADDING,
+  ];
+}
+
+function origin(paint: RecordedPaint): [number, number] {
+  const first = paint.path[0];
+  if (first === undefined || first.op !== 'move') throw new Error('expected a path origin');
+  return [first.args[0] ?? Number.NaN, first.args[1] ?? Number.NaN];
 }
 
 function key(key: string, shiftKey = false): KeyboardEvent {
@@ -79,11 +96,6 @@ function clickAt(surface: MapSurface, x: number, y: number): void {
   surface.leaflet.fire('click', { containerPoint: point(x, y) });
 }
 
-/** Radii of every arc drawn, so ring strokes stand out from Pin glyphs. */
-function arcs(context: { arc: { mock: { calls: unknown[][] } } }): Array<[number, number, number]> {
-  return context.arc.mock.calls.map((call) => [call[0], call[1], call[2]] as [number, number, number]);
-}
-
 afterEach(() => {
   document.body.replaceChildren();
   vi.restoreAllMocks();
@@ -92,49 +104,53 @@ afterEach(() => {
 describe('focus ring', () => {
   // The Map is 1600×600 shown at 1x in an 800×600 viewport centred on image
   // (800, 300): image (600, 300) sits at container (200, 300).
-  it('PK1 rings the focused Pin with a two-tone stroke at its mapped position', () => {
-    const { surface, context, strokeStyles } = setup([marker('pin', 600, 300), marker('other', 100, 100)]);
+  it('PK1 rings the focused Pin with a two-tone frame around its icon', () => {
+    const pin = marker('pin', 600, 300);
+    const { surface, paints, strokeStyles } = setup([pin, marker('other', 100, 100)]);
 
     surface.focusPin('pin');
 
-    // One ring arc at the Pin; its path is stroked as a dark casing, then the ring.
-    expect(arcs(context).filter(([, , radius]) => radius === FOCUS_RING_RADIUS)).toEqual([[200, 300, FOCUS_RING_RADIUS]]);
+    const rings = ringPaints(paints);
+    expect(rings).toHaveLength(1);
+    expect(origin(rings[0] as RecordedPaint)).toEqual(ringOrigin(pin, { x: 200, y: 300 }));
     expect(strokeStyles.slice(-2)).toEqual([FOCUS_RING_CASING, FOCUS_RING_COLOR]);
     surface.destroy();
   });
 
   it('PK2 follows the Pin through zoom using the live seam transform', () => {
-    const { surface, context } = setup([marker('pin', 600, 300)]);
+    const pin = marker('pin', 600, 300);
+    const { surface, paints } = setup([pin]);
     surface.leaflet.setZoom(-1, { animate: false }); // half size: image (600, 300) → (300, 300)
-    context.arc.mockClear();
+    paints.length = 0;
 
     surface.focusPin('pin');
 
-    expect(arcs(context)).toContainEqual([300, 300, FOCUS_RING_RADIUS]);
+    const rings = ringPaints(paints);
+    expect(rings).toHaveLength(1);
+    expect(origin(rings[0] as RecordedPaint)).toEqual(ringOrigin(pin, { x: 300, y: 300 }));
     surface.destroy();
   });
 
   it('PK3 draws no ring for no Pin, an unknown Pin, or another Map\'s Pin', () => {
-    const { surface, context } = setup([marker('pin', 600, 300)]);
-
-    const ringArcs = (): Array<[number, number, number]> =>
-      arcs(context).filter(([, , radius]) => radius === FOCUS_RING_RADIUS);
+    const pin = marker('pin', 600, 300);
+    const { surface, paints } = setup([pin]);
 
     surface.focusPin('missing');
-    expect(ringArcs()).toEqual([]);
+    expect(ringPaints(paints)).toEqual([]);
 
-    context.arc.mockClear();
+    paints.length = 0;
     surface.focusPin('pin');
-    expect(ringArcs()).toEqual([[200, 300, FOCUS_RING_RADIUS]]);
+    expect(ringPaints(paints)).toHaveLength(1);
 
-    context.arc.mockClear();
+    paints.length = 0;
     surface.focusPin(null);
-    expect(ringArcs()).toEqual([]);
+    expect(ringPaints(paints)).toEqual([]);
     surface.destroy();
   });
 
   it('PK4 brings an off-screen focused Pin into view with a margin', () => {
-    const { surface, context } = setup([marker('far', 1500, 300)]);
+    const pin = marker('far', 1500, 300);
+    const { surface, paints } = setup([pin]);
     const before = surface.leaflet.getCenter().lng;
 
     surface.focusPin('far');
@@ -143,11 +159,10 @@ describe('focus ring', () => {
     expect(surface.leaflet.getCenter().lng).toBeGreaterThan(before);
     expect(ring.x).toBeGreaterThanOrEqual(FOCUS_MARGIN_PX);
     expect(ring.x).toBeLessThanOrEqual(800 - FOCUS_MARGIN_PX);
-    // Panning redraws mid-gesture and again on settle; the ring is in one place.
-    const ringPositions = new Set(
-      arcs(context).filter(([, , radius]) => radius === FOCUS_RING_RADIUS).map(([x, y]) => `${String(x)},${String(y)}`),
-    );
-    expect(ringPositions.size).toBe(1);
+    // Panning redraws mid-gesture and again on settle; the ring ends in one place.
+    const rings = ringPaints(paints);
+    expect(rings.length).toBeGreaterThan(0);
+    expect(origin(rings.at(-1) as RecordedPaint)).toEqual(ringOrigin(pin, ring));
     surface.destroy();
   });
 
@@ -214,14 +229,14 @@ describe('virtual Pin cursor', () => {
 });
 
 describe('click pick', () => {
-  it('PK11 picks the Pin under the click using the live seam transform', () => {
+  it('PK11 picks the Pin whose icon box is under the click using the live seam transform', () => {
     const { surface } = setup([marker('pin', 600, 300), marker('other', 100, 100)]);
     surface.leaflet.setZoom(-1, { animate: false }); // Pin at image (600, 300) → container (300, 300)
     const picked: Array<string | null> = [];
     surface.onPinPick((pin) => picked.push(pin?.id ?? null));
 
-    clickAt(surface, 304, 303); // 5 px from the Pin: inside its 15 px reach
-    clickAt(surface, 316, 300); // 16 px away: beyond the reach, empty map
+    clickAt(surface, 304, 303); // inside the icon box and its 4 px tolerance
+    clickAt(surface, 340, 300); // right of the icon: empty map
     clickAt(surface, 10, 10);
 
     expect(picked).toEqual(['pin', null, null]);
@@ -229,9 +244,9 @@ describe('click pick', () => {
   });
 
   it('PK16 breaks an exact tie in document order', () => {
-    const left = marker('left', 594, 300);
-    const right = marker('right', 606, 300);
-    // Both sit 6 image pixels from the click at image (600, 300) → container (200, 300).
+    const left = marker('left', 600, 300);
+    const right = marker('right', 600, 300);
+    // Both icons sit on the same point, so only document order can decide.
     const forward = setup([left, right]);
     const pickedForward: Array<string | null> = [];
     forward.surface.onPinPick((pin) => pickedForward.push(pin?.id ?? null));

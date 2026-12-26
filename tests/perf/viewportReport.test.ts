@@ -39,7 +39,7 @@ function cleanReport(): ViewportBenchReport {
     'marker-add': Array.from({ length: SAMPLES_PER_CLASS }, () => 40),
     'marker-drag': Array.from({ length: SAMPLES_PER_CLASS }, () => 40),
   };
-  const moveFrames = counters({ moveends: SAMPLES_PER_CLASS, settles: SAMPLES_PER_CLASS, canvasArcs: 900 });
+  const moveFrames = counters({ moveends: SAMPLES_PER_CLASS, settles: SAMPLES_PER_CLASS, canvasPinStrokes: 900 });
   const work: Record<InteractionClass, number[]> = {
     pan: Array.from({ length: SAMPLES_PER_CLASS }, () => 2),
     zoom: Array.from({ length: SAMPLES_PER_CLASS }, () => 2),
@@ -62,8 +62,8 @@ function cleanReport(): ViewportBenchReport {
     frameCounters: {
       pan: moveFrames,
       zoom: moveFrames,
-      'marker-add': counters({ canvasArcs: 550 }),
-      'marker-drag': counters({ canvasArcs: 550 }),
+      'marker-add': counters({ canvasPinStrokes: 550 }),
+      'marker-drag': counters({ canvasPinStrokes: 550 }),
     },
     probeCheck: { blindSpots: [] },
   };
@@ -71,10 +71,10 @@ function cleanReport(): ViewportBenchReport {
 
 describe('F2 browser report contract (pp-00049)', () => {
   it('PF1 sums and diffs frame counters field by field', () => {
-    const before = counters({ moveends: 2, canvasArcs: 100 });
-    const after = counters({ moveends: 5, canvasArcs: 160, jsonParse: 1 });
+    const before = counters({ moveends: 2, canvasPinStrokes: 100 });
+    const after = counters({ moveends: 5, canvasPinStrokes: 160, jsonParse: 1 });
 
-    expect(diffFrameCounters(before, after)).toEqual(counters({ moveends: 3, canvasArcs: 60, jsonParse: 1 }));
+    expect(diffFrameCounters(before, after)).toEqual(counters({ moveends: 3, canvasPinStrokes: 60, jsonParse: 1 }));
     expect(sumFrameCounters(counters({ moveends: 1 }), counters({ moveends: 2, reactCommits: 4 }))).toEqual(
       counters({ moveends: 3, reactCommits: 4 }),
     );
@@ -117,10 +117,10 @@ describe('F2 browser report contract (pp-00049)', () => {
       ...report,
       frameCounters: {
         ...report.frameCounters,
-        pan: counters({ moveends: SAMPLES_PER_CLASS, settles: SAMPLES_PER_CLASS, canvasArcs: 0 }),
+        pan: counters({ moveends: SAMPLES_PER_CLASS, settles: SAMPLES_PER_CLASS, canvasPinStrokes: 0 }),
       },
     };
-    expect(validateViewportReport(blank)).toEqual([expect.stringContaining('pan canvasArcs')]);
+    expect(validateViewportReport(blank)).toEqual([expect.stringContaining('pan canvasPinStrokes')]);
   });
 
   it('PF6 flags a verdict, a percentile order or a sample count that contradicts the data', () => {

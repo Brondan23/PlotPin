@@ -104,28 +104,29 @@ active Map's Pin snapshot through `setMarkers(mapId, markers)`, independently of
 raster loading. An RBush of image-pixel positions is rebuilt when the snapshot
 changes; a padded viewport query limits the Pins painted on each redraw.
 
-`viewport/pinTokens.ts` owns the frozen Design Handoff tokens and `pinVisualFor`:
-player-visible Pins use a 2 px dark outer ring (`#121215`), a 2 px light halo
-(`#f0f0f4`) outside it, the four category core fills, and the drop shadow.
+`viewport/pinIcons.ts` owns the four Pin shapes — flag (Location), figure
+(NPC), exclamation mark (Quest) and keyhole (Secret) — in one 24×24 design box
+whose anchor point sits on the Pin's map position; `viewport/pinTokens.ts` owns
+the icon palette and `pinVisualFor`. Player-visible Pins draw the icon filled in
+parchment (`#f3e6c4`) on a 5 px ink casing (`#1a120c`) with the drop shadow.
 GM-only Pins (hidden from players, `playerVisible !== true`, fail-safe S7)
-reserve the hollow construction: the same category RGB at low alpha
-(`PIN_HOLLOW_TINT_ALPHA = 0.28`), every radius 2 px larger
-(`PIN_GM_ONLY_SIZE_DELTA_PX`), and the brighter ring pair (`#3b3b46` outer /
-`#ffffff` halo). No category, presentation state or decoration selects hollow.
-`pinLayer.ts` paints halo (with shadow), outer ring, then core; query bounds and
-pick reach use the largest GM-only radius, and the focus ring radius 18 clears
-it. The layer reports hover through `MapSurface.onPinHover(listener)` as the Pin under the
-pointer plus its current container position (null on leave, while dragging, or
-between `movestart` and `moveend`). The UI shows the GM hover tooltip by writing
-the shared label directly into a ref'd DOM node, with no React render per pointer
-move. The hollow glyph is echoed redundantly in the tooltip and Pin card via the
-shared visibility label.
+reserve the outline construction: the same icon with no fill, 4 px larger
+(`PIN_GM_ONLY_ICON_SIZE`). No category, presentation state or decoration selects
+the outline. `pinLayer.ts` paints the casing (with shadow), then the icon;
+query bounds and the pick box use the largest GM-only icon, and the two-tone
+rounded focus frame clears it. The layer reports hover through
+`MapSurface.onPinHover(listener)` as the Pin under the pointer plus its icon's
+top-centre (null on leave, while dragging, or between `movestart` and
+`moveend`). The UI shows the GM hover tooltip by writing the shared label
+directly into a ref'd DOM node, with no React render per pointer move. The
+outlined icon is echoed redundantly in the tooltip and Pin card via the shared
+visibility label.
 
-*(Amended 2026-12-21, pp-00020: the wireframe's single 22 px neutral-hollow
-glyph is superseded for GM-only Pins only — hidden Pins use the category RGB at
-alpha 0.28 for the hollow core, +2 px radii, and the brighter ring pair above.
-Player-visible Pins keep the frozen tokens, and the wireframe remains historical
-evidence. Technical Specification FR-2 carries the same dated amendment.)*
+*(Amended 2026-12-26: the frozen colour-coded round Pin glyph is superseded by
+the icon system — shape, not colour, identifies a Pin type, and the reserved
+GM-only meaning moves from a hollow circle to an outlined icon. The wireframe
+remains historical evidence; Technical Specification FR-2 carries the same dated
+amendment.)*
 
 ### Pin selection: click, virtual cursor, focus ring (pp-00048)
 

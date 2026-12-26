@@ -44,7 +44,7 @@ const PROBED_COUNTERS: readonly FrameCounterName[] = [
   'rasterReads',
   'settles',
   'moveends',
-  'canvasArcs',
+  'canvasPinStrokes',
 ];
 
 export function createFrameProbe(): FrameProbe {
@@ -78,23 +78,17 @@ export function createFrameProbe(): FrameProbe {
     return originalCreateObjectUrl(object);
   };
 
-  // Pins are drawn with `arc`; counting it measures how many Pins each frame paints.
+  // Every Pin icon paints a casing stroke and an icon line; counting strokes
+  // measures how many Pins each frame paints, whatever icon they carry.
   const contextPrototype = CanvasRenderingContext2D.prototype;
   // The original must keep the drawing context as its receiver, so it cannot be bound
   // to the prototype; it is invoked below with `this` set to the real context.
   // eslint-disable-next-line @typescript-eslint/unbound-method -- called with an explicit receiver below
-  const originalArc = contextPrototype.arc;
-  contextPrototype.arc = function arcCounted(
-    this: CanvasRenderingContext2D,
-    x: number,
-    y: number,
-    radius: number,
-    startAngle: number,
-    endAngle: number,
-    counterclockwise?: boolean,
-  ): void {
-    bump('canvasArcs');
-    originalArc.call(this, x, y, radius, startAngle, endAngle, counterclockwise);
+  const originalStroke = contextPrototype.stroke;
+  contextPrototype.stroke = function strokeCounted(this: CanvasRenderingContext2D, path?: Path2D): void {
+    bump('canvasPinStrokes');
+    // `stroke()` and `stroke(path)` are separate overloads; keep the no-arg form intact.
+    Reflect.apply(originalStroke, this, path === undefined ? [] : [path]);
   };
 
   const probe: FrameProbe = {
@@ -129,7 +123,7 @@ export function createFrameProbe(): FrameProbe {
       useAppStore.setState({});
       URL.revokeObjectURL(URL.createObjectURL(new Blob([])));
       const context = document.createElement('canvas').getContext('2d');
-      context?.arc(0, 0, 1, 0, 2 * Math.PI);
+      context?.stroke();
       probe.countRasterRead();
       probe.countSettles(createCoordMapper()).settle('probe', [0, 0], 0);
       leaflet.fire('moveend');

@@ -4,7 +4,7 @@
  * The seam reports which Pin is under the pointer; this hook writes the label
  * and position straight into a ref'd DOM node, so pointer sweeps over the Map
  * never trigger a React render. The text shares `pinVisibilityLabel` with the
- * Pin card and the live announcement, echoing the hollow GM-only glyph.
+ * Pin card and the live announcement, echoing the outlined GM-only icon.
  */
 import { useEffect, type RefObject } from 'react';
 import type { MapSurface } from '../../viewport/leafletMapSurface.js';

@@ -37,7 +37,7 @@ export function pinDetails(pin: Marker): string {
   return `${categoryLabel(pin.category)} · ${pinVisibilityLabel(pin)} · ${pinVisitedLabel(pin)}`;
 }
 
-/** Hover tooltip text: name, category and visibility (echoes the hollow glyph). */
+/** Hover tooltip text: name, category and visibility (echoes the outlined icon). */
 export function pinTooltipText(pin: Marker): string {
   return `${pin.name} · ${categoryLabel(pin.category)} · ${pinVisibilityLabel(pin)}`;
 }

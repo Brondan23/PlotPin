@@ -2,13 +2,13 @@
 /**
  * Pin category labels and emblems.
  *
- * The frozen schema category `note` is presented to the GM as Secret (the
- * wireframe's palette role), with its own emblem instead of the old Note page.
+ * The frozen schema category `note` is presented to the GM as Secret, and every
+ * Pin type renders the same icon the Map draws (`viewport/pinIcons`).
  */
 import { cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { MarkerCategory } from '../../src/domain/campaign.js';
-import { CategoryIcon, IconSecret } from '../../src/ui/icons.js';
+import { CategoryIcon, PinGlyph } from '../../src/ui/icons.js';
 import { categoryLabel, describePin } from '../../src/ui/pinLabels.js';
 import { generateF0 } from '../fixtures/generateF0.js';
 import { must } from '../fixtures/shared.js';
@@ -30,8 +30,8 @@ describe('Pin categories', () => {
     expect(describePin(marker)).not.toMatch(/\bnote\b/i);
   });
 
-  it('renders a distinct secret keyhole emblem for the Secret Pin category', () => {
-    const rendered = Object.fromEntries(
+  it('renders a distinct icon per Pin type and outlines hidden Pins', () => {
+    const filled = Object.fromEntries(
       CATEGORIES.map((category) => {
         const view = render(<CategoryIcon category={category} />);
         const html = view.container.innerHTML;
@@ -39,10 +39,14 @@ describe('Pin categories', () => {
         return [category, html];
       }),
     );
-    expect(new Set(Object.values(rendered)).size).toBe(CATEGORIES.length);
+    expect(new Set(Object.values(filled)).size).toBe(CATEGORIES.length);
 
-    const secret = render(<IconSecret size={14} />);
-    expect(rendered.note).toBe(secret.container.innerHTML);
-    expect(secret.container.querySelector('circle')).not.toBeNull();
+    const visible = render(<PinGlyph category="note" playerVisible />);
+    const hidden = render(<PinGlyph category="note" playerVisible={false} />);
+    expect(visible.container.innerHTML).not.toBe(hidden.container.innerHTML);
+    expect(visible.container.querySelectorAll('path')).toHaveLength(2);
+    expect(hidden.container.querySelectorAll('path')).toHaveLength(2);
+    visible.unmount();
+    hidden.unmount();
   });
 });

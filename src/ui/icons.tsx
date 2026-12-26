@@ -2,13 +2,18 @@
  * Bespoke cartographic & authoring icons for PlotPin.
  *
  * Every icon is local-first inline SVG (`aria-hidden="true"`, zero network,
- * zero text children so button accessible names stay clean). `PinRingGlyph`
- * renders a miniature of the frozen double-ring Pin recipe (`pinVisualFor`) so
- * UI lists, chips, menus and legends share one visual vocabulary with the canvas.
+ * zero text children so button accessible names stay clean). `PinGlyph` renders
+ * the same icon geometry the canvas draws (`viewport/pinIcons`), so UI lists,
+ * chips, menus and legends share one visual vocabulary with the Map.
  */
 import type { ReactElement, SVGProps } from 'react';
 import type { MarkerCategory } from '../store/index.js';
-import { pinVisualFor } from '../viewport/pinTokens.js';
+import { PIN_ICON_BOX, pinIconFor, pinIconPath } from '../viewport/pinIcons.js';
+import {
+  PIN_ICON_FILL,
+  PIN_ICON_HIDDEN_STROKE,
+  PIN_ICON_INK,
+} from '../viewport/pinTokens.js';
 
 type IconProps = SVGProps<SVGSVGElement> & {
   readonly size?: number;
@@ -55,7 +60,7 @@ export function IconCompassPin({ size = 18, ...props }: IconProps): ReactElement
     >
       <path
         d="M10 2.2C6.45 2.2 3.6 5.02 3.6 8.52C3.6 12.95 10 17.8 10 17.8C10 17.8 16.4 12.95 16.4 8.52C16.4 5.02 13.55 2.2 10 2.2Z"
-        fill="rgba(109, 74, 255, 0.22)"
+        fill="rgba(200, 150, 60, 0.22)"
         stroke="currentColor"
         strokeWidth="1.6"
         strokeLinejoin="round"
@@ -68,11 +73,14 @@ export function IconCompassPin({ size = 18, ...props }: IconProps): ReactElement
   );
 }
 
-/** Miniature double-ring Pin glyph matching the canvas renderer (`pinVisualFor`). */
-export function PinRingGlyph({
+/**
+ * The Pin icon for one type, matching the canvas renderer: filled for
+ * player-visible Pins, outlined for hidden ones.
+ */
+export function PinGlyph({
   category,
   playerVisible,
-  size = 16,
+  size = 20,
   className,
 }: {
   readonly category: MarkerCategory;
@@ -80,78 +88,30 @@ export function PinRingGlyph({
   readonly size?: number;
   readonly className?: string;
 }): ReactElement {
-  const recipe = pinVisualFor({ category, playerVisible });
+  const d = pinIconPath(pinIconFor(category));
+  const filled = playerVisible === true;
   return (
     <svg
       width={size}
       height={size}
-      viewBox="0 0 32 32"
+      viewBox={`0 0 ${String(PIN_ICON_BOX)} ${String(PIN_ICON_BOX)}`}
       aria-hidden="true"
       focusable="false"
       className={className === undefined ? 'pp-pin-glyph' : `pp-pin-glyph ${className}`}
     >
-      <circle
-        cx="16"
-        cy="16"
-        r={recipe.haloRingRadius}
-        fill="none"
-        stroke={recipe.haloRing}
-        strokeWidth={recipe.haloRingWidth}
+      <path d={d} fill="none" stroke={PIN_ICON_INK} strokeWidth={3} strokeLinejoin="round" />
+      <path
+        d={d}
+        fill={filled ? PIN_ICON_FILL : 'none'}
+        stroke={filled ? PIN_ICON_INK : PIN_ICON_HIDDEN_STROKE}
+        strokeWidth={1.5}
+        strokeLinejoin="round"
       />
-      <circle
-        cx="16"
-        cy="16"
-        r={recipe.outerRingRadius}
-        fill="none"
-        stroke={recipe.outerRing}
-        strokeWidth={recipe.outerRingWidth}
-      />
-      <circle cx="16" cy="16" r={recipe.coreRadius} fill={recipe.coreFill} />
     </svg>
   );
 }
 
-/** Location: citadel watchtower. */
-export function IconLocation(props: IconProps): ReactElement {
-  return (
-    <Svg {...props}>
-      <path d="M3.5 13.5H12.5" />
-      <path d="M5 13.5V5.5L6.5 4V2.8H9.5V4L11 5.5V13.5" />
-      <path d="M7.2 13.5V10.5H8.8V13.5" />
-    </Svg>
-  );
-}
-
-/** NPC: character silhouette with heraldic collar. */
-export function IconNpc(props: IconProps): ReactElement {
-  return (
-    <Svg {...props}>
-      <circle cx="8" cy="5.2" r="2.4" />
-      <path d="M3.4 13.4C3.9 10.7 5.7 9.4 8 9.4C10.3 9.4 12.1 10.7 12.6 13.4" />
-    </Svg>
-  );
-}
-
-/** Quest: four-point compass star. */
-export function IconQuest(props: IconProps): ReactElement {
-  return (
-    <Svg {...props}>
-      <path d="M8 2L9.65 6.35L14 8L9.65 9.65L8 14L6.35 9.65L2 8L6.35 6.35L8 2Z" />
-    </Svg>
-  );
-}
-
-/** Secret: keyhole mark for the hidden/schemed Pin type. */
-export function IconSecret(props: IconProps): ReactElement {
-  return (
-    <Svg {...props}>
-      <circle cx="8" cy="6.1" r="2.7" />
-      <path d="M6.4 8.4L5.6 13.2H10.4L9.6 8.4" />
-    </Svg>
-  );
-}
-
-/** Dispatches the category's emblem icon. */
+/** The category's emblem icon in chips and rows. */
 export function CategoryIcon({
   category,
   size = 14,
@@ -159,16 +119,7 @@ export function CategoryIcon({
   readonly category: MarkerCategory;
   readonly size?: number;
 }): ReactElement {
-  switch (category) {
-    case 'location':
-      return <IconLocation size={size} />;
-    case 'npc':
-      return <IconNpc size={size} />;
-    case 'quest':
-      return <IconQuest size={size} />;
-    case 'note':
-      return <IconSecret size={size} />;
-  }
+  return <PinGlyph category={category} playerVisible size={size} />;
 }
 
 /** Folded fantasy map chart. */

@@ -29,7 +29,7 @@ import {
   IconLink,
   IconMap,
   IconSearch,
-  PinRingGlyph,
+  PinGlyph,
 } from './icons.js';
 import { PanelWorkspace, type OpenPanelRequest } from './panels/PanelWorkspace.js';
 import {
@@ -237,7 +237,7 @@ export function Inspector({
           {filteredPins.length === 0 ? (
             <div className="directory-empty">
               <span className="directory-empty-mark" aria-hidden="true">
-                <PinRingGlyph category="location" playerVisible={false} size={22} />
+                <PinGlyph category="location" playerVisible={false} size={22} />
               </span>
               <p>
                 {activeMapPins.length === 0
@@ -262,7 +262,7 @@ export function Inspector({
                       navigateToPin(candidate);
                     }}
                   >
-                    <PinRingGlyph
+                    <PinGlyph
                       category={candidate.category}
                       playerVisible={candidate.playerVisible}
                       size={20}
@@ -322,7 +322,7 @@ export function Inspector({
 
         <div className="inspector-pin-identity">
           <span className={`inspector-pin-glyph${isVisible ? '' : ' is-hollow'}`}>
-            <PinRingGlyph
+            <PinGlyph
               category={pin.category}
               playerVisible={pin.playerVisible}
               size={30}
@@ -376,7 +376,7 @@ export function Inspector({
             className={`visibility-toggle${isVisible ? ' is-visible' : ' is-hidden'}`}
             aria-label="Toggle player visibility"
             aria-pressed={isVisible}
-            title="Hidden Pins render as hollow rings for the GM and never reach players."
+            title="Hidden Pins render as outlined icons for the GM and never reach players."
             onClick={() => {
               useAppStore.getState().dispatch({
                 type: 'updatePin',
@@ -445,7 +445,7 @@ export function Inspector({
                         navigateToPin(targetPin);
                       }}
                     >
-                      <PinRingGlyph
+                      <PinGlyph
                         category={targetPin.category}
                         playerVisible={targetPin.playerVisible}
                         size={17}

@@ -361,14 +361,14 @@ controls and settled scale chrome via DOM refs without touching `leaflet` or
 `mapper` from `ui/`. The UI turns each gesture into a command; the seam only
 reports.
 
-Pin rendering and hover (pp-00020) stay behind the same surface: the canvas
-paints the frozen double-ring palette (`viewport/pinTokens.ts`) — player-visible
-Pins on `#121215` / `#f0f0f4` rings, and GM-only hidden Pins (Option B) with the
-reserved category-tinted hollow core, +2 px radii and brighter `#3b3b46` /
-`#ffffff` rings — and `onPinHover(listener)` reports the Pin under the pointer
-plus its container position (null on leave, drag or Map movement) so the UI can
-show the hover tooltip without a React render per pointer move. Player Mode
-never reads this layer; it renders only from the projection.
+Pin rendering and hover (pp-00020, amended 2026-12-26) stay behind the same
+surface: the canvas paints the Pin icon system (`viewport/pinIcons.ts` +
+`viewport/pinTokens.ts`) — one icon per type (flag, figure, exclamation mark,
+keyhole) on an ink casing, and GM-only hidden Pins (Option B) as the reserved
+outlined variant, 4 px larger — and `onPinHover(listener)` reports the Pin under
+the pointer plus its icon position (null on leave, drag or Map movement) so the
+UI can show the hover tooltip without a React render per pointer move. Player
+Mode never reads this layer; it renders only from the projection.
 
 ### 5.4 `.bak` rotation — precise semantics (D15 hardened)
 
@@ -474,14 +474,14 @@ The only React re-renders caused by the map are on `moveend`-derived, throttled 
 ### 5.6 Canvas marker layer
 
 The pp-00047 slice provides the canvas renderer and its bounds index; pp-00048
-adds hit-testing/selection through the same seam; pp-00020 paints the frozen Pin
-styling (double-ring palette, reserved category-tinted hollow with larger radii
-and brighter rings for GM-only Pins) and hover reporting. See ADR-002 for the
-seam interface detail.
+adds hit-testing/selection through the same seam; pp-00020 (amended 2026-12-26)
+paints the Pin icon system — one icon per type on an ink casing, with the
+reserved outlined variant for GM-only Pins — and hover reporting. See ADR-002
+for the seam interface detail.
 
 - One `<canvas>` overlay, redrawn on: Leaflet `move` (if visible bounds changed), zoom end, marker-set change. Redraw is **bounds-windowed**: only markers intersecting the padded viewport rect are drawn (typical F2 view: <50 draws).
 - Spatial index: RBush rebuilt lazily (dirty-flag) after marker add/remove/move — O(log n) hit-test, O(n) rebuild at 500 markers is <2 ms.
-- States drawn in-canvas (hover ring, selected glow, category color from a fixed 4-color palette). Marker shapes are vector-drawn glyphs (no per-marker image assets in v1).
+- States drawn in-canvas (hover ring, selected glow, two-tone focus frame). Pins are vector-drawn icon glyphs — flag, figure, exclamation mark, keyhole — with no per-marker image assets in v1.
 - Keyboard affordance compensates accessibility loss: marker list panel (sortable, filterable) with full keyboard nav, and `Ctrl+K` lookup navigates identically.
 
 ### 5.7 Lookup (G2) — matching design

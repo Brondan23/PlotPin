@@ -26,7 +26,7 @@ import {
 } from '../store/index.js';
 import { categoryLabel, pinVisibilityLabel } from './pinLabels.js';
 import { trapDialogTab } from './dialogKeys.js';
-import { IconClose, IconMap, IconPanelDoc, IconSearch, IconTrash, PinRingGlyph } from './icons.js';
+import { IconClose, IconMap, IconPanelDoc, IconSearch, IconTrash, PinGlyph } from './icons.js';
 import { PanelDeleteDialog } from './panels/PanelDeleteDialog.js';
 import { usePanelDelete } from './panels/usePanelDelete.js';
 
@@ -357,7 +357,7 @@ export function QuickLookupModal({
                           commitHit(hit);
                         }}
                       >
-                        <PinRingGlyph
+                        <PinGlyph
                           category={hit.pin.category}
                           playerVisible={hit.pin.playerVisible}
                           size={18}

@@ -71,7 +71,7 @@ function renderSurface(pins: readonly Marker[]) {
 afterEach(cleanup);
 
 describe('Pin hover tooltip and visibility echo', () => {
-  it('PR9 echoes "Hidden from players" in the tooltip and the Pin card, matching the hollow glyph', () => {
+  it('PR9 echoes "Hidden from players" in the tooltip and the Pin card, matching the outlined icon', () => {
     const hidden = pin();
     const { tooltip, listener, container } = renderSurface([hidden]);
     expect(tooltip.hidden).toBe(true);

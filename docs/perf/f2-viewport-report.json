@@ -94,7 +94,7 @@
       "objectUrlsCreated": 0,
       "settles": 90,
       "moveends": 90,
-      "canvasArcs": 13635
+      "canvasPinStrokes": 13635
     },
     "zoom": {
       "storeNotifications": 0,
@@ -105,7 +105,7 @@
       "objectUrlsCreated": 0,
       "settles": 90,
       "moveends": 90,
-      "canvasArcs": 38340
+      "canvasPinStrokes": 38340
     },
     "marker-add": {
       "storeNotifications": 0,
@@ -116,7 +116,7 @@
       "objectUrlsCreated": 0,
       "settles": 0,
       "moveends": 0,
-      "canvasArcs": 14040
+      "canvasPinStrokes": 14040
     },
     "marker-drag": {
       "storeNotifications": 0,
@@ -127,7 +127,7 @@
       "objectUrlsCreated": 0,
       "settles": 0,
       "moveends": 0,
-      "canvasArcs": 14040
+      "canvasPinStrokes": 14040
     }
   },
   "probeCheck": {

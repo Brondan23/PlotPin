@@ -2,12 +2,12 @@
  * Studio bottom status bar (Wireframe Iteration 4 `.statusbar`, 28 px).
  *
  * Summarizes the active Map, Pin visibility breakdown (echoing the reserved
- * hollow = hidden-from-players semantic), save state without adding a competing
+ * outlined = hidden-from-players semantic), save state without adding a competing
  * `role="status"` node, and quick keyboard affordances.
  */
 import type { ReactElement } from 'react';
 import type { CampaignDoc, CampaignMap, Marker, SaveState } from '../store/index.js';
-import { IconKeyboard, IconMap, IconSearch, PinRingGlyph } from './icons.js';
+import { IconKeyboard, IconMap, IconSearch, PinGlyph } from './icons.js';
 
 export interface StatusBarProps {
   readonly campaign: CampaignDoc | null;
@@ -85,11 +85,11 @@ export function StatusBar({
             </span>
             <span className="status-sep" aria-hidden="true">·</span>
             <span className="status-item status-pin-legend">
-              <PinRingGlyph category="location" playerVisible={true} size={13} />
+              <PinGlyph category="location" playerVisible={true} size={13} />
               <span>{visibleCount} visible</span>
               <span className="status-sep" aria-hidden="true">/</span>
-              <PinRingGlyph category="note" playerVisible={false} size={13} />
-              <span>{hiddenCount} hollow (hidden)</span>
+              <PinGlyph category="note" playerVisible={false} size={13} />
+              <span>{hiddenCount} hidden (outlined)</span>
             </span>
           </>
         ) : null}

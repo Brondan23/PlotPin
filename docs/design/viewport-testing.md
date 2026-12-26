@@ -18,7 +18,7 @@ Seams under test (and what they miss):
 | `ui/MapViewport` (MV, FP) | load/clear ordering, stale-load release, failure surface, frame-path budget | Leaflet internals |
 | `store.selectPin` (PS) | selection is session state; no Campaign mutation, no save | React wiring (covered by AX) |
 | `viewport/pinLayer` (PK) | click pick, virtual cursor stepping, focus ring, pan-into-view | screen-reader output (manual AT pass before alpha) |
-| `viewport/pinTokens` + `viewport/pinLayer` (PR) | frozen double-ring tokens, 4-category palette, reserved hollow semantics, GM-only larger/brighter variant, hover report | real GPU rasterization / visual screenshot diff |
+| `viewport/pinIcons` + `viewport/pinTokens` + `viewport/pinLayer` (PR) | icon geometry per Pin type, ink/parchment icon palette, reserved outline semantics, GM-only larger variant, hover report | real GPU rasterization / visual screenshot diff |
 | `ui/MapViewport` focus proxy (PB) | one "Browse pins" stop, key model, live region, ring fallback | real Leaflet hit-testing (covered by PK) |
 | hover tooltip + labels (`tests/ui/pinTooltip.test.tsx`) | visibility echo in tooltip and card, terminology spot check, no React render on hover | real pointer-over-tooltip geometry |
 | `App` selection wiring (AX) | inspector echo, store round trip, no save | styling |
@@ -180,53 +180,51 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 | AX2 | `AX2 selects the browsed Pin on Enter and clears it on Escape` | Enter selects; Escape clears and restores the inspector placeholder |
 | AX3 | `AX3 ignores a Pin that the Campaign does not contain` | a foreign Pin id never becomes the selection |
 
-## Frozen Pin renderer and hover tooltip (pp-00020, #17)
+## Pin icon renderer and hover tooltip (pp-00020, amended 2026-12-26)
 
-`viewport/pinTokens.ts` owns the frozen token values and the one `pinVisualFor`
-decision: player-visible Pins get the frozen double ring and category core
-fill; GM-only Pins (`playerVisible !== true`) keep the reserved hollow core as
-a category-tinted low-alpha fill, with every radius 2 px larger and the
-brighter GM-only ring pair. `viewport/pinLayer.ts` paints that recipe on the
-canvas and reports hover through `MapSurface.onPinHover`;
+`viewport/pinIcons.ts` owns the four Pin shapes — flag (Location), figure (NPC),
+exclamation mark (Quest) and keyhole (Secret) — in one 24×24 design box, and
+`viewport/pinTokens.ts` owns the icon palette and the one `pinVisualFor`
+decision: player-visible Pins are filled parchment icons on an ink casing;
+GM-only Pins (`playerVisible !== true`, including the S7 fail-safe of an absent
+field) keep the reserved *outline* meaning — the same icon drawn hollow and 4 px
+larger. Shape, not colour, tells the types apart. `viewport/pinLayer.ts` paints
+that recipe on the canvas and reports hover through `MapSurface.onPinHover`;
 `ui/hooks/usePinTooltip.ts` writes the shared label into a ref'd DOM node
 without a React render.
 
 | Case | Test | Expectation |
 |---|---|---|
-| PR1 | `PR1 uses the frozen double-ring, hollow and category palette tokens` | exact wireframe token hexes, widths, radii, shadow, GM-only tokens and 4-category fill maps |
-| PR2 | `PR2 fills player-visible Pins by category and tint-hollows hidden or unset Pins` | visible Pins get their category fill; `false` and absent (S7) get the category-tinted hollow |
-| PR3 | `PR3 reserves hollow for GM-only Pins and varies rings and size only by visibility` | the only hollow inputs are `playerVisible !== true`; rings and radii change only for hidden Pins, never by category |
-| PR4 | `PR4 separates both ring pairs and the hollow core from its filled sibling on all three contrast cases` | both ring pairs keep ≥4.5 contrast from one ring on each swatch, and each category's tinted hollow composite keeps ≥1.4 contrast from the solid fill |
-| PR5 | `PR5 paints the frozen double ring: 2 px dark outer ring, 2 px light halo outside it, shadow on the halo` | halo stroke + shadow, then outer ring, then core fill; shadow does not leak |
-| PR6 | `PR6 fills visible Pins by category and tint-hollows hidden or unset Pins` | canvas fills match the four category tokens for visible Pins; hidden/unset use the category-tinted hollow |
-| PR7 | `PR7 paints the same frozen ring recipe and focus ring on every contrast swatch, with a ring separating on each` | same glyph ring recipe across the three swatches, focus ring remains two-tone, and each swatch keeps ≥4.5 contrast from one ring |
-| PR8 | `PR8 reports the hovered Pin at its mapped position and suppresses hover during drag or map movement` | hover reports mapped positions once per Pin; null on leave, drag, and map movement |
-| PR9 | `PR9 echoes "Hidden from players" in the tooltip and the Pin card, matching the hollow glyph` | tooltip and inspector share the visibility label; tooltip hides on leave |
+| PR1 | `PR1 uses one ink/parchment icon palette and gives every Pin type its own icon` | exact icon sizes, casing width, ink/parchment hexes, shadow, and four distinct icon paths anchored on the design box's bottom edge |
+| PR2 | `PR2 fills player-visible Pins and outlines hidden or unset ones` | visible Pins are filled at 26 px; `false` and absent (S7) are outlined at 30 px |
+| PR3 | `PR3 varies only visibility (fill and size) and never the icon by category` | the only outline inputs are `playerVisible !== true`; icon, casing and stroke widths are identical across types |
+| PR4 | `PR4 keeps the casing and the icon separable on all three contrast cases` | ink and parchment keep ≥7 contrast with each other and ≥4.5 from one colour on every swatch |
+| PR5 | `PR5 paints an ink casing with shadow, then the icon itself` | casing stroke + shadow, then fill and icon line; shadow does not leak |
+| PR6 | `PR6 fills visible Pins and outlines hidden or unset ones` | exactly one fill for a visible Pin; hidden/unset icons stroke in parchment with no fill |
+| PR7 | `PR7 paints the same icon recipe and focus ring on every contrast swatch` | same recipe across the three swatches, a two-tone rounded focus frame, and ≥4.5 contrast from one icon colour on each swatch |
+| PR8 | `PR8 reports the hovered Pin at its icon and suppresses hover during drag or map movement` | hover reports the icon's top-centre once per Pin; null on leave, drag, and map movement |
+| PR9 | `PR9 echoes "Hidden from players" in the tooltip and the Pin card, matching the outlined icon` | tooltip and inspector share the visibility label; tooltip hides on leave |
 | PR10 | `PR10 keeps user-facing GM strings free of the word "marker"` | rendered GM tooltip/card/chrome text and accessible labels contain no "marker" |
-| PR11 | `PR11 renders GM-only Pins larger with brighter rings and category-tinted hollow cores` | GM-only/unset glyphs use +2 px radii, the brighter ring pair and the category-tinted hollow; pick reach covers the largest glyph |
+| PR11 | `PR11 draws GM-only Pins larger, outlined and pickable across their icon box` | GM-only/unset icons are 30 px outlines; the pick box covers the icon |
 
-### Frozen token and GM-only amendment review checklist (Wireframe Iteration 4, Screen 5 & 9)
+### Icon token review checklist (amended 2026-12-26)
 
-Review against the frozen wireframe CSS tokens plus the dated GM-only amendment
-(Technical Specification FR-2 and ADR-002, 2026-12-21; the wireframe remains
-historical evidence). Screenshot comparison is not automated in this repo; the
-player-visible rows match the frozen wireframe tokens, the GM-only rows record
-the post-freeze amendment, and this checklist plus the PR1–PR11 assertions is
-the recorded visual review.
+The frozen wireframe's colour-coded round Pin is superseded by the icon system
+(Technical Specification FR-2 and ADR-002, 2026-12-26; the wireframe remains
+historical evidence). Screenshot comparison is not automated in this repo; this
+checklist plus the PR1–PR11 assertions is the recorded visual review.
 
-| Surface | Token / value (frozen or amended) | Implementation | Proof |
+| Surface | Token / value | Implementation | Proof |
 |---|---|---|---|
-| Outer ring (player-visible) | `#121215`, 2 px, radius 10 | `PIN_RING_OUTER`, `PIN_OUTER_RADIUS` | PR1, PR5 |
-| Halo ring (player-visible) | `#f0f0f4`, 2 px outside outer, radius 12 | `PIN_RING_HALO`, `PIN_HALO_RADIUS` | PR1, PR5 |
-| GM-only outer ring (amended) | `#3b3b46`, 2 px, radius 12 | `PIN_GM_ONLY_RING_OUTER`, `PIN_GM_ONLY_OUTER_RADIUS` | PR1, PR4, PR11 |
-| GM-only halo ring (amended) | `#ffffff`, 2 px outside outer, radius 14 | `PIN_GM_ONLY_RING_HALO`, `PIN_GM_ONLY_HALO_RADIUS` | PR1, PR4, PR11 |
-| GM-only size (amended) | +2 px on every radius: core 11, glyph outer 15 | `PIN_GM_ONLY_SIZE_DELTA_PX`, `PIN_GM_ONLY_*_RADIUS` | PR1, PR11 |
-| Core | location `#4f9ee0`, npc `#e05555`, quest `#e0a02e`, note `#9a5fd0` | `PIN_CATEGORY_FILL` | PR1, PR6 |
-| Reserved hollow (amended) | category RGB at alpha 0.28 (`rgba(r,g,b,0.28)`), only for `playerVisible !== true` | `PIN_HOLLOW_FILL`, `PIN_HOLLOW_TINT_ALPHA`, `pinVisualFor` | PR2, PR3, PR4, PR6, PR11 |
-| Shadow | `0 2px 6px rgba(0,0,0,0.5)` on the glyph | `PIN_SHADOW_*` | PR1, PR5 |
-| Contrast cases | dark `#16161a`, mid-tone `#4a5f44`, parchment `#efe3c6` | both ring pairs separate on each, and tinted hollow separates from filled core | PR4, PR7 |
-| Focus ring | pp-00006 two-tone casing/ring clears largest halo (outer edge 15) | `FOCUS_RING_CASING`/`COLOR`, radius 18 | PR7, PR11, PK1 |
-| Tooltip | surface `#2c2c33`, border `#3a3a42`, radius 6, 12 px, shadow `0 4px 12px rgba(0,0,0,0.5)` | `.pin-tooltip` in `src/ui/App.css` | PR9, PR10 |
+| Icon design box | 24×24, anchor on the bottom edge | `PIN_ICON_BOX`, `pinIconFor(...).anchor` | PR1 |
+| Icon size | 26 px visible, 30 px GM-only | `PIN_ICON_SIZE`, `PIN_GM_ONLY_ICON_SIZE` | PR1, PR2, PR11 |
+| Casing | ink `#1a120c`, 5 px, shadow `0 2px 6px rgba(0,0,0,0.55)` | `PIN_ICON_INK`, `PIN_ICON_CASING_WIDTH`, `PIN_SHADOW_*` | PR1, PR5 |
+| Fill / outline | parchment `#f3e6c4` | `PIN_ICON_FILL`, `PIN_ICON_HIDDEN_STROKE` | PR1, PR2, PR6 |
+| Icon line | 1.6 px | `PIN_ICON_STROKE_WIDTH` | PR1, PR5 |
+| Reserved outline | no fill, same icon, 30 px, only for `playerVisible !== true` | `pinVisualFor` | PR2, PR3, PR6, PR11 |
+| Contrast cases | dark `#16161a`, mid-tone `#4a5f44`, parchment `#efe3c6` | one icon colour separates on each | PR4, PR7 |
+| Focus frame | two-tone rounded frame 6 px outside the icon box | `FOCUS_RING_*` | PR7, PK1 |
+| Tooltip | surface `#2f221b`, border `#4a362a`, radius 6, 12 px | `.pin-tooltip` in `src/ui/App.css` | PR9, PR10 |
 
 ### Pin drag and authoring gestures (`tests/viewport/pinDrag.test.ts`, pp-00019)
 
@@ -313,7 +311,7 @@ the rows below pin the rules the harness and the published report must satisfy.
 | PF2 | `PF2 accepts a report that is consistent with its protocol, verdict and frame-path claim` | a clean report validates with no problems |
 | PF3 | `PF3 flags any store, JSON, React or raster work during pan or zoom` | each forbidden counter is a separate problem |
 | PF4 | `PF4 requires exactly one move and one settle per measured interaction` | settles equal moveends, moveends equal samples |
-| PF5 | `PF5 refuses a pan or zoom that drew no Pins, since the frame proof would be vacuous` | `canvasArcs` must be positive |
+| PF5 | `PF5 refuses a pan or zoom that drew no Pins, since the frame proof would be vacuous` | `canvasPinStrokes` must be positive |
 | PF6 | `PF6 flags a verdict, a percentile order or a sample count that contradicts the data` | verdict, percentile order and count are checked against the data |
 | PF7 | `PF7 accepts a red verdict when the data really is red` | a consistent red report is valid |
 | PF8 | `PF8 the committed F2 report is valid and its prose names the same fixture and verdict` | `docs/perf/` JSON validates and the prose matches it |
