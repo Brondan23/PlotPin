@@ -1,5 +1,5 @@
 /**
- * Panel editor (pp-00021, Architecture Doc §5.8).
+ * Note editor (pp-00021, Architecture Doc §5.8; panels in the document model).
  *
  * The textarea and title coalesce into one `updatePanel` command after 500 ms of
  * idle typing, flushed when the editor closes or unmounts. Every change therefore
@@ -149,7 +149,7 @@ export function PanelEditor({
     } catch (dispatchError) {
       setError({
         message:
-          dispatchError instanceof Error ? dispatchError.message : 'Could not save the panel.',
+          dispatchError instanceof Error ? dispatchError.message : 'Could not save the note.',
       });
     }
   };
@@ -230,7 +230,7 @@ export function PanelEditor({
         <span>Title</span>
         <input
           className="panel-editor-input"
-          aria-label="Panel title"
+          aria-label="Note title"
           value={draft.title}
           onChange={(event) => {
             queue({ ...draftRef.current, title: event.target.value });
@@ -247,7 +247,7 @@ export function PanelEditor({
       </label>
 
       <div className="panel-editor-toolbar">
-        <div className="panel-editor-mode" role="group" aria-label="Panel view">
+        <div className="panel-editor-mode" role="group" aria-label="Note view">
           <button
             type="button"
             className="panel-mode-button"
@@ -296,7 +296,7 @@ export function PanelEditor({
           <span>Body</span>
           <textarea
             className="panel-editor-textarea"
-            aria-label="Panel body"
+            aria-label="Note body"
             rows={12}
             value={draft.bodyMarkdown}
             onChange={(event) => {
@@ -305,7 +305,7 @@ export function PanelEditor({
           />
         </label>
       ) : (
-        <div className="panel-editor-preview" aria-label="Panel preview">
+        <div className="panel-editor-preview" aria-label="Note preview">
           <PanelBody panel={previewBody} resolveImageSrc={resolveImageSrc} />
         </div>
       )}

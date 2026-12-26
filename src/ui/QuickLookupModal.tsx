@@ -1,11 +1,11 @@
 /**
  * Quick Lookup command palette (Architecture Doc §5.7, Goal G2: ≤ 3 interactions).
  *
- * Searches Pins, Panels (title + markdown excerpt), and Maps across the hydrated
+ * Searches Pins, Notes (title + markdown excerpt), and Maps across the hydrated
  * Campaign with prefix/substring ranking, 1-edit fuzzy tolerance for queries of
  * 4+ characters, an active-Map boost and a recency boost for the selected Pin
- * (and Panels attached to it). Selecting an entry navigates straight to the
- * Map, Pin, or Panel and closes the palette.
+ * (and Notes attached to it). Selecting an entry navigates straight to the
+ * Map, Pin, or Note and closes the palette.
  */
 import {
   useEffect,
@@ -248,7 +248,7 @@ export function QuickLookupModal({
   const scopes: readonly { readonly id: LookupScope; readonly label: string }[] = [
     { id: 'all', label: 'All' },
     { id: 'pins', label: `Pins (${String(campaign.markers.length)})` },
-    { id: 'panels', label: `Panels (${String(campaign.panels.length)})` },
+    { id: 'panels', label: `Notes (${String(campaign.panels.length)})` },
     { id: 'maps', label: `Maps (${String(campaign.maps.length)})` },
   ];
 
@@ -272,7 +272,7 @@ export function QuickLookupModal({
             type="search"
             className="lookup-input"
             aria-label="Search Campaign"
-            placeholder="Search Pins, Panels, or Maps…"
+            placeholder="Search Pins, Notes, or Maps…"
             autoFocus
             value={query}
             onChange={(event) => {
@@ -311,7 +311,7 @@ export function QuickLookupModal({
         <div className="lookup-results">
           {results.length === 0 ? (
             <div className="lookup-empty">
-              <p>No Pins, Panels, or Maps match &ldquo;{query.trim()}&rdquo;.</p>
+              <p>No Pins, Notes, or Maps match &ldquo;{query.trim()}&rdquo;.</p>
               <span>Try a different term or switch category tabs above.</span>
             </div>
           ) : (
@@ -368,11 +368,11 @@ export function QuickLookupModal({
                           <span className="lookup-row-sub">
                             {hit.ownerPin !== null
                               ? `Attached to ${hit.ownerPin.name}`
-                              : 'Unattached Panel'}
+                              : 'Unattached Note'}
                             {hit.excerpt.length > 0 ? ` — ${hit.excerpt}` : ''}
                           </span>
                         </div>
-                        <span className="lookup-row-badge">{hit.mapName ?? 'Panel'}</span>
+                        <span className="lookup-row-badge">{hit.mapName ?? 'Note'}</span>
                       </button>
                     </li>
                   );

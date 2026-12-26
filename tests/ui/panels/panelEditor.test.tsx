@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 /**
- * Panel editor acceptance cases PN1–PN7 (pp-00021).
+ * Note editor acceptance cases PN1–PN7 (pp-00021).
  *
- * Drives the real App shell from the Pin menu into the panel workspace: create
+ * Drives the real App shell from the Pin menu into the note workspace: create
  * and edit with the 500 ms coalesced command, unified dirty state and autosave,
  * close-time flush, sanitized preview, asset attach through the Storage Seam,
- * Pin↔panel binding and confirm-gated deletion (INV-4).
+ * Pin↔note binding and confirm-gated deletion (INV-4).
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -26,11 +26,11 @@ const ACTIVE_MAP = must(F0.maps[0], 'Map');
 const PIN = must(F0.markers.find((marker) => marker.mapId === ACTIVE_MAP.id), 'Pin');
 const ATTACHED_PANEL = must(
   F0.panels.find((panel) => PIN.panelIds.includes(panel.id)),
-  'attached panel',
+  'attached note',
 );
 const UNATTACHED_PANEL = must(
   F0.panels.find((panel) => !PIN.panelIds.includes(panel.id)),
-  'unattached panel',
+  'unattached note',
 );
 const DIR = '/campaigns/barovia';
 const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
@@ -58,11 +58,11 @@ function registeredListener<Listener>(calls: readonly (readonly [Listener, ...un
   return listener;
 }
 
-function openPanels(fake: ReturnType<typeof fakeMapSurface>, pin: Marker = PIN): void {
+function openNotes(fake: ReturnType<typeof fakeMapSurface>, pin: Marker = PIN): void {
   act(() => {
     registeredListener(fake.spies.onContextMenu.mock.calls)(pin, { x: 40, y: 40 });
   });
-  fireEvent.click(screen.getByRole('menuitem', { name: 'Open panels' }));
+  fireEvent.click(screen.getByRole('menuitem', { name: 'Open notes' }));
 }
 
 function latestPanel(): Panel | undefined {
@@ -85,40 +85,40 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('Panel editor', () => {
-  it('PN1 opens panels from the Pin menu, creates a panel, coalesces edits and autosaves', async () => {
+describe('Note editor', () => {
+  it('PN1 opens notes from the Pin menu, creates a note, coalesces edits and autosaves', async () => {
     vi.useFakeTimers();
     const { fake, storage } = renderCampaign();
 
-    openPanels(fake);
+    openNotes(fake);
 
     expect(useAppStore.getState().ui.selection).toEqual([PIN.id]);
-    const workspace = within(screen.getByLabelText('Panels'));
-    const newPanel = workspace.getByRole('button', { name: 'New Panel' });
-    expect(document.activeElement).toBe(newPanel);
+    const workspace = within(screen.getByLabelText('Notes'));
+    const newNote = workspace.getByRole('button', { name: 'New Note' });
+    expect(document.activeElement).toBe(newNote);
 
-    fireEvent.click(newPanel);
-    const created = must(latestPanel(), 'new panel');
-    expect(created.title).toBe('Untitled Panel');
+    fireEvent.click(newNote);
+    const created = must(latestPanel(), 'new note');
+    expect(created.title).toBe('Untitled Note');
     expect('playerVisible' in created).toBe(false);
     expect(must(pinById(PIN.id), 'Pin').panelIds).toContain(created.id);
     expect(useAppStore.getState().status.dirty).toBe(true);
     expect(useAppStore.getState().undo.past).toHaveLength(1);
 
-    const title = screen.getByLabelText('Panel title');
-    const body = screen.getByLabelText('Panel body');
+    const title = screen.getByLabelText('Note title');
+    const body = screen.getByLabelText('Note body');
     fireEvent.change(title, { target: { value: 'Bandit Ambush' } });
     fireEvent.change(body, { target: { value: '## Ambush\n\n**Six** bandits.' } });
 
     // Before the 500 ms debounce settles, the Campaign still has the old revision.
-    expect(panelById(created.id)?.title).toBe('Untitled Panel');
+    expect(panelById(created.id)?.title).toBe('Untitled Note');
     expect(useAppStore.getState().undo.past).toHaveLength(1);
 
     act(() => {
       vi.advanceTimersByTime(PANEL_EDIT_DEBOUNCE_MS);
     });
 
-    const edited = must(panelById(created.id), 'edited panel');
+    const edited = must(panelById(created.id), 'edited note');
     expect(edited.title).toBe('Bandit Ambush');
     expect(edited.bodyMarkdown).toBe('## Ambush\n\n**Six** bandits.');
     expect(useAppStore.getState().undo.past).toHaveLength(2);
@@ -138,16 +138,16 @@ describe('Panel editor', () => {
   it('PN2 closing the editor flushes a pending edit immediately', () => {
     vi.useFakeTimers();
     const { fake } = renderCampaign();
-    openPanels(fake);
-    fireEvent.click(screen.getByRole('button', { name: 'New Panel' }));
-    const created = must(latestPanel(), 'new panel');
+    openNotes(fake);
+    fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
+    const created = must(latestPanel(), 'new note');
 
-    fireEvent.change(screen.getByLabelText('Panel body'), {
+    fireEvent.change(screen.getByLabelText('Note body'), {
       target: { value: 'Typed just before closing' },
     });
     expect(panelById(created.id)?.bodyMarkdown).toBe('');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close panel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close note' }));
 
     expect(panelById(created.id)?.bodyMarkdown).toBe('Typed just before closing');
     expect(useAppStore.getState().undo.past).toHaveLength(2);
@@ -156,16 +156,16 @@ describe('Panel editor', () => {
   it('PN3 preview renders sanitized CommonMark from the live draft', () => {
     vi.useFakeTimers();
     const { fake } = renderCampaign();
-    openPanels(fake);
+    openNotes(fake);
     fireEvent.click(screen.getByRole('button', { name: `Open ${ATTACHED_PANEL.title}` }));
 
     const unsafe =
       '# Safe heading\n\n**bold** and *em*\n\n<script>window.pwned = true</script>\n\n' +
       '[bad](javascript:alert(1))\n\n![tracker](https://evil.example/x.png)';
-    fireEvent.change(screen.getByLabelText('Panel body'), { target: { value: unsafe } });
+    fireEvent.change(screen.getByLabelText('Note body'), { target: { value: unsafe } });
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
 
-    const preview = screen.getByLabelText('Panel preview');
+    const preview = screen.getByLabelText('Note preview');
     expect(preview.querySelector('h1')?.textContent).toBe('Safe heading');
     expect(preview.querySelector('strong')?.textContent).toBe('bold');
     expect(preview.querySelector('em')?.textContent).toBe('em');
@@ -177,13 +177,13 @@ describe('Panel editor', () => {
     expect(panelById(ATTACHED_PANEL.id)?.bodyMarkdown).toBe(ATTACHED_PANEL.bodyMarkdown);
   });
 
-  it('PN4 attaching an image copies it through storage and references the asset in the panel', async () => {
+  it('PN4 attaching an image copies it through storage and references the asset in the note', async () => {
     const storage = createInMemoryStorageClient();
     const attachedPath = 'assets/map-ab12cd34ef56.png';
     const { fake } = renderCampaign(storage);
-    openPanels(fake);
-    fireEvent.click(screen.getByRole('button', { name: 'New Panel' }));
-    const created = must(latestPanel(), 'new panel');
+    openNotes(fake);
+    fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
+    const created = must(latestPanel(), 'new note');
 
     storage.queueAttach({ path: attachedPath });
     storage.queueAsset({ mediaType: 'image/png', bytes: PNG_BYTES });
@@ -194,7 +194,7 @@ describe('Panel editor', () => {
       expect(panelById(created.id)?.assetPaths).toEqual([attachedPath]);
     });
 
-    const updated = must(panelById(created.id), 'updated panel');
+    const updated = must(panelById(created.id), 'updated note');
     expect(updated.bodyMarkdown).toBe(`![map](${attachedPath})`);
     expect(storage.attachCalls).toEqual([
       { dir: DIR, fileName: 'map.png', dataBase64: PNG_BASE64 },
@@ -204,19 +204,19 @@ describe('Panel editor', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     await waitFor(() => {
-      expect(screen.getByLabelText('Panel preview').querySelector('img')?.getAttribute('src')).toBe(
+      expect(screen.getByLabelText('Note preview').querySelector('img')?.getAttribute('src')).toBe(
         `data:image/png;base64,${PNG_BASE64}`,
       );
     });
     expect(storage.assetCalls).toEqual([{ dir: DIR, path: attachedPath }]);
   });
 
-  it('PN5 a rejected attachment shows an alert and leaves the panel untouched', async () => {
+  it('PN5 a rejected attachment shows an alert and leaves the note untouched', async () => {
     const storage = createInMemoryStorageClient();
     const { fake } = renderCampaign(storage);
-    openPanels(fake);
-    fireEvent.click(screen.getByRole('button', { name: 'New Panel' }));
-    const created = must(latestPanel(), 'new panel');
+    openNotes(fake);
+    fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
+    const created = must(latestPanel(), 'new note');
 
     storage.queueAttach({ kind: 'InvalidPath', detail: 'unsupported asset type: map.gif' });
     const file = new File([PNG_BYTES], 'map.gif', { type: 'image/gif' });
@@ -230,11 +230,11 @@ describe('Panel editor', () => {
     expect(useAppStore.getState().undo.past).toHaveLength(1);
   });
 
-  it('PN6 attaches an existing panel to the Pin and detaches it through undoable commands', () => {
+  it('PN6 attaches an existing note to the Pin and detaches it through undoable commands', () => {
     const { fake } = renderCampaign();
-    openPanels(fake);
+    openNotes(fake);
 
-    fireEvent.change(screen.getByLabelText('Attach existing panel'), {
+    fireEvent.change(screen.getByLabelText('Attach existing note'), {
       target: { value: UNATTACHED_PANEL.id },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Attach' }));
@@ -247,7 +247,7 @@ describe('Panel editor', () => {
 
     fireEvent.click(screen.getByRole('button', { name: `Detach ${UNATTACHED_PANEL.title}` }));
     expect(must(pinById(PIN.id), 'Pin').panelIds).not.toContain(UNATTACHED_PANEL.id);
-    // Detaching keeps the panel in the Campaign.
+    // Detaching keeps the note in the Campaign.
     expect(panelById(UNATTACHED_PANEL.id)).toBeDefined();
     expect(useAppStore.getState().undo.past).toHaveLength(2);
 
@@ -257,19 +257,19 @@ describe('Panel editor', () => {
     expect(must(pinById(PIN.id), 'Pin').panelIds).toContain(UNATTACHED_PANEL.id);
   });
 
-  it('PN7 panel deletion is confirm-gated, cascades panelIds and undoes exactly', () => {
+  it('PN7 note deletion is confirm-gated, cascades panelIds and undoes exactly', () => {
     const { fake } = renderCampaign();
-    openPanels(fake);
+    openNotes(fake);
     fireEvent.click(screen.getByRole('button', { name: `Open ${ATTACHED_PANEL.title}` }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete panel…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete note…' }));
     const dialog = screen.getByRole('alertdialog', { name: `Delete ${ATTACHED_PANEL.title}?` });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(panelById(ATTACHED_PANEL.id)).toBeDefined();
     expect(useAppStore.getState().status.dirty).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete panel…' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Panel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete note…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete Note' }));
 
     expect(panelById(ATTACHED_PANEL.id)).toBeUndefined();
     expect(must(pinById(PIN.id), 'Pin').panelIds).not.toContain(ATTACHED_PANEL.id);

@@ -1,8 +1,8 @@
 /**
- * Pin panel workspace (pp-00021).
+ * Pin note workspace (pp-00021; panels in the document model).
  *
- * Lists the panels bound to the inspected Pin, creates panels, attaches or
- * detaches existing panels through `panelIds`, and opens the editor. Every
+ * Lists the notes bound to the inspected Pin, creates notes, attaches or
+ * detaches existing notes through `panelIds`, and opens the editor. Every
  * mutation is a domain command, so create/edit/bind/delete share one undo stack
  * and the unified autosave. Deletion is confirm-gated and undoable until a save
  * succeeds (INV-4).
@@ -27,9 +27,9 @@ export interface OpenPanelRequest {
 export interface PanelWorkspaceProps {
   readonly pin: Marker;
   readonly assetPort: PanelAssetPort;
-  /** Bumped when the Pin menu's "Open panels" asks the workspace to take focus. */
+  /** Bumped when the Pin menu's "Open notes" asks the workspace to take focus. */
   readonly focusToken: number;
-  /** Quick Lookup can open one attached panel directly in the editor. */
+  /** Quick Lookup can open one attached note directly in the editor. */
   readonly openPanelRequest?: OpenPanelRequest | null;
 }
 
@@ -77,9 +77,9 @@ export function PanelWorkspace({
   };
 
   return (
-    <section className="panel-workspace" aria-label="Panels">
+    <section className="panel-workspace" aria-label="Notes">
       <div className="panel-workspace-head">
-        <h3 className="panel-workspace-title">Panels</h3>
+        <h3 className="panel-workspace-title">Notes</h3>
         <button
           type="button"
           className="panel-new-button"
@@ -87,19 +87,19 @@ export function PanelWorkspace({
           onClick={() => {
             const panelId = useAppStore
               .getState()
-              .addPanel({ title: 'Untitled Panel', bodyMarkdown: '', assetPaths: [] }, pin.id);
+              .addPanel({ title: 'Untitled Note', bodyMarkdown: '', assetPaths: [] }, pin.id);
             if (panelId !== null) {
               setActivePanelId(panelId);
               setAttachChoice('');
             }
           }}
         >
-          New Panel
+          New Note
         </button>
       </div>
 
       {attached.length === 0 ? (
-        <p className="surface-hint">No panels attached to this Pin yet.</p>
+        <p className="surface-hint">No notes attached to this Pin yet.</p>
       ) : (
         <ul className="panel-list">
           {attached.map((panel) => (
@@ -133,16 +133,16 @@ export function PanelWorkspace({
       {unattached.length > 0 ? (
         <div className="panel-attach-existing">
           <label className="panel-editor-field">
-            <span>Attach existing panel</span>
+            <span>Attach existing note</span>
             <select
               className="panel-editor-input"
-              aria-label="Attach existing panel"
+              aria-label="Attach existing note"
               value={attachChoice}
               onChange={(event) => {
                 setAttachChoice(event.target.value);
               }}
             >
-              <option value="">Choose a panel…</option>
+              <option value="">Choose a note…</option>
               {unattached.map((panel) => (
                 <option key={panel.id} value={panel.id}>
                   {panel.title}
@@ -180,7 +180,7 @@ export function PanelWorkspace({
                 setActivePanelId(null);
               }}
             >
-              Close panel
+              Close note
             </button>
             <button
               type="button"
@@ -189,7 +189,7 @@ export function PanelWorkspace({
                 setConfirmingDelete(true);
               }}
             >
-              Delete panel…
+              Delete note…
             </button>
           </div>
         </div>
@@ -239,12 +239,12 @@ function PanelDeleteDialog({
     >
       <h3 className="panel-delete-title">Delete &ldquo;{panel.title}&rdquo;?</h3>
       <p className="surface-hint">
-        The panel is removed from the Campaign and from every Pin. You can undo until a save
+        The note is removed from the Campaign and from every Pin. You can undo until a save
         completes.
       </p>
       <div className="panel-delete-actions">
         <button type="button" className="panel-delete-button" onClick={onConfirm}>
-          Delete Panel
+          Delete Note
         </button>
         <button type="button" autoFocus onClick={onCancel}>
           Cancel

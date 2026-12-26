@@ -173,7 +173,7 @@ describe('Pin authoring on the Map', () => {
     expect(renamed?.category).toBe('npc');
   });
 
-  it('AU7 the delete dialog lists attached panels and Event Links; Cancel changes nothing', () => {
+  it('AU7 the delete dialog lists attached notes and Event Links; Cancel changes nothing', () => {
     const fake = renderCampaign();
 
     act(() => {
@@ -182,6 +182,8 @@ describe('Pin authoring on the Map', () => {
     fireEvent.click(screen.getByRole('menuitem', { name: 'Delete…' }));
 
     const dialog = screen.getByRole('alertdialog', { name: `Delete ${FIRST_PIN.name}?` });
+    expect(within(dialog).getByText('Attached notes')).toBeTruthy();
+    expect(within(dialog).getByText('Notes stay in the Campaign.')).toBeTruthy();
     expect(within(dialog).getByText(ATTACHED_PANEL.title)).toBeTruthy();
     const firstLink = must(F0.journalLinks.find((link) => link.fromId === FIRST_PIN.id), 'Event Link');
     expect(within(dialog).getByText(new RegExp(firstLink.label))).toBeTruthy();

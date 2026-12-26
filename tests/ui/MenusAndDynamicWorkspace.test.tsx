@@ -4,7 +4,7 @@
  *
  * Exercises the upgraded authoring shell end-to-end against the real store and
  * fake MapSurface: Campaign dropdown menu, Ctrl+S save, Campaign switcher modal,
- * Keyboard Shortcuts dialog, Quick Lookup (Ctrl+K) across Maps/Pins/Panels,
+ * Keyboard Shortcuts dialog, Quick Lookup (Ctrl+K) across Maps/Pins/Notes,
  * Inspector Pin Directory + direct Pin property editing + Event Links navigation,
  * collapsible dock, and Viewport HUD zoom/reset controls.
  */
@@ -121,6 +121,8 @@ describe('Campaign menu and global studio shortcuts', () => {
     fireEvent.keyDown(window, { key: '?' });
     const shortcutsDialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' });
     expect(within(shortcutsDialog).getByText(/Double-click/i)).toBeTruthy();
+    expect(within(shortcutsDialog).getByText('Quick lookup across Pins, Notes & Maps')).toBeTruthy();
+    expect(within(shortcutsDialog).getByText('Undo last Pin or Note command')).toBeTruthy();
     fireEvent.keyDown(shortcutsDialog, { key: 'Escape' });
     expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull();
 
@@ -266,13 +268,14 @@ describe('Campaign menu and global studio shortcuts', () => {
 });
 
 describe('Quick Lookup command palette (Ctrl+K)', () => {
-  it('opens via Ctrl+K, filters across Maps, Pins, and Panels, and jumps to a cross-Map Pin in 3 interactions', () => {
+  it('opens via Ctrl+K, filters across Maps, Pins, and Notes, and jumps to a cross-Map Pin in 3 interactions', () => {
     renderWorkspace();
 
     // Interaction 1: Ctrl+K
     fireEvent.keyDown(window, { key: 'k', ctrlKey: true });
     const dialog = screen.getByRole('dialog', { name: 'Quick lookup' });
     const searchInput = within(dialog).getByRole('searchbox', { name: 'Search Campaign' });
+    expect(searchInput.getAttribute('placeholder')).toBe('Search Pins, Notes, or Maps…');
 
     // Interaction 2: type query matching SECOND_MAP_PIN
     fireEvent.change(searchInput, { target: { value: 'Amber Watchtower' } });
@@ -286,23 +289,23 @@ describe('Quick Lookup command palette (Ctrl+K)', () => {
     expect(screen.queryByRole('dialog', { name: 'Quick lookup' })).toBeNull();
   });
 
-  it('opens a Panel directly inside the owning Pin Inspector when selected from Quick Lookup', () => {
+  it('opens a Note directly inside the owning Pin Inspector when selected from Quick Lookup', () => {
     renderWorkspace();
     const attachedPanel = must(
       F0.panels.find((panel) => FIRST_PIN.panelIds.includes(panel.id)),
-      'attached panel',
+      'attached note',
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Quick lookup/i }));
     const dialog = screen.getByRole('dialog', { name: 'Quick lookup' });
-    fireEvent.click(within(dialog).getByRole('tab', { name: /Panels/i }));
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Notes/i }));
 
     const searchInput = within(dialog).getByRole('searchbox', { name: 'Search Campaign' });
     fireEvent.change(searchInput, { target: { value: attachedPanel.title } });
     fireEvent.keyDown(searchInput, { key: 'Enter' });
 
     expect(useAppStore.getState().ui.selection).toEqual([FIRST_PIN.id]);
-    expect(screen.getByLabelText('Panel title')).toHaveProperty('value', attachedPanel.title);
+    expect(screen.getByLabelText('Note title')).toHaveProperty('value', attachedPanel.title);
   });
 });
 

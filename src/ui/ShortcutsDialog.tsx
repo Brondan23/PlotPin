@@ -36,8 +36,8 @@ const SHORTCUT_GROUPS = [
   {
     heading: 'Authoring & lookup',
     items: [
-      { keys: ['Ctrl', 'K'], action: 'Quick lookup across Pins, Panels & Maps' },
-      { keys: ['Ctrl', 'Z'], action: 'Undo last Pin or Panel command' },
+      { keys: ['Ctrl', 'K'], action: 'Quick lookup across Pins, Notes & Maps' },
+      { keys: ['Ctrl', 'Z'], action: 'Undo last Pin or Note command' },
       { keys: ['Ctrl', 'Shift', 'Z'], action: 'Redo undone command' },
       { keys: ['Ctrl', 'S'], action: 'Save Campaign immediately' },
       { keys: ['Ctrl', 'O'], action: 'Open Campaign folder' },
