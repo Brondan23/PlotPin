@@ -2,10 +2,10 @@
  * Pin note workspace (pp-00021; panels in the document model).
  *
  * Lists the notes bound to the inspected Pin, creates notes, attaches,
- * detaches or deletes them through `panelIds`, and opens the editor. Every
- * mutation is a domain command, so create/edit/bind/delete share one undo stack
- * and the unified autosave. Deletion is confirm-gated and undoable until a save
- * succeeds (INV-4).
+ * detaches or deletes them through `panelIds`, and opens an attached note
+ * read-only until the GM chooses Edit. Every mutation is a domain command, so
+ * create/edit/bind/delete share one undo stack and the unified autosave.
+ * Deletion is confirm-gated and undoable until a save succeeds (INV-4).
  */
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
@@ -22,6 +22,11 @@ import { usePanelDelete } from './usePanelDelete.js';
 
 const NO_PANELS: readonly Panel[] = [];
 
+interface OpenPanelState {
+  readonly panelId: Uuid;
+  readonly editing: boolean;
+}
+
 export interface OpenPanelRequest {
   readonly panelId: Uuid;
   readonly token: number;
@@ -32,7 +37,7 @@ export interface PanelWorkspaceProps {
   readonly assetPort: PanelAssetPort;
   /** Bumped when the Pin menu's "Open notes" asks the workspace to take focus. */
   readonly focusToken: number;
-  /** Quick Lookup can open one attached note directly in the editor. */
+  /** Quick Lookup can open one attached note directly in the read-only view. */
   readonly openPanelRequest?: OpenPanelRequest | null;
 }
 
@@ -52,14 +57,12 @@ export function PanelWorkspace({
     cancel: cancelDelete,
     confirm: confirmPanelDelete,
   } = usePanelDelete(attached);
-  const [activePanelId, setActivePanelId] = useState<Uuid | null>(null);
-  const [editingPanelId, setEditingPanelId] = useState<Uuid | null>(null);
+  const [openPanelState, setOpenPanelState] = useState<OpenPanelState | null>(null);
   const [attachChoice, setAttachChoice] = useState('');
   const newPanelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    setActivePanelId(null);
-    setEditingPanelId(null);
+    setOpenPanelState(null);
     setAttachChoice('');
     cancelDelete();
   }, [pin.id, cancelDelete]);
@@ -71,36 +74,24 @@ export function PanelWorkspace({
   useEffect(() => {
     if (openPanelRequest === null) return;
     if (!pin.panelIds.includes(openPanelRequest.panelId)) return;
-    setActivePanelId(openPanelRequest.panelId);
-    setEditingPanelId(null);
+    setOpenPanelState({ panelId: openPanelRequest.panelId, editing: false });
   }, [openPanelRequest, pin.id, pin.panelIds]);
 
   const attachedIds = new Set(attached.map((panel) => panel.id));
   const unattached = allPanels.filter((panel) => !attachedIds.has(panel.id));
   const activePanel =
-    activePanelId === null
+    openPanelState === null
       ? null
-      : attached.find((panel) => panel.id === activePanelId) ?? null;
+      : attached.find((panel) => panel.id === openPanelState.panelId) ?? null;
 
   const detach = (panelId: Uuid): void => {
     useAppStore.getState().dispatch({ type: 'detachPanelFromPin', pinId: pin.id, panelId });
-    if (activePanelId === panelId) {
-      setActivePanelId(null);
-      setEditingPanelId(null);
-    }
+    if (openPanelState?.panelId === panelId) setOpenPanelState(null);
   };
 
   const confirmDelete = (): void => {
     const panelId = confirmPanelDelete();
-    if (panelId !== null && activePanelId === panelId) {
-      setActivePanelId(null);
-      setEditingPanelId(null);
-    }
-  };
-
-  const closeActivePanel = (): void => {
-    setActivePanelId(null);
-    setEditingPanelId(null);
+    if (panelId !== null && openPanelState?.panelId === panelId) setOpenPanelState(null);
   };
 
   return (
@@ -116,8 +107,7 @@ export function PanelWorkspace({
               .getState()
               .addPanel({ title: 'Untitled Note', bodyMarkdown: '', assetPaths: [] }, pin.id);
             if (panelId !== null) {
-              setActivePanelId(panelId);
-              setEditingPanelId(panelId);
+              setOpenPanelState({ panelId, editing: true });
               setAttachChoice('');
             }
           }}
@@ -138,8 +128,7 @@ export function PanelWorkspace({
                 className="panel-list-action"
                 aria-label={`Open ${panel.title}`}
                 onClick={() => {
-                  setActivePanelId(panel.id);
-                  setEditingPanelId(null);
+                  setOpenPanelState({ panelId: panel.id, editing: false });
                 }}
               >
                 Open
@@ -200,8 +189,7 @@ export function PanelWorkspace({
                 .getState()
                 .dispatch({ type: 'attachPanelToPin', pinId: pin.id, panelId });
               setAttachChoice('');
-              setActivePanelId(panelId);
-              setEditingPanelId(null);
+              setOpenPanelState({ panelId, editing: false });
             }}
           >
             Attach
@@ -211,7 +199,7 @@ export function PanelWorkspace({
 
       {activePanel !== null ? (
         <div className="panel-editor-region">
-          {editingPanelId === activePanel.id ? (
+          {openPanelState?.editing === true ? (
             <PanelEditor key={activePanel.id} panel={activePanel} assetPort={assetPort} />
           ) : (
             <PanelReader
@@ -219,7 +207,7 @@ export function PanelWorkspace({
               panel={activePanel}
               assetPort={assetPort}
               onEdit={() => {
-                setEditingPanelId(activePanel.id);
+                setOpenPanelState({ panelId: activePanel.id, editing: true });
               }}
             />
           )}
@@ -227,7 +215,9 @@ export function PanelWorkspace({
             <button
               type="button"
               className="panel-action-button"
-              onClick={closeActivePanel}
+              onClick={() => {
+                setOpenPanelState(null);
+              }}
             >
               Close note
             </button>

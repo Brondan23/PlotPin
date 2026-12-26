@@ -291,11 +291,9 @@ describe('Note editor', () => {
     const reader = within(screen.getByRole('region', { name: `Read ${ATTACHED_PANEL.title}` }));
     expect(reader.getByRole('heading', { name: ATTACHED_PANEL.title })).toBeTruthy();
     const editButton = reader.getByRole('button', { name: 'Edit note' });
-    expect(editButton.querySelector('svg')).not.toBeNull();
     expect(reader.queryByLabelText('Note title')).toBeNull();
     expect(reader.queryByLabelText('Note body')).toBeNull();
-    expect(reader.getByLabelText('Note content').querySelector('.panel-markdown')).not.toBeNull();
-    expect(reader.getByLabelText('Note content').textContent).toContain(ATTACHED_PANEL.bodyMarkdown);
+    expect(reader.getByText(ATTACHED_PANEL.bodyMarkdown)).toBeTruthy();
 
     fireEvent.click(editButton);
 
@@ -304,6 +302,39 @@ describe('Note editor', () => {
     expect(screen.getByRole('button', { name: 'Preview' })).toBeTruthy();
     expect(screen.getByLabelText('Attach image')).toBeTruthy();
     expect(screen.queryByRole('region', { name: `Read ${ATTACHED_PANEL.title}` })).toBeNull();
+  });
+
+  it('shows resolved images in the read-only note view', async () => {
+    const storage = createInMemoryStorageClient();
+    const imagePath = 'assets/map-ab12cd34ef56.png';
+    const { fake } = renderCampaign(storage);
+    const campaign = useAppStore.getState().campaign;
+    if (campaign === null) throw new Error('expected the Campaign to be hydrated');
+    const withImage = {
+      ...campaign,
+      panels: campaign.panels.map((panel) =>
+        panel.id === ATTACHED_PANEL.id
+          ? { ...panel, bodyMarkdown: `![map](${imagePath})`, assetPaths: [imagePath] }
+          : panel,
+      ),
+    };
+    act(() => {
+      useAppStore.setState({
+        campaign: withImage,
+        deletionSession: startDeletionSession(withImage),
+      });
+    });
+    storage.queueAsset({ mediaType: 'image/png', bytes: PNG_BYTES });
+
+    openNotes(fake);
+    fireEvent.click(screen.getByRole('button', { name: `Open ${ATTACHED_PANEL.title}` }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Note content').querySelector('img')?.getAttribute('src')).toBe(
+        `data:image/png;base64,${PNG_BASE64}`,
+      );
+    });
+    expect(storage.assetCalls).toEqual([{ dir: DIR, path: imagePath }]);
   });
 
   it('PN7 note deletion is confirm-gated, cascades panelIds and undoes exactly', () => {

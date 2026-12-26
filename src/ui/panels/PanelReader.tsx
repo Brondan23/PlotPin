@@ -22,7 +22,7 @@ export function PanelReader({ panel, assetPort, onEdit }: PanelReaderProps): Rea
     (assetPath: string): string | null => images.get(assetPath) ?? null,
     [images],
   );
-  const empty = panel.bodyMarkdown.trim().length === 0;
+  const isEmpty = panel.bodyMarkdown.trim().length === 0;
 
   return (
     <section className="panel-reader" aria-label={`Read ${panel.title}`}>
@@ -39,7 +39,7 @@ export function PanelReader({ panel, assetPort, onEdit }: PanelReaderProps): Rea
           <span>Edit</span>
         </button>
       </header>
-      {empty ? (
+      {isEmpty ? (
         <p className="surface-hint panel-reader-empty">This note is empty.</p>
       ) : (
         <div className="panel-reader-body" aria-label="Note content">
