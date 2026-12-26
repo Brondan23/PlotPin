@@ -557,6 +557,8 @@ DOMPurify allowlist plus a link/image policy pass, and images restricted to decl
 | PN5 | a rejected attachment shows an alert and leaves the panel untouched |
 | PN6 | attaches an existing panel to the Pin and detaches it through undoable commands |
 | PN7 | panel deletion is confirm-gated, cascades `panelIds` and undoes exactly |
+| PN8 | deletes a panel directly from the Pin's Notes list after confirmation and restores it on undo |
+| PN9 | deletes a panel directly from Quick Lookup after confirmation, keeps the palette open and restores it on undo |
 
 **Projection boundary** (`tests/ui/panels/panelProjectionBoundary.test.tsx`)
 

@@ -1,13 +1,13 @@
 /**
  * Pin note workspace (pp-00021; panels in the document model).
  *
- * Lists the notes bound to the inspected Pin, creates notes, attaches or
- * detaches existing notes through `panelIds`, and opens the editor. Every
+ * Lists the notes bound to the inspected Pin, creates notes, attaches,
+ * detaches or deletes them through `panelIds`, and opens the editor. Every
  * mutation is a domain command, so create/edit/bind/delete share one undo stack
  * and the unified autosave. Deletion is confirm-gated and undoable until a save
  * succeeds (INV-4).
  */
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
   useAppStore,
   type Marker,
@@ -15,7 +15,9 @@ import {
   type PanelAssetPort,
   type Uuid,
 } from '../../store/index.js';
+import { PanelDeleteDialog } from './PanelDeleteDialog.js';
 import { PanelEditor } from './PanelEditor.js';
+import { usePanelDelete } from './usePanelDelete.js';
 
 const NO_PANELS: readonly Panel[] = [];
 
@@ -40,16 +42,24 @@ export function PanelWorkspace({
   openPanelRequest = null,
 }: PanelWorkspaceProps): ReactElement {
   const allPanels = useAppStore((state) => state.campaign?.panels ?? NO_PANELS);
+  const attached = pin.panelIds
+    .map((panelId) => allPanels.find((panel) => panel.id === panelId))
+    .filter((panel): panel is Panel => panel !== undefined);
+  const {
+    panel: pendingDeletePanel,
+    request: requestDelete,
+    cancel: cancelDelete,
+    confirm: confirmPanelDelete,
+  } = usePanelDelete(attached);
   const [activePanelId, setActivePanelId] = useState<Uuid | null>(null);
   const [attachChoice, setAttachChoice] = useState('');
-  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const newPanelRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setActivePanelId(null);
     setAttachChoice('');
-    setConfirmingDelete(false);
-  }, [pin.id]);
+    cancelDelete();
+  }, [pin.id, cancelDelete]);
 
   useEffect(() => {
     if (focusToken > 0) newPanelRef.current?.focus();
@@ -61,9 +71,6 @@ export function PanelWorkspace({
     setActivePanelId(openPanelRequest.panelId);
   }, [openPanelRequest, pin.id, pin.panelIds]);
 
-  const attached = pin.panelIds
-    .map((panelId) => allPanels.find((panel) => panel.id === panelId))
-    .filter((panel): panel is Panel => panel !== undefined);
   const attachedIds = new Set(attached.map((panel) => panel.id));
   const unattached = allPanels.filter((panel) => !attachedIds.has(panel.id));
   const activePanel =
@@ -74,6 +81,11 @@ export function PanelWorkspace({
   const detach = (panelId: Uuid): void => {
     useAppStore.getState().dispatch({ type: 'detachPanelFromPin', pinId: pin.id, panelId });
     if (activePanelId === panelId) setActivePanelId(null);
+  };
+
+  const confirmDelete = (): void => {
+    const panelId = confirmPanelDelete();
+    if (panelId !== null && activePanelId === panelId) setActivePanelId(null);
   };
 
   return (
@@ -124,6 +136,16 @@ export function PanelWorkspace({
                 }}
               >
                 Detach
+              </button>
+              <button
+                type="button"
+                className="panel-list-action panel-list-delete"
+                aria-label={`Delete ${panel.title}`}
+                onClick={() => {
+                  requestDelete(panel.id);
+                }}
+              >
+                Delete
               </button>
             </li>
           ))}
@@ -186,7 +208,7 @@ export function PanelWorkspace({
               type="button"
               className="panel-delete-button"
               onClick={() => {
-                setConfirmingDelete(true);
+                requestDelete(activePanel.id);
               }}
             >
               Delete note…
@@ -195,61 +217,13 @@ export function PanelWorkspace({
         </div>
       ) : null}
 
-      {confirmingDelete && activePanel !== null ? (
+      {pendingDeletePanel !== null ? (
         <PanelDeleteDialog
-          panel={activePanel}
-          onConfirm={() => {
-            useAppStore.getState().confirmDelete({ entity: 'panel', id: activePanel.id });
-            setConfirmingDelete(false);
-            setActivePanelId(null);
-          }}
-          onCancel={() => {
-            setConfirmingDelete(false);
-          }}
+          panel={pendingDeletePanel}
+          onConfirm={confirmDelete}
+          onCancel={cancelDelete}
         />
       ) : null}
     </section>
-  );
-}
-
-function onEscape(close: () => void) {
-  return (event: ReactKeyboardEvent<HTMLElement>): void => {
-    if (event.key !== 'Escape') return;
-    event.preventDefault();
-    event.stopPropagation();
-    close();
-  };
-}
-
-function PanelDeleteDialog({
-  panel,
-  onConfirm,
-  onCancel,
-}: {
-  readonly panel: Panel;
-  readonly onConfirm: () => void;
-  readonly onCancel: () => void;
-}): ReactElement {
-  return (
-    <div
-      className="panel-delete-dialog"
-      role="alertdialog"
-      aria-label={`Delete ${panel.title}?`}
-      onKeyDown={onEscape(onCancel)}
-    >
-      <h3 className="panel-delete-title">Delete &ldquo;{panel.title}&rdquo;?</h3>
-      <p className="surface-hint">
-        The note is removed from the Campaign and from every Pin. You can undo until a save
-        completes.
-      </p>
-      <div className="panel-delete-actions">
-        <button type="button" className="panel-delete-button" onClick={onConfirm}>
-          Delete Note
-        </button>
-        <button type="button" autoFocus onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
-    </div>
   );
 }

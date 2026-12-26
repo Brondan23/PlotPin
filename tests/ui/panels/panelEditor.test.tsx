@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 /**
- * Note editor acceptance cases PN1–PN7 (pp-00021).
+ * Note editor acceptance cases PN1–PN8 (pp-00021).
  *
  * Drives the real App shell from the Pin menu into the note workspace: create
  * and edit with the 500 ms coalesced command, unified dirty state and autosave,
@@ -255,6 +255,31 @@ describe('Note editor', () => {
       useAppStore.getState().undoCommand();
     });
     expect(must(pinById(PIN.id), 'Pin').panelIds).toContain(UNATTACHED_PANEL.id);
+  });
+
+  it('PN8 deletes a note directly from the Pin Notes list after confirmation', () => {
+    const { fake } = renderCampaign();
+    openNotes(fake);
+
+    fireEvent.click(screen.getByRole('button', { name: `Delete ${ATTACHED_PANEL.title}` }));
+    let dialog = screen.getByRole('alertdialog', { name: `Delete ${ATTACHED_PANEL.title}?` });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    expect(panelById(ATTACHED_PANEL.id)).toBeDefined();
+    expect(useAppStore.getState().status.dirty).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: `Delete ${ATTACHED_PANEL.title}` }));
+    dialog = screen.getByRole('alertdialog', { name: `Delete ${ATTACHED_PANEL.title}?` });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete Note' }));
+
+    expect(panelById(ATTACHED_PANEL.id)).toBeUndefined();
+    expect(must(pinById(PIN.id), 'Pin').panelIds).not.toContain(ATTACHED_PANEL.id);
+    expect(useAppStore.getState().status.dirty).toBe(true);
+
+    act(() => {
+      useAppStore.getState().undoCommand();
+    });
+    expect(panelById(ATTACHED_PANEL.id)).toEqual(ATTACHED_PANEL);
+    expect(must(pinById(PIN.id), 'Pin').panelIds).toContain(ATTACHED_PANEL.id);
   });
 
   it('PN7 note deletion is confirm-gated, cascades panelIds and undoes exactly', () => {

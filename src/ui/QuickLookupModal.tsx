@@ -5,11 +5,13 @@
  * Campaign with prefix/substring ranking, 1-edit fuzzy tolerance for queries of
  * 4+ characters, an active-Map boost and a recency boost for the selected Pin
  * (and Notes attached to it). Selecting an entry navigates straight to the
- * Map, Pin, or Note and closes the palette.
+ * Map, Pin, or Note and closes the palette. Note rows also expose a
+ * confirm-gated delete action that keeps the palette open.
  */
 import {
   useEffect,
   useMemo,
+  useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
   type ReactElement,
@@ -24,7 +26,11 @@ import {
 } from '../store/index.js';
 import { categoryLabel, pinVisibilityLabel } from './pinLabels.js';
 import { trapDialogTab } from './dialogKeys.js';
-import { IconClose, IconMap, IconPanelDoc, IconSearch, PinRingGlyph } from './icons.js';
+import { IconClose, IconMap, IconPanelDoc, IconSearch, IconTrash, PinRingGlyph } from './icons.js';
+import { PanelDeleteDialog } from './panels/PanelDeleteDialog.js';
+import { usePanelDelete } from './panels/usePanelDelete.js';
+
+const NO_PANELS: readonly Panel[] = [];
 
 type LookupScope = 'all' | 'pins' | 'panels' | 'maps';
 
@@ -125,13 +131,21 @@ export function QuickLookupModal({
   const selectedPinId = useAppStore((state) => state.ui.selection[0] ?? null);
   const [scope, setScope] = useState<LookupScope>('all');
   const [activeIndex, setActiveIndex] = useState(0);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const {
+    panel: pendingDeletePanel,
+    request: requestDelete,
+    cancel: cancelDelete,
+    confirm: confirmPanelDelete,
+  } = usePanelDelete(campaign?.panels ?? NO_PANELS);
 
   useEffect(() => {
     if (open) {
       setScope('all');
       setActiveIndex(0);
+      cancelDelete();
     }
-  }, [open]);
+  }, [open, cancelDelete]);
 
   const close = (): void => {
     useAppStore.getState().setLookupOpen(false);
@@ -206,6 +220,15 @@ export function QuickLookupModal({
 
   if (!open || campaign === null) return null;
 
+  const confirmDeleteDialog = (): void => {
+    confirmPanelDelete();
+    searchInputRef.current?.focus();
+  };
+  const dismissDeleteDialog = (): void => {
+    cancelDelete();
+    searchInputRef.current?.focus();
+  };
+
   const commitHit = (hit: LookupHit): void => {
     close();
     if (hit.kind === 'pin') {
@@ -238,6 +261,8 @@ export function QuickLookupModal({
       return;
     }
     if (event.key === 'Enter') {
+      // Let focused buttons (tabs, note delete, close) activate themselves.
+      if (event.target instanceof HTMLButtonElement) return;
       const target = results[clampedIndex];
       if (target === undefined) return;
       event.preventDefault();
@@ -269,6 +294,7 @@ export function QuickLookupModal({
         <div className="lookup-input-bar">
           <IconSearch size={17} className="lookup-search-icon" />
           <input
+            ref={searchInputRef}
             type="search"
             className="lookup-input"
             aria-label="Search Campaign"
@@ -349,7 +375,7 @@ export function QuickLookupModal({
                 }
                 if (hit.kind === 'panel') {
                   return (
-                    <li key={hit.id}>
+                    <li key={hit.id} className="lookup-row-wrap">
                       <button
                         type="button"
                         className={`lookup-row${isSelected ? ' is-selected' : ''}`}
@@ -373,6 +399,17 @@ export function QuickLookupModal({
                           </span>
                         </div>
                         <span className="lookup-row-badge">{hit.mapName ?? 'Note'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="lookup-row-delete"
+                        aria-label={`Delete ${hit.panel.title}`}
+                        title="Delete note"
+                        onClick={() => {
+                          requestDelete(hit.panel.id);
+                        }}
+                      >
+                        <IconTrash size={14} />
                       </button>
                     </li>
                   );
@@ -420,6 +457,15 @@ export function QuickLookupModal({
           </span>
         </div>
       </div>
+      {pendingDeletePanel !== null ? (
+        <div className="lookup-confirm-layer">
+          <PanelDeleteDialog
+            panel={pendingDeletePanel}
+            onConfirm={confirmDeleteDialog}
+            onCancel={dismissDeleteDialog}
+          />
+        </div>
+      ) : null}
     </div>
   );
 }

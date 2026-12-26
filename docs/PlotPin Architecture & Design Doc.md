@@ -463,6 +463,7 @@ seam interface detail.
 - Ranking: exact and word-prefix matches outrank substrings, which outrank secondary-field hits; a 1-edit fuzzy tolerance applies to word starts for queries of ≥4 characters, and an active-Map boost plus a recency boost for the selected Pin (and Panels attached to it) breaks close scores.
 - Budget enforcement is mechanical: the lookup budget test asserts the scripted happy path (`Ctrl+K → type "vila" → Enter`) lands on the target Pin within 3 recorded interactions; the Playwright E2E layer (roadmap §13) repeats it against the built app.
 - Perf guard: lookup must stay <150 ms on F2 (CI-checked); otherwise build the index above.
+- Note rows expose a confirm-gated delete action (INV-4). Deletion keeps the palette open, and cancel, Escape or confirmation returns focus to the search field.
 
 ### 5.8 Panel editor & markdown pipeline
 
@@ -476,7 +477,7 @@ preview ← marked.parse(body, gfm: false, raw HTML dropped) → DOMPurify tag/a
 
 - Allowlist: headings, em/strong, ul/ol/li, blockquote, code, pre, img (src must resolve into `assets/` — same containment check as Rust, enforced in TS too), links (internal `plotpin://entity/<uuid>` vs external http(s)).
 - Raw HTML is dropped at parse time and DOMPurify strips everything outside the tag/attribute allowlist. The policy pass keeps links only for http(s) and valid internal entity URIs (external links get `noopener noreferrer`), and keeps images only when their `src` is a declared `assetPaths` entry under `assets/` whose bytes resolve through `PanelAssetPort`; unresolved images are omitted. Output is deterministic for the same body and options.
-- Panel edits are ordinary domain commands (`addPanel`, `updatePanel`, `attachPanelToPin`, `detachPanelFromPin`), so dirty state, undo, deletion confirmation (INV-4) and the 2 s autosave share the Pin pipeline; there is no panel-only save path.
+- Panel edits are ordinary domain commands (`addPanel`, `updatePanel`, `attachPanelToPin`, `detachPanelFromPin`), so dirty state, undo, deletion confirmation (INV-4) and the 2 s autosave share the Pin pipeline; there is no panel-only save path. Deletion is confirm-gated from the note editor, each note row in the Pin's Notes list, and each Note row in Quick Lookup.
 - `PanelBody` is a pure renderer of panel-shaped data. GM Mode feeds it from the Campaign document; Player Mode feeds it only panels present in `PlayerProjection`, so a GM-only or force-hidden panel is structurally absent from the player tree. No panel renderer reads the GM store.
 - Internal links render as clickable chips navigating to the entity — journal links are authored *inline* via `[[`-autocomplete; the resulting `journalLinks` entries are derived at save time (single source of truth: markdown text; `journalLinks` in JSON is the serialized projection). The chip navigation and `[[`-autocomplete affordances remain deferred beyond pp-00021; the sanitizer already admits the `plotpin://entity/<uuid>` scheme.
 

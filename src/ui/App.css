@@ -2123,6 +2123,15 @@ textarea:focus-visible,
   color: var(--text-strong);
 }
 
+.panel-list-action.panel-list-delete {
+  color: #f08b8b;
+}
+
+.panel-list-action.panel-list-delete:hover {
+  background: rgba(224, 85, 85, 0.16);
+  color: #ffb3b3;
+}
+
 .panel-attach-existing {
   display: flex;
   align-items: flex-end;
@@ -2716,6 +2725,17 @@ textarea:focus-visible,
   list-style: none;
 }
 
+.lookup-row-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.lookup-row-wrap .lookup-row {
+  flex: 1;
+  min-width: 0;
+}
+
 .lookup-row {
   display: flex;
   align-items: center;
@@ -2778,6 +2798,41 @@ textarea:focus-visible,
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.lookup-row-delete {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--text-faint);
+  cursor: pointer;
+  transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.lookup-row-delete:hover {
+  background: rgba(224, 85, 85, 0.14);
+  border-color: rgba(224, 85, 85, 0.4);
+  color: #ffb3b3;
+}
+
+.lookup-confirm-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 1001;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(10, 10, 12, 0.45);
+}
+
+.lookup-confirm-layer .panel-delete-dialog {
+  width: min(24rem, 100%);
 }
 
 .lookup-kind-icon {

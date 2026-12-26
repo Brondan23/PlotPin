@@ -289,6 +289,52 @@ describe('Quick Lookup command palette (Ctrl+K)', () => {
     expect(screen.queryByRole('dialog', { name: 'Quick lookup' })).toBeNull();
   });
 
+  it('PN9 deletes a note directly from Quick Lookup after confirmation and leaves the palette open', () => {
+    renderWorkspace();
+    const attachedPanel = must(
+      F0.panels.find((panel) => FIRST_PIN.panelIds.includes(panel.id)),
+      'attached note',
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Quick lookup/i }));
+    const dialog = screen.getByRole('dialog', { name: 'Quick lookup' });
+    fireEvent.click(within(dialog).getByRole('tab', { name: /Notes/i }));
+    const searchInput = within(dialog).getByRole('searchbox', { name: 'Search Campaign' });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: `Delete ${attachedPanel.title}` }));
+    let confirm = screen.getByRole('alertdialog', { name: `Delete ${attachedPanel.title}?` });
+    fireEvent.keyDown(confirm, { key: 'Escape' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Quick lookup' })).toBeTruthy();
+    expect(document.activeElement).toBe(searchInput);
+    expect(useAppStore.getState().campaign?.panels.some((panel) => panel.id === attachedPanel.id)).toBe(true);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: `Delete ${attachedPanel.title}` }));
+    confirm = screen.getByRole('alertdialog', { name: `Delete ${attachedPanel.title}?` });
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Delete Note' }));
+
+    expect(useAppStore.getState().campaign?.panels.some((panel) => panel.id === attachedPanel.id)).toBe(false);
+    expect(
+      useAppStore.getState().campaign?.markers.find((marker) => marker.id === FIRST_PIN.id)?.panelIds,
+    ).not.toContain(attachedPanel.id);
+    expect(useAppStore.getState().ui.lookup.open).toBe(true);
+    expect(screen.getByRole('dialog', { name: 'Quick lookup' })).toBeTruthy();
+    expect(document.activeElement).toBe(searchInput);
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(within(dialog).queryByRole('button', { name: `Delete ${attachedPanel.title}` })).toBeNull();
+
+    act(() => {
+      useAppStore.getState().undoCommand();
+    });
+    expect(useAppStore.getState().campaign?.panels.find((panel) => panel.id === attachedPanel.id)).toEqual(
+      attachedPanel,
+    );
+    expect(
+      useAppStore.getState().campaign?.markers.find((marker) => marker.id === FIRST_PIN.id)?.panelIds,
+    ).toContain(attachedPanel.id);
+  });
+
   it('opens a Note directly inside the owning Pin Inspector when selected from Quick Lookup', () => {
     renderWorkspace();
     const attachedPanel = must(
