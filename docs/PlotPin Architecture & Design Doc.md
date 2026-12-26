@@ -398,7 +398,7 @@ interface RootStore {
 
 The store also carries the `SessionActions` (`openCampaign`, `dismissFailedLoad`,
 `restoreBackup`, `retryLoad`, `attachStorage`, `detachStorage`, `flushAutosave`,
-`dispatch`, `addPin`, `requestDelete`, `confirmDelete`, `confirmPendingDeletions`,
+`dispatch`, `addPin`, `addPanel`, `requestDelete`, `confirmDelete`, `confirmPendingDeletions`,
 `undoCommand`, `redoCommand`, `saveNow`, `setActiveMap`, `selectPin`,
 `setLookupOpen`, `setLookupQuery`) defined
 alongside the shape in `src/store/index.ts`. `openCampaign` remembers every non-failed

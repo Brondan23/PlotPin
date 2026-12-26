@@ -399,6 +399,21 @@ describe('session actions', () => {
     useAppStore.getState().dismissFailedLoad();
     expect(useAppStore.getState().status.recovery).toEqual({ kind: 'none' });
 
+    const recoverable = createInMemoryStorageClient();
+    recoverable.queueLoad({
+      kind: 'recoverable',
+      liveError: 'truncated',
+      bakJson: F0_JSON,
+      bakRotatedAt: null,
+      warnings: [],
+      lock: NO_LOCK,
+    });
+    await useAppStore.getState().openCampaign('/campaigns/recoverable', recoverable);
+    const recovering = useAppStore.getState().status;
+    useAppStore.getState().dismissFailedLoad();
+    expect(useAppStore.getState().status).toBe(recovering);
+    expect(useAppStore.getState().status.recovery.kind).toBe('recoverable');
+
     const hydrated = storageWith();
     await useAppStore.getState().openCampaign(DIR, hydrated);
     const before = useAppStore.getState().status;
