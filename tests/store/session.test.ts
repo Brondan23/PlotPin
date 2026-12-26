@@ -1,5 +1,5 @@
 /**
- * Session action cases SS1–SS14 (docs/design/persistence-testing.md).
+ * Session action cases SS1–SS17 (docs/design/persistence-testing.md).
  *
  * Store actions are the only place a load decision becomes hydrated state. Recovery,
  * Safe Mode and hard stops must leave `campaign` untouched: a partial or synthesized
@@ -330,6 +330,59 @@ describe('session actions', () => {
     const state = useAppStore.getState();
     expect(state.status.lock).toEqual(lock);
     expect(state.status.recovery.kind).toBe('invalid');
+  });
+
+  it('SS15 a selected Campaign folder is remembered unless the load itself fails', async () => {
+    const hydratedStorage = storageWith();
+    await useAppStore.getState().openCampaign(DIR, hydratedStorage);
+    expect(hydratedStorage.rememberedDirs).toEqual([DIR]);
+
+    const recoverableStorage = createInMemoryStorageClient();
+    recoverableStorage.queueLoad({
+      kind: 'recoverable',
+      liveError: 'truncated',
+      bakJson: F0_JSON,
+      bakRotatedAt: null,
+      warnings: [],
+      lock: NO_LOCK,
+    });
+    await useAppStore.getState().openCampaign('/campaigns/next', recoverableStorage);
+    expect(recoverableStorage.rememberedDirs).toEqual(['/campaigns/next']);
+
+    const failedStorage = createInMemoryStorageClient();
+    failedStorage.queueLoad({ kind: 'Transport', detail: 'folder missing' });
+    await useAppStore.getState().openCampaign('/campaigns/missing', failedStorage);
+    expect(failedStorage.rememberedDirs).toEqual([]);
+  });
+
+  it('SS16 a failed preference write does not fail opening the Campaign', async () => {
+    const storage = storageWith();
+    const failingStorage = {
+      ...storage,
+      rememberCampaignDir: () => Promise.reject(new Error('config folder is read-only')),
+    };
+
+    const kind = await useAppStore.getState().openCampaign(DIR, failingStorage);
+
+    expect(kind).toBe('hydrated');
+    expect(useAppStore.getState().campaign?.meta.id).toBe(F0.meta.id);
+    expect(useAppStore.getState().status.recovery.kind).toBe('none');
+  });
+
+  it('SS17 dismissFailedLoad clears only a failed load surface', async () => {
+    const storage = createInMemoryStorageClient();
+    storage.queueLoad({ kind: 'Transport', detail: 'folder missing' });
+    await useAppStore.getState().openCampaign('/campaigns/missing', storage);
+    expect(useAppStore.getState().status.recovery.kind).toBe('failed');
+
+    useAppStore.getState().dismissFailedLoad();
+    expect(useAppStore.getState().status.recovery).toEqual({ kind: 'none' });
+
+    const hydrated = storageWith();
+    await useAppStore.getState().openCampaign(DIR, hydrated);
+    const before = useAppStore.getState().status;
+    useAppStore.getState().dismissFailedLoad();
+    expect(useAppStore.getState().status).toBe(before);
   });
 
   it('toggles lookup open state and updates query without dirtying or touching the Campaign', async () => {

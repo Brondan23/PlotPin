@@ -63,6 +63,10 @@ export interface InMemoryStorageClient extends StorageClient {
   queueHomeDir(dir: string | StorageFailure): void;
   /** Queue the outcome of the next `listCampaignDir` call. */
   queueCampaignDir(entries: readonly CampaignDirEntry[] | StorageFailure): void;
+  /** Folders passed to `rememberCampaignDir`, in call order. */
+  readonly rememberedDirs: readonly string[];
+  /** Queue the outcome of the next `lastCampaignDir` call. */
+  queueLastCampaignDir(dir: string | null | StorageFailure): void;
 }
 
 const BASE_RECEIPT: SaveReceipt = {
@@ -119,6 +123,9 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
   const listedDirs: string[] = [];
   const homeQueue: Scripted<string>[] = [];
   const campaignDirQueue: Scripted<readonly CampaignDirEntry[]>[] = [];
+  const rememberedDirs: string[] = [];
+  const lastCampaignQueue: Scripted<string | null>[] = [];
+  let storedCampaignDir: string | null = null;
   let gate: Promise<void> | null = null;
 
   return {
@@ -128,6 +135,7 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
     assetCalls,
     attachCalls,
     listedDirs,
+    rememberedDirs,
 
     failWith(failure, times = Number.POSITIVE_INFINITY) {
       for (let index = 0; index < times; index += 1) failures.push(failure);
@@ -172,6 +180,14 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
     queueCampaignDir(entries) {
       campaignDirQueue.push(
         isFailure(entries) ? { ok: false, failure: entries } : { ok: true, value: entries },
+      );
+    },
+
+    queueLastCampaignDir(dir) {
+      lastCampaignQueue.push(
+        dir !== null && isFailure(dir)
+          ? { ok: false, failure: dir }
+          : { ok: true, value: dir },
       );
     },
 
@@ -225,6 +241,21 @@ export function createInMemoryStorageClient(): InMemoryStorageClient {
         if (!next.ok) throw new StorageError(next.failure);
         return next.value;
       });
+    },
+
+    lastCampaignDir() {
+      const next = lastCampaignQueue.shift();
+      if (next === undefined) return Promise.resolve(storedCampaignDir);
+      return Promise.resolve().then(() => {
+        if (!next.ok) throw new StorageError(next.failure);
+        return next.value;
+      });
+    },
+
+    rememberCampaignDir(dir) {
+      rememberedDirs.push(dir);
+      storedCampaignDir = dir;
+      return Promise.resolve();
     },
   };
 }

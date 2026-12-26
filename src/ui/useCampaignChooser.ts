@@ -8,6 +8,15 @@ function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+export interface CampaignChooserOptions {
+  readonly onHydrated?: (() => void) | undefined;
+  /**
+   * Startup welcome mode: open the remembered Campaign directly when one is
+   * stored, and only fall back to browsing home when none is available.
+   */
+  readonly resumeRemembered?: boolean;
+}
+
 export interface CampaignChooserController {
   readonly currentDir: string | null;
   readonly entries: readonly CampaignDirEntry[];
@@ -24,13 +33,15 @@ export interface CampaignChooserController {
 /**
  * Campaign Chooser state and orchestration.
  *
- * Starts at the user's home folder through the storage seam and keeps only the
- * latest browse request alive, so rapid clicks cannot show a stale listing.
+ * Starts at the user's home folder through the storage seam (or resumes the last
+ * opened Campaign on startup) and keeps only the latest browse request alive, so
+ * rapid clicks cannot show a stale listing.
  */
 export function useCampaignChooser(
   storage: SessionStorage,
-  onHydrated?: () => void,
+  options: CampaignChooserOptions = {},
 ): CampaignChooserController {
+  const { onHydrated, resumeRemembered = false } = options;
   const [currentDir, setCurrentDir] = useState<string | null>(null);
   const [entries, setEntries] = useState<readonly CampaignDirEntry[]>([]);
   const [browsing, setBrowsing] = useState(true);
@@ -38,6 +49,11 @@ export function useCampaignChooser(
   const [openingDir, setOpeningDir] = useState<string | null>(null);
   const [openError, setOpenError] = useState<string | null>(null);
   const latestRequestRef = useRef(0);
+  const onHydratedRef = useRef(onHydrated);
+
+  useEffect(() => {
+    onHydratedRef.current = onHydrated;
+  }, [onHydrated]);
 
   const browse = useCallback(
     async (dir: string | null): Promise<void> => {
@@ -66,11 +82,54 @@ export function useCampaignChooser(
   );
 
   useEffect(() => {
-    void browse(null);
+    if (!resumeRemembered) {
+      void browse(null);
+      return () => {
+        latestRequestRef.current += 1;
+      };
+    }
+
+    const request = latestRequestRef.current + 1;
+    latestRequestRef.current = request;
+    const isCurrent = (): boolean => latestRequestRef.current === request;
+
+    void (async () => {
+      let remembered: string | null = null;
+      try {
+        remembered = await storage.lastCampaignDir();
+      } catch {
+        remembered = null;
+      }
+      if (!isCurrent()) return;
+      if (remembered === null) {
+        await browse(null);
+        return;
+      }
+
+      setBrowsing(false);
+      setOpeningDir(remembered);
+      setOpenError(null);
+      try {
+        const kind = await useAppStore.getState().openCampaign(remembered, storage);
+        if (!isCurrent()) return;
+        if (kind === 'hydrated') {
+          onHydratedRef.current?.();
+          return;
+        }
+        if (kind !== 'failed') return;
+        useAppStore.getState().dismissFailedLoad();
+      } catch {
+        if (isCurrent()) useAppStore.getState().dismissFailedLoad();
+      } finally {
+        if (isCurrent()) setOpeningDir(null);
+      }
+      if (isCurrent()) await browse(null);
+    })();
+
     return () => {
       latestRequestRef.current += 1;
     };
-  }, [browse]);
+  }, [browse, resumeRemembered, storage]);
 
   const openCampaign = useCallback(
     async (dir: string): Promise<void> => {

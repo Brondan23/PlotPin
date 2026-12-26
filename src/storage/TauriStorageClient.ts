@@ -32,6 +32,8 @@ const READ_ASSET_COMMAND = 'read_asset';
 const ATTACH_ASSET_COMMAND = 'attach_asset';
 const HOME_DIR_COMMAND = 'home_dir';
 const LIST_CAMPAIGN_DIR_COMMAND = 'list_campaign_dir';
+const LAST_CAMPAIGN_DIR_COMMAND = 'last_campaign_dir';
+const REMEMBER_CAMPAIGN_DIR_COMMAND = 'remember_campaign_dir';
 
 const RENDERABLE_MEDIA_TYPES: ReadonlySet<string> = new Set<AssetMediaType>([
   'image/png',
@@ -80,6 +82,17 @@ export function createTauriStorageClient(options: TauriStorageClientOptions = {}
     async listCampaignDir(dir) {
       const response = await call(invoke, LIST_CAMPAIGN_DIR_COMMAND, { dir });
       return toCampaignDirEntries(response);
+    },
+    async lastCampaignDir() {
+      const response = await call(invoke, LAST_CAMPAIGN_DIR_COMMAND);
+      if (response === null) return null;
+      if (typeof response === 'string' && response.trim().length > 0) return response;
+      throw transport(
+        `${LAST_CAMPAIGN_DIR_COMMAND} payload is not a usable folder path: ${JSON.stringify(response)}`,
+      );
+    },
+    async rememberCampaignDir(dir) {
+      await call(invoke, REMEMBER_CAMPAIGN_DIR_COMMAND, { dir });
     },
   };
 }

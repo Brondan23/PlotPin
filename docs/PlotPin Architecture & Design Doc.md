@@ -183,6 +183,10 @@ export interface StorageClient {
   // folder, and a read-only metadata listing of one directory's subfolders.
   homeDir(): Promise<string>;
   listCampaignDir(dir: string): Promise<readonly CampaignDirEntry[]>;
+  // Last opened Campaign memory: advisory preference so startup can skip the
+  // chooser; null when nothing was remembered.
+  lastCampaignDir(): Promise<string | null>;
+  rememberCampaignDir(dir: string): Promise<void>;
 }
 
 interface AssetBytes {
@@ -254,6 +258,18 @@ the flush-before-switch guard for an already-open Campaign). Browsing is same-vo
 and non-hidden: hidden dot-folders and symlinks are skipped, and on Windows Up stops
 at the home drive's root, so a Campaign on another drive is not offered until a
 drive picker exists.
+
+`lastCampaignDir` and `rememberCampaignDir` feed the last-opened Campaign memory. The
+Rust core stores one advisory JSON record (`last-campaign.json`) in the shell's app
+config directory through the shared atomic commit; a missing or malformed record reads
+as `null` so startup falls back to the chooser. `store.openCampaign` remembers the
+folder for every non-failed load decision (hydrated or recovery), and a failed
+preference write never fails the Campaign open. On first launch the welcome
+`OpenCampaignPanel` asks for the remembered folder and opens it directly; if that
+fails (for example the folder moved) it dismisses the failed load and shows the home
+chooser, while recoverable, Safe Mode and load-stop outcomes stay on their recovery
+surface. Switching Campaigns from the Campaign menu still opens the chooser, and the
+newly selected Campaign becomes the remembered one for the next launch.
 
 ```typescript
 // viewport/RasterSource.ts — the ONLY raster abstraction (R1.4 swap point)

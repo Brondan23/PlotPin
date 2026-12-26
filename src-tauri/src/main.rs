@@ -20,6 +20,8 @@ fn main() {
             commands::read_asset::read_asset,
             commands::attach_asset::attach_asset,
             commands::home_dir::home_dir,
+            commands::last_campaign::last_campaign_dir,
+            commands::last_campaign::remember_campaign_dir,
             commands::list_campaign_dir::list_campaign_dir,
             commands::lock::lock_campaign,
             commands::lock::heartbeat_campaign,

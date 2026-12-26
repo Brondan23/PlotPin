@@ -162,6 +162,18 @@ export interface StorageClient {
    * validates, opens or writes a Campaign.
    */
   listCampaignDir(dir: string): Promise<readonly CampaignDirEntry[]>;
+
+  /**
+   * The remembered folder of the last opened Campaign, or `null` when none is
+   * stored. Advisory: startup falls back to the Campaign Chooser when absent.
+   */
+  lastCampaignDir(): Promise<string | null>;
+
+  /**
+   * Remember `dir` as the last opened Campaign folder so the next launch can
+   * open it directly without browsing the Campaign Chooser.
+   */
+  rememberCampaignDir(dir: string): Promise<void>;
 }
 
 export type { StorageError };

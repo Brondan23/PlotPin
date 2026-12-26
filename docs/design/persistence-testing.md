@@ -3,8 +3,9 @@
 **Owner:** Dev Team PlotPin · **Status:** normative for the Storage Seam tests
 **Scope:** the atomic save pipeline and load/recovery core (`src-tauri/core`), the
 TypeScript seam (`src/storage`), the save/load orchestration (`src/store`), the recovery
-surface (`src/ui/RecoverySurface.tsx`), the read-only Campaign Chooser directory scan and
-chooser UI (`src/ui/OpenCampaignPanel.tsx`), and the INV-4 deletion primitives.
+surface (`src/ui/RecoverySurface.tsx`), the read-only Campaign Chooser directory scan,
+chooser UI and last-opened Campaign memory (`src/ui/OpenCampaignPanel.tsx`,
+`src/ui/useCampaignChooser.ts`), and the INV-4 deletion primitives.
 
 This document is the review artifact for "every branch has a test". A case id appears
 both here and as the prefix of exactly one test name; `tests/meta/case-matrix.test.ts`
@@ -14,10 +15,10 @@ both here and as the prefix of exactly one test name; `tests/meta/case-matrix.te
 
 | Layer | Location | Proves |
 |---|---|---|
-| L1 pure unit | `src-tauri/core/src/{schema,containment,validation,integrity,recovery_report,directory_scan}.rs` | schema acceptance/rejection, path containment, hydratability, quarantine classification, report/evidence naming, chooser folder listing |
+| L1 pure unit | `src-tauri/core/src/{schema,containment,validation,integrity,recovery_report,directory_scan,last_campaign}.rs` | schema acceptance/rejection, path containment, hydratability, quarantine classification, report/evidence naming, chooser folder listing, last-opened Campaign preference |
 | L2 pipeline on a real temp dir | `src-tauri/core/src/{commit,atomic_write,load_campaign}.rs` with `ScriptedFs`/`StdFs` | operation order, rotation, receipt, every failure boundary, torn writes, fallback and restore |
 | L3 real process abort | `src-tauri/core/examples/probe.rs` driven from `tests/e2e/persistence/crash.e2e.test.ts` | a killed save leaves the old *or* the new complete file |
-| L4 TS unit | `tests/storage`, `tests/store`, `tests/domain`, `tests/ui` | adapter mapping, debounce/single-flight, INV-2 refusal before IPC, deletion inverses, recovery surfaces, chooser browsing |
+| L4 TS unit | `tests/storage`, `tests/store`, `tests/domain`, `tests/ui` | adapter mapping, debounce/single-flight, INV-2 refusal before IPC, deletion inverses, recovery surfaces, chooser browsing, last-opened Campaign resume |
 | L5 process E2E | `tests/e2e/persistence` | production adapter → real core binary → real disk → production loader |
 
 L2 runs on a **real** filesystem with a recording/failing wrapper, never an in-memory
@@ -176,7 +177,7 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | GA3 | the gate returns the inner receipt unchanged |
 | GA4 | eight threads leave a schema-valid live file equal to one input |
 
-### 4.7 TS adapter (`tests/storage/TauriStorageClient.test.ts`, `TauriStorageClient.attachAsset.test.ts`)
+### 4.7 TS adapter (`tests/storage/TauriStorageClient.test.ts`, `TauriStorageClient.attachAsset.test.ts`, `TauriStorageClient.chooser.test.ts`, `TauriStorageClient.lastCampaign.test.ts`)
 
 | ID | Case |
 |---|---|
@@ -199,6 +200,8 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | TA27 | invokes `home_dir` and returns the home path; malformed payloads become `Transport` |
 | TA28 | invokes `list_campaign_dir` with exactly `{ dir }` and maps folder entries |
 | TA29 | malformed folder entries become `Transport` and typed core rejections are preserved |
+| TA30 | invokes `last_campaign_dir` with no args and maps a remembered path or `null`; malformed payloads become `Transport` |
+| TA31 | invokes `remember_campaign_dir` with exactly `{ dir }` and preserves typed core rejections |
 
 ### 4.8 Autosave scheduler (`tests/store/autosaveScheduler.test.ts`)
 
@@ -398,6 +401,9 @@ bug would be silent instead of loud.
 | SS12 | a recovery decision keeps its observed lock in `status.lock` |
 | SS13 | a safe-mode decision keeps its observed lock in `status.lock` |
 | SS14 | an invalid decision keeps its observed lock in `status.lock` |
+| SS15 | a selected Campaign folder is remembered unless the load itself fails |
+| SS16 | a failed preference write does not fail opening the Campaign |
+| SS17 | `dismissFailedLoad` clears only a failed load surface |
 
 ### 4.20 Recovery surface (`tests/ui/RecoverySurface.test.tsx`)
 
@@ -582,3 +588,34 @@ validates, opens or writes a Campaign.
 | CD5 | symlinked folders are never offered (unix) |
 | CD6 | a symlinked `campaign.json` is not read or offered as a Campaign (unix) |
 | CD7 | case-only folder-name ties sort deterministically |
+
+### 4.29 Last opened Campaign memory (`core/src/last_campaign.rs`, `src/ui/useCampaignChooser.ts`)
+
+The app remembers the folder of the last opened Campaign in an advisory
+`last-campaign.json` file in the app config directory, written atomically by the Rust
+core. Startup opens that folder directly; a missing or malformed preference, or a
+remembered folder whose load fails, falls back to the home directory Campaign Chooser.
+Recovery, Safe Mode and load-stop outcomes remain on their recovery surface. Only
+non-failed load decisions are remembered; a failed preference write never fails an open.
+
+**Core (`core/src/last_campaign.rs`)**
+
+| ID | Case |
+|---|---|
+| LC1 | remembering a folder creates the settings directory and round-trips the path |
+| LC2 | a missing preference reads as `None` |
+| LC3 | malformed, wrong-shape or blank preferences read as `None` |
+| LC4 | remembering again replaces the previous folder and leaves no tmp file |
+| LC5 | a blank folder is rejected without overwriting the previous record |
+| LC6 | a settings path that is not a folder fails as `IoFailure` |
+
+**UI and App (`tests/ui/OpenCampaignPanel.test.tsx`, `tests/ui/AppRememberedCampaign.test.tsx`)**
+
+| ID | Case |
+|---|---|
+| RM1 | opens the remembered Campaign directly without browsing the home folder |
+| RM2 | starts at the home folder when no Campaign is remembered |
+| RM3 | falls back to the home chooser when the remembered Campaign cannot be opened |
+| RM4 | keeps a remembered Campaign on its recovery surface instead of browsing home |
+| RM5 | falls back to the home chooser when reading the remembered preference fails |
+| RM6 | App opens a remembered Campaign on launch and remembers a newly chosen one for the next launch |

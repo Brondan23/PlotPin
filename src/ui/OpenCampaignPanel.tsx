@@ -24,13 +24,16 @@ import { useCampaignChooser } from './useCampaignChooser.js';
 export function OpenCampaignPanel({
   storage,
   showHeading = true,
+  resumeRemembered = false,
   onHydrated,
 }: {
   readonly storage: SessionStorage;
   readonly showHeading?: boolean;
+  /** Startup welcome: open the last remembered Campaign before browsing home. */
+  readonly resumeRemembered?: boolean;
   readonly onHydrated?: () => void;
 }): ReactElement {
-  const chooser = useCampaignChooser(storage, onHydrated);
+  const chooser = useCampaignChooser(storage, { onHydrated, resumeRemembered });
   const { currentDir, entries, browsing, browseError, openingDir, openError } = chooser;
   const busy = openingDir !== null;
   const parent = currentDir === null ? null : parentDirectory(currentDir);
@@ -105,7 +108,11 @@ export function OpenCampaignPanel({
         </div>
       ) : browsing ? (
         <p className="chooser-status" aria-live="polite">
-          Reading folder…
+          {resumeRemembered ? 'Checking your last Campaign…' : 'Reading folder…'}
+        </p>
+      ) : openingDir !== null && currentDir === null ? (
+        <p className="chooser-status" aria-live="polite">
+          Opening your last Campaign…
         </p>
       ) : currentDir !== null ? (
         <CampaignChooserListing

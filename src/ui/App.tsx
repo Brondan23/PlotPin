@@ -466,7 +466,7 @@ export function App({
 
           {!hasCampaign ? (
             <aside className="inspector inspector-welcome" aria-label="Inspector">
-              <OpenCampaignPanel storage={storage} />
+              <OpenCampaignPanel storage={storage} resumeRemembered />
             </aside>
           ) : !inspectorCollapsed ? (
             <aside className="inspector" aria-label="Inspector">

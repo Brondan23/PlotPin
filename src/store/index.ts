@@ -123,8 +123,17 @@ function createPanelIdentity(): PanelIdentity {
 
 /** Session actions. UI components call these; they never set state directly. */
 export interface SessionActions {
-  /** Load a Campaign folder from disk. Returns the decision for callers/tests. */
+  /**
+   * Load a Campaign folder from disk. Returns the decision for callers/tests.
+   * Any decision other than `failed` remembers `dir` as the last opened Campaign.
+   */
   openCampaign(dir: string, storage: StorageClient): Promise<CampaignLoadDecision['kind']>;
+  /**
+   * Return from a failed load (nothing was hydrated) to the welcome state.
+   * Used when startup cannot open the remembered Campaign and falls back to the
+   * Campaign Chooser; recovery decisions are left untouched.
+   */
+  dismissFailedLoad(): void;
   /** Restore the offered backup, then reload. */
   restoreBackup(storage: StorageClient): Promise<'restored' | 'failed' | 'no-recovery'>;
   /** Retry the load for the folder currently on a recovery surface. */
@@ -315,6 +324,15 @@ function recoveryDir(state: AppState): string | null {
   return state.status.recovery.kind === 'none' ? null : state.status.recovery.dir;
 }
 
+/** Preference storage is advisory: failing to remember must never fail an open. */
+async function rememberOpenedCampaign(dir: string, storage: StorageClient): Promise<void> {
+  try {
+    await storage.rememberCampaignDir(dir);
+  } catch {
+    // The Campaign stays open; the next successful open retries the preference.
+  }
+}
+
 /** Only a Pin of the hydrated Campaign can be selected; an unknown id is ignored. */
 function markerExists(campaign: CampaignDoc | null, pinId: Uuid): boolean {
   return campaign !== null && campaign.markers.some((marker) => marker.id === pinId);
@@ -346,7 +364,16 @@ export const useAppStore = create<AppState>((set, get) => ({
   async openCampaign(dir, storage) {
     const decision = await loadCampaign(dir, storage);
     set((state) => stateForLoadDecision(state, decision));
+    if (decision.kind !== 'failed') await rememberOpenedCampaign(dir, storage);
     return decision.kind;
+  },
+
+  dismissFailedLoad() {
+    set((state) =>
+      state.status.recovery.kind === 'failed'
+        ? { status: { ...state.status, recovery: { kind: 'none' } } }
+        : {},
+    );
   },
 
   async restoreBackup(storage) {
