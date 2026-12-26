@@ -46,8 +46,8 @@ pub fn read_last_campaign(settings_dir: &Path) -> Result<Option<String>, CoreErr
 
 /// Atomically remember `campaign_dir` as the last opened Campaign folder.
 ///
-/// The folder must exist and be a directory before it is remembered: the IPC
-/// boundary validates `dir` the same way the Campaign load pipeline does.
+/// The folder must exist and be a directory before it is remembered, matching the
+/// IPC boundary's validation of `dir` and the Campaign load pipeline.
 pub fn remember_last_campaign(settings_dir: &Path, campaign_dir: &str) -> Result<(), CoreError> {
     if campaign_dir.trim().is_empty() || !Path::new(campaign_dir).is_dir() {
         return Err(CoreError::invalid_path(format!(

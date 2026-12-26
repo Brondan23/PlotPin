@@ -1,16 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAppStore, type CampaignDirEntry, type SessionStorage } from '../store/index.js';
+import {
+  useAppStore,
+  type CampaignDirEntry,
+  type CampaignLoadKind,
+  type SessionStorage,
+} from '../store/index.js';
 
 const SAVE_BEFORE_SWITCH_FAILED =
   'PlotPin could not save your current Campaign before switching. Your edits are still open here — check the Campaign folder and try again.';
 
-type CampaignOpenOutcome =
-  | 'hydrated'
-  | 'recoverable'
-  | 'safeMode'
-  | 'invalid'
-  | 'failed'
-  | 'blocked';
+/** `null` means the open was not attempted (already opening or an unsaved switch was blocked). */
+type CampaignOpenOutcome = CampaignLoadKind | null;
 
 function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
@@ -29,8 +29,8 @@ interface ResumeContext {
   readonly storage: SessionStorage;
   readonly isCurrent: () => boolean;
   readonly openCampaign: (dir: string) => Promise<CampaignOpenOutcome>;
-  readonly browseHome: () => Promise<void>;
-  readonly markOpening: () => void;
+  readonly browse: (dir: string | null) => Promise<void>;
+  readonly showOpeningStatus: () => void;
 }
 
 /**
@@ -42,21 +42,21 @@ async function resumeRememberedCampaign({
   storage,
   isCurrent,
   openCampaign,
-  browseHome,
-  markOpening,
+  browse,
+  showOpeningStatus,
 }: ResumeContext): Promise<void> {
   const remembered = await readRememberedCampaign(storage);
   if (!isCurrent()) return;
   if (remembered === null) {
-    await browseHome();
+    await browse(null);
     return;
   }
-  markOpening();
+  showOpeningStatus();
   const outcome = await openCampaign(remembered);
   if (!isCurrent()) return;
-  if (outcome !== 'failed' && outcome !== 'blocked') return;
+  if (outcome !== 'failed') return;
   useAppStore.getState().dismissFailedLoad();
-  await browseHome();
+  await browse(null);
 }
 
 export interface CampaignChooserOptions {
@@ -139,7 +139,7 @@ export function useCampaignChooser(
 
   const runOpenCampaign = useCallback(
     async (dir: string): Promise<CampaignOpenOutcome> => {
-      if (openingDirRef.current !== null) return 'blocked';
+      if (openingDirRef.current !== null) return null;
       openingDirRef.current = dir;
       setOpeningDir(dir);
       setOpenError(null);
@@ -151,7 +151,7 @@ export function useCampaignChooser(
           const saved = await store.flushAutosave();
           if (!saved) {
             setOpenError(SAVE_BEFORE_SWITCH_FAILED);
-            return 'blocked';
+            return null;
           }
         }
         const kind = await useAppStore.getState().openCampaign(dir, storage);
@@ -181,8 +181,8 @@ export function useCampaignChooser(
           storage,
           isCurrent,
           openCampaign: runOpenCampaign,
-          browseHome: () => browse(null),
-          markOpening: () => {
+          browse,
+          showOpeningStatus: () => {
             setBrowsing(false);
           },
         })

@@ -42,6 +42,9 @@ import { createCampaignSaver } from './campaignSaver.js';
  * load never synthesizes an empty Campaign over existing files (Tech Spec §4.3).
  */
 
+/** Outcome kind returned by `openCampaign`, derived from the loader decision. */
+export type CampaignLoadKind = CampaignLoadDecision['kind'];
+
 export interface LookupState {
   open: boolean;
   query: string;
@@ -127,7 +130,7 @@ export interface SessionActions {
    * Load a Campaign folder from disk. Returns the decision for callers/tests.
    * Any decision other than `failed` remembers `dir` as the last opened Campaign.
    */
-  openCampaign(dir: string, storage: StorageClient): Promise<CampaignLoadDecision['kind']>;
+  openCampaign(dir: string, storage: StorageClient): Promise<CampaignLoadKind>;
   /**
    * Return from a failed load (nothing was hydrated) to the welcome state.
    * Used when startup cannot open the remembered Campaign and falls back to the
