@@ -250,7 +250,10 @@ resolves the shell's user-home folder through `dirs`; `listCampaignDir` calls
 `campaign.json` as Campaign candidates, and attaches `meta.name` when that file
 parses. The scan never validates, opens or writes a Campaign: clicking a candidate
 still goes through `store.openCampaign` and the normal load/recovery pipeline (with
-the flush-before-switch guard for an already-open Campaign).
+the flush-before-switch guard for an already-open Campaign). Browsing is same-volume
+and non-hidden: hidden dot-folders and symlinks are skipped, and on Windows Up stops
+at the home drive's root, so a Campaign on another drive is not offered until a
+drive picker exists.
 
 ```typescript
 // viewport/RasterSource.ts — the ONLY raster abstraction (R1.4 swap point)

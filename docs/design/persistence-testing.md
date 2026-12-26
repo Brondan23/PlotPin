@@ -42,6 +42,10 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 - **Windows/macOS runtime evidence.** The code paths are portable and the `cfg(windows)`
   branch is compile-checked, but the suite executes on Linux. Runtime evidence on the
   other platforms belongs to the packaging matrix (pp-00037).
+- **Campaign Chooser reachability.** The read-only scan skips hidden dot-folders and
+  symlinks, and navigation stops at the home volume's root, so a Campaign on another
+  Windows drive cannot be opened from the chooser yet. A typed-path fallback or drive
+  picker is future work.
 - **The crash matrix is a fixed boundary set, not a property sweep.** PE11 aborts before
   each of the eight filesystem operations. A torn tmp write is covered by simulation
   (FM3/FM11); a torn `.bak` copy is not injectable and is not exercised anywhere — see
