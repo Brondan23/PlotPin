@@ -1128,7 +1128,7 @@ textarea:focus-visible,
 .inspector-pin-edit-btn:focus-visible,
 .inspector-pin-name-action:hover:not(:disabled),
 .inspector-pin-name-action:focus-visible {
-  background: rgba(109, 74, 255, 0.16);
+  background: var(--accent-soft);
   border-color: var(--accent-line);
   color: #ffffff;
 }
@@ -1152,7 +1152,7 @@ textarea:focus-visible,
   font-weight: 600;
   letter-spacing: 0.02em;
   outline: none;
-  box-shadow: 0 0 0 3px rgba(109, 74, 255, 0.16);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .pin-details-line {

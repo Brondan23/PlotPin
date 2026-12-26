@@ -59,33 +59,33 @@ function mapNameFor(campaign: CampaignDoc | null, mapId: string): string {
 /** The selected Pin's title with an inline rename editor opened by its edit button. */
 function PinTitle({ pin }: { readonly pin: Marker }): ReactElement {
   const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(pin.name);
-  const trimmed = draft.trim();
+  const [draftName, setDraftName] = useState(pin.name);
+  const trimmedName = draftName.trim();
 
   useEffect(() => {
     setEditing(false);
-    setDraft(pin.name);
+    setDraftName(pin.name);
   }, [pin.id, pin.name]);
 
   const startEditing = (): void => {
-    setDraft(pin.name);
+    setDraftName(pin.name);
     setEditing(true);
   };
 
   const commit = (): void => {
-    if (trimmed === '') return;
-    if (trimmed !== pin.name) {
+    if (trimmedName === '') return;
+    if (trimmedName !== pin.name) {
       useAppStore.getState().dispatch({
         type: 'updatePin',
         pinId: pin.id,
-        patch: { name: trimmed },
+        patch: { name: trimmedName },
       });
     }
     setEditing(false);
   };
 
   const cancel = (): void => {
-    setDraft(pin.name);
+    setDraftName(pin.name);
     setEditing(false);
   };
 
@@ -109,13 +109,13 @@ function PinTitle({ pin }: { readonly pin: Marker }): ReactElement {
           type="text"
           className="inspector-pin-name-input"
           aria-label="Pin name"
-          value={draft}
+          value={draftName}
           autoFocus
           onFocus={(event) => {
             event.currentTarget.select();
           }}
           onChange={(event) => {
-            setDraft(event.target.value);
+            setDraftName(event.target.value);
           }}
           onKeyDown={onInputKeyDown}
         />
@@ -124,7 +124,7 @@ function PinTitle({ pin }: { readonly pin: Marker }): ReactElement {
           className="inspector-pin-name-action"
           aria-label="Save Pin name"
           title="Save Pin name"
-          disabled={trimmed === ''}
+          disabled={trimmedName === ''}
           onClick={commit}
         >
           <IconCheck size={13} />
