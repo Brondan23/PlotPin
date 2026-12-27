@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /**
- * Note editor acceptance cases PN1–PN14 (pp-00021).
+ * Note editor acceptance cases PN1–PN16 (pp-00021).
  *
  * Drives the real App shell from the Pin menu into the note workspace: local
  * drafts committed by Save note into the unified dirty state and autosave,
  * cancel/discard behavior, read-only view, row-local open/close toggle,
- * sanitized preview, asset attach through the Storage Seam, Pin↔note binding
- * and confirm-gated deletion (INV-4).
+ * sanitized preview, staged image attach through the Storage Seam on Save,
+ * Pin↔note binding and confirm-gated deletion (INV-4).
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -214,23 +214,20 @@ describe('Note editor', () => {
     const panelsBefore = useAppStore.getState().campaign?.panels.length ?? 0;
 
     storage.queueAttach({ path: attachedPath });
-    storage.queueAsset({ mediaType: 'image/png', bytes: PNG_BYTES });
     const file = new File([PNG_BYTES], 'map.png', { type: 'image/png' });
     fireEvent.change(screen.getByLabelText('Attach image'), { target: { files: [file] } });
 
     await waitFor(() => {
-      expect(screen.getByLabelText('Note body')).toHaveProperty(
-        'value',
-        `![map](${attachedPath})`,
+      expect(screen.getByLabelText<HTMLTextAreaElement>('Note body').value).toMatch(
+        /^!\[map\]\(assets\/staged-\d+\.png\)$/,
       );
     });
-    // The asset copy happens, but the note stays a draft until Save note.
+    // Staging is local only: no asset copy, no Campaign command, no autosave.
+    expect(storage.attachCalls).toHaveLength(0);
+    expect(storage.assetCalls).toHaveLength(0);
     expect(useAppStore.getState().campaign?.panels.length).toBe(panelsBefore);
     expect(useAppStore.getState().status.dirty).toBe(false);
     expect(useAppStore.getState().undo.past).toHaveLength(0);
-    expect(storage.attachCalls).toEqual([
-      { dir: DIR, fileName: 'map.png', dataBase64: PNG_BASE64 },
-    ]);
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     await waitFor(() => {
@@ -238,14 +235,23 @@ describe('Note editor', () => {
         `data:image/png;base64,${PNG_BASE64}`,
       );
     });
-    expect(storage.assetCalls).toEqual([{ dir: DIR, path: attachedPath }]);
+    expect(storage.attachCalls).toHaveLength(0);
+    expect(storage.assetCalls).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await waitFor(() => {
+      expect(latestPanel()?.title).toBe('Untitled Note');
+    });
+
     const created = must(latestPanel(), 'new note');
     expect(created.assetPaths).toEqual([attachedPath]);
     expect(created.bodyMarkdown).toBe(`![map](${attachedPath})`);
+    expect(storage.attachCalls).toEqual([
+      { dir: DIR, fileName: 'map.png', dataBase64: PNG_BASE64 },
+    ]);
     // One command created the note with both its body reference and assetPaths.
     expect(useAppStore.getState().undo.past).toHaveLength(1);
+    expect(useAppStore.getState().status.dirty).toBe(true);
   });
 
   it('PN5 a rejected attachment shows an alert and leaves the new note draft untouched', async () => {
@@ -260,13 +266,89 @@ describe('Note editor', () => {
     fireEvent.change(screen.getByLabelText('Attach image'), { target: { files: [file] } });
 
     await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('Note body').value).toMatch(
+        /assets\/staged-\d+\.png/,
+      );
+    });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(storage.attachCalls).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('unsupported asset type');
     });
+    expect(storage.attachCalls).toEqual([
+      { dir: DIR, fileName: 'map.gif', dataBase64: PNG_BASE64 },
+    ]);
     expect(screen.getByLabelText('Note title')).toHaveProperty('value', 'Untitled Note');
-    expect(screen.getByLabelText('Note body')).toHaveProperty('value', '');
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Note body').value).toBe('');
+    expect(screen.getByRole('button', { name: 'Save note' })).toHaveProperty('disabled', false);
     expect(useAppStore.getState().campaign?.panels.length).toBe(panelsBefore);
     expect(useAppStore.getState().status.dirty).toBe(false);
     expect(useAppStore.getState().undo.past).toHaveLength(0);
+  });
+
+  it('PN16 a failed staged image preserves earlier copies and retries only remaining images', async () => {
+    const storage = createInMemoryStorageClient();
+    const firstPath = 'assets/first-111111111111.png';
+    const thirdPath = 'assets/third-333333333333.png';
+    const { fake } = renderCampaign(storage);
+    openNotes(fake);
+    fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
+    const panelsBefore = useAppStore.getState().campaign?.panels.length ?? 0;
+
+    const pick = (name: string, type: string): void => {
+      const file = new File([PNG_BYTES], name, { type });
+      fireEvent.change(screen.getByLabelText('Attach image'), { target: { files: [file] } });
+    };
+    pick('first.png', 'image/png');
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('Note body').value).toContain(
+        'assets/staged-1.png',
+      );
+    });
+    pick('broken.gif', 'image/gif');
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('Note body').value).toContain(
+        'assets/staged-2.png',
+      );
+    });
+    pick('third.png', 'image/png');
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('Note body').value).toContain(
+        'assets/staged-3.png',
+      );
+    });
+
+    storage.queueAttach({ path: firstPath });
+    storage.queueAttach({ kind: 'InvalidPath', detail: 'unsupported asset type: broken.gif' });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await waitFor(() => {
+      expect(screen.getByRole('alert').textContent).toContain('unsupported asset type');
+    });
+
+    expect(storage.attachCalls).toHaveLength(2);
+    expect(screen.getByLabelText<HTMLTextAreaElement>('Note body').value).toBe(
+      `![first](${firstPath})\n\n![third](assets/staged-3.png)`,
+    );
+    expect(useAppStore.getState().campaign?.panels.length).toBe(panelsBefore);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(useAppStore.getState().undo.past).toHaveLength(0);
+
+    storage.queueAttach({ path: thirdPath });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    await waitFor(() => {
+      expect(latestPanel()?.title).toBe('Untitled Note');
+    });
+
+    const created = must(latestPanel(), 'new note');
+    expect(storage.attachCalls.map((call) => call.fileName)).toEqual([
+      'first.png',
+      'broken.gif',
+      'third.png',
+    ]);
+    expect(created.assetPaths).toEqual([firstPath, thirdPath]);
+    expect(created.bodyMarkdown).toBe(`![first](${firstPath})\n\n![third](${thirdPath})`);
   });
 
   it('PN6 attaches an existing note to the Pin and detaches it through undoable commands', () => {
@@ -493,6 +575,31 @@ describe('Note editor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(screen.queryByLabelText('Note title')).toBeNull();
+    expect(useAppStore.getState().campaign?.panels.length).toBe(panelsBefore);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(useAppStore.getState().undo.past).toHaveLength(0);
+  });
+
+  it('PN15 discarding a note draft with a staged image writes no asset', async () => {
+    const storage = createInMemoryStorageClient();
+    const { fake } = renderCampaign(storage);
+    openNotes(fake);
+    const panelsBefore = useAppStore.getState().campaign?.panels.length ?? 0;
+
+    fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
+    const file = new File([PNG_BYTES], 'map.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Attach image'), { target: { files: [file] } });
+    await waitFor(() => {
+      expect(screen.getByLabelText<HTMLTextAreaElement>('Note body').value).toMatch(
+        /assets\/staged-\d+\.png/,
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByLabelText('Note title')).toBeNull();
+    expect(storage.attachCalls).toHaveLength(0);
+    expect(storage.assetCalls).toHaveLength(0);
     expect(useAppStore.getState().campaign?.panels.length).toBe(panelsBefore);
     expect(useAppStore.getState().status.dirty).toBe(false);
     expect(useAppStore.getState().undo.past).toHaveLength(0);

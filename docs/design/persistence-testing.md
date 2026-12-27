@@ -503,8 +503,9 @@ repo's E2E tier is process-level Vitest.
 ### 4.27 Panel editor and asset handling (pp-00021)
 
 Panels join the unified command, undo, deletion-session and autosave pipeline. New
-and edited notes stay local drafts until `Save note` submits one command; typing never
-dirties the Campaign. The panel renderer is a security boundary: CommonMark subset
+and edited notes, including picked images, stay local drafts until `Save note` copies
+staged images and submits one command; typing or picking never dirties the Campaign
+or writes to `assets/`. The panel renderer is a security boundary: CommonMark subset
 only, raw HTML dropped,
 DOMPurify allowlist plus a link/image policy pass, and images restricted to declared
 `assets/` paths whose bytes resolve through the Storage Seam.
@@ -572,6 +573,8 @@ DOMPurify allowlist plus a link/image policy pass, and images restricted to decl
 | PN12 | opens a note directly under the Notes-list entry that was clicked |
 | PN13 | keeps existing note edits as a draft until Save note commits and autosaves |
 | PN14 | cancels a new note draft without creating a note |
+| PN15 | discarding a note draft with a staged image writes no asset |
+| PN16 | a failed staged image preserves earlier copies and retries only remaining images |
 
 **Projection boundary** (`tests/ui/panels/panelProjectionBoundary.test.tsx`)
 

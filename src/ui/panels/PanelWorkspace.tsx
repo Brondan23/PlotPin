@@ -17,7 +17,7 @@ import {
   type Uuid,
 } from '../../store/index.js';
 import { PanelDeleteDialog } from './PanelDeleteDialog.js';
-import { NEW_NOTE_TITLE, PanelEditor } from './PanelEditor.js';
+import { PanelEditor } from './PanelEditor.js';
 import { PanelReader } from './PanelReader.js';
 import { usePanelDelete } from './usePanelDelete.js';
 
@@ -26,6 +26,13 @@ const NO_PANELS: readonly Panel[] = [];
 type OpenPanelState =
   | { readonly kind: 'panel'; readonly panelId: Uuid; readonly editing: boolean }
   | { readonly kind: 'new' };
+
+function openPanelFor(
+  state: OpenPanelState | null,
+  panelId: Uuid,
+): Extract<OpenPanelState, { readonly kind: 'panel' }> | null {
+  return state?.kind === 'panel' && state.panelId === panelId ? state : null;
+}
 
 export interface OpenPanelRequest {
   readonly panelId: Uuid;
@@ -74,6 +81,8 @@ export function PanelWorkspace({
 
   useEffect(() => {
     if (openPanelRequest === null) return;
+    // Consume each request once: saving a new Note changes pin.panelIds and
+    // must not replay the request over the note that was just saved.
     if (handledOpenRequestRef.current === openPanelRequest.token) return;
     if (!pin.panelIds.includes(openPanelRequest.panelId)) return;
     handledOpenRequestRef.current = openPanelRequest.token;
@@ -88,18 +97,12 @@ export function PanelWorkspace({
 
   const detach = (panelId: Uuid): void => {
     useAppStore.getState().dispatch({ type: 'detachPanelFromPin', pinId: pin.id, panelId });
-    if (openPanelState?.kind === 'panel' && openPanelState.panelId === panelId) {
-      setOpenPanelState(null);
-    }
+    if (openPanelFor(openPanelState, panelId) !== null) setOpenPanelState(null);
   };
 
   const confirmDelete = (): void => {
     const panelId = confirmPanelDelete();
-    if (
-      panelId !== null &&
-      openPanelState?.kind === 'panel' &&
-      openPanelState.panelId === panelId
-    ) {
+    if (panelId !== null && openPanelFor(openPanelState, panelId) !== null) {
       setOpenPanelState(null);
     }
   };
@@ -126,10 +129,7 @@ export function PanelWorkspace({
       ) : (
         <ul className="panel-list">
           {attached.map((panel) => {
-            const openForPanel =
-              openPanelState?.kind === 'panel' && openPanelState.panelId === panel.id
-                ? openPanelState
-                : null;
+            const openForPanel = openPanelFor(openPanelState, panel.id);
             const isOpen = openForPanel !== null;
             const isEditing = openForPanel?.editing === true;
             const toggleLabel = isOpen ? 'Close' : 'Open';
@@ -198,7 +198,7 @@ export function PanelWorkspace({
           {openPanelState?.kind === 'new' ? (
             <li className="panel-list-item">
               <div className="panel-list-row">
-                <span className="panel-list-title">{NEW_NOTE_TITLE}</span>
+                <span className="panel-list-title">New note</span>
               </div>
               <div className="panel-open-region">
                 <PanelEditor

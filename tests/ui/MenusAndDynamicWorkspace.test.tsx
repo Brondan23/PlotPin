@@ -335,7 +335,7 @@ describe('Quick Lookup command palette (Ctrl+K)', () => {
     ).toContain(attachedPanel.id);
   });
 
-  it('opens a Note directly inside the owning Pin Inspector when selected from Quick Lookup', () => {
+  it('opens a Note inside the owning Pin Inspector from Quick Lookup and saves edited and new notes', () => {
     renderWorkspace();
     const attachedPanel = must(
       F0.panels.find((panel) => FIRST_PIN.panelIds.includes(panel.id)),

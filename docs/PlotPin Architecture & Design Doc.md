@@ -244,12 +244,12 @@ load, never on the frame path. The Viewport Seam receives the bytes through an
 injected reader port, so `ui/` never imports image-loading code and `viewport/` never
 imports `storage/`.
 
-`attachAsset` is the write half for panel images (pp-00021). The panel editor hands
-the picked file's bytes and source name to `plotpin_core::attach_asset`; the core
-proves the media type from the extension and signature, sanitizes the name to a safe
-stem, requires `assets/` to resolve inside the canonical Campaign folder, and commits
-the bytes through the same tmp → fsync → rename → fsync-dir sequence as the Campaign
-document. The target name carries a short random id so an existing asset is never
+`attachAsset` is the write half for panel images (pp-00021). The panel editor stages
+the picked file locally and, on Save note, hands its bytes and source name to
+`plotpin_core::attach_asset`; the core proves the media type from the extension and
+signature, sanitizes the name to a safe stem, requires `assets/` to resolve inside
+the canonical Campaign folder, and commits the bytes through the same
+tmp → fsync → rename → fsync-dir sequence as the Campaign document. The target name carries a short random id so an existing asset is never
 overwritten, and the returned path is always relative (`assets/<stem>-<id>.<ext>`),
 so moving the Campaign folder keeps attachments working. The editor reaches it
 through the store's `PanelAssetPort`, keeping `ui/` off `storage/` and off the
@@ -497,13 +497,12 @@ for the seam interface detail.
 ### 5.8 Panel editor & markdown pipeline
 
 ```
-title / bodyMarkdown ⇄ local PanelEditor draft (typing dispatches no command)
-Save note → one `addPanel` (new, attached to the Pin) or `updatePanel` (existing) command
+title / body / picked images ⇄ local PanelEditor draft (no command, no write)
+attach image → staged locally with a preview data URL
+Save note → PanelAssetPort → StorageClient.attachAsset → Rust `attach_asset` for staged images
+          → one `addPanel` (new, attached to the Pin) or `updatePanel` (existing) command
           → dirty state, inverse on the undo stack, 2 s autosave
-Cancel or closing the editor discards the draft
-attach image → PanelAssetPort → StorageClient.attachAsset → Rust `attach_asset`
-             → local draft appends the markdown reference and assetPaths entry;
-               Save note commits both in that same command
+Cancel or closing discards the draft and staged images (nothing written to the folder)
 preview ← marked.parse(body, gfm: false, raw HTML dropped) → DOMPurify tag/attr allowlist
         → policy pass (links, declared `assets/` images) → scoped CSS
 ```
