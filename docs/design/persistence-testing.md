@@ -502,8 +502,10 @@ repo's E2E tier is process-level Vitest.
 
 ### 4.27 Panel editor and asset handling (pp-00021)
 
-Panels join the unified command, undo, deletion-session and autosave pipeline. The
-panel renderer is a security boundary: CommonMark subset only, raw HTML dropped,
+Panels join the unified command, undo, deletion-session and autosave pipeline. New
+and edited notes stay local drafts until `Save note` submits one command; typing never
+dirties the Campaign. The panel renderer is a security boundary: CommonMark subset
+only, raw HTML dropped,
 DOMPurify allowlist plus a link/image policy pass, and images restricted to declared
 `assets/` paths whose bytes resolve through the Storage Seam.
 
@@ -556,18 +558,20 @@ DOMPurify allowlist plus a link/image policy pass, and images restricted to decl
 
 | ID | Case |
 |---|---|
-| PN1 | opens panels from the Pin menu, creates a panel, coalesces edits and autosaves |
-| PN2 | closing the editor flushes a pending edit immediately |
+| PN1 | opens notes from the Pin menu, creates a new note draft and saves it into the autosave pipeline |
+| PN2 | closing the editor discards a pending edit without dirtying the Campaign |
 | PN3 | preview renders sanitized CommonMark from the live draft |
-| PN4 | attaching an image copies it through storage and references the asset in the panel |
-| PN5 | a rejected attachment shows an alert and leaves the panel untouched |
-| PN6 | attaches an existing panel to the Pin and detaches it through undoable commands |
-| PN7 | panel deletion is confirm-gated, cascades `panelIds` and undoes exactly |
-| PN8 | deletes a panel directly from the Pin's Notes list after confirmation and restores it on undo |
-| PN9 | deletes a panel directly from Quick Lookup after confirmation, keeps the palette open and restores it on undo |
-| PN10 | opens an attached Note read-only and switches to the existing editor via its Edit button |
-| PN11 | toggles an attached Note between Open and Close in the Notes list without footer buttons |
-| PN12 | opens a Note directly under the Notes-list entry that was clicked |
+| PN4 | attaching an image stages its reference in the draft and saves it with the note |
+| PN5 | a rejected attachment shows an alert and leaves the new note draft untouched |
+| PN6 | attaches an existing note to the Pin and detaches it through undoable commands |
+| PN7 | note deletion is confirm-gated, cascades panelIds and undoes exactly |
+| PN8 | deletes a note directly from the Pin Notes list after confirmation |
+| PN9 | deletes a note directly from Quick Lookup after confirmation and leaves the palette open |
+| PN10 | opens an attached note read-only and switches to the existing editor via its Edit button |
+| PN11 | toggles an attached note between Open and Close in the Notes list without footer buttons |
+| PN12 | opens a note directly under the Notes-list entry that was clicked |
+| PN13 | keeps existing note edits as a draft until Save note commits and autosaves |
+| PN14 | cancels a new note draft without creating a note |
 
 **Projection boundary** (`tests/ui/panels/panelProjectionBoundary.test.tsx`)
 

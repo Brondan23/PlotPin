@@ -1,23 +1,26 @@
 /**
  * Note editor (pp-00021, Architecture Doc §5.8; panels in the document model).
  *
- * The textarea and title coalesce into one `updatePanel` command after 500 ms of
- * idle typing, flushed when the editor closes or unmounts. Every change therefore
- * enters the unified dirty state, undo stack and autosave pipeline. Preview
- * renders through the sanitized CommonMark renderer; attached images are read
- * through the PanelAssetPort, never from the WebView directly.
+ * The title and markdown body are a local draft: typing never dispatches a
+ * command. Save note submits one `addPanel` (new) or `updatePanel` (existing)
+ * command, so only then does the note enter the dirty state, undo stack and
+ * autosave pipeline — the same mechanism as the inline Pin title editor.
+ * Cancel or closing discards the draft. Preview renders through the sanitized
+ * CommonMark renderer; attached images are copied through the PanelAssetPort
+ * and referenced from the draft until Save note commits them.
  */
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
   useAppStore,
   type Panel,
   type PanelAssetPort,
   type PanelPatch,
+  type Uuid,
 } from '../../store/index.js';
 import { PanelBody } from './PanelBody.js';
 import { usePanelImages } from './usePanelImages.js';
 
-export const PANEL_EDIT_DEBOUNCE_MS = 500;
+export const NEW_NOTE_TITLE = 'Untitled Note';
 
 interface Draft {
   readonly title: string;
@@ -37,6 +40,10 @@ function draftOf(panel: Panel): Draft {
   };
 }
 
+function newNoteDraft(): Draft {
+  return { title: NEW_NOTE_TITLE, bodyMarkdown: '', assetPaths: [] };
+}
+
 function sameAssetPaths(left: readonly string[], right: readonly string[]): boolean {
   return left.length === right.length && left.every((path, index) => path === right[index]);
 }
@@ -53,10 +60,6 @@ function patchFor(candidate: Draft, baseline: Draft): PanelPatch | null {
   return Object.keys(patch).length === 0 ? null : patch;
 }
 
-function panelStillExists(panelId: string): boolean {
-  return useAppStore.getState().campaign?.panels.some((panel) => panel.id === panelId) ?? false;
-}
-
 function appendImageReference(body: string, fileName: string, path: string): string {
   const withoutExtension = fileName.replace(/\.[^.]+$/, '');
   const alt =
@@ -65,94 +68,68 @@ function appendImageReference(body: string, fileName: string, path: string): str
   return `${body}${separator}![${alt}](${path})`;
 }
 
+export interface PanelEditorProps {
+  /** Existing note being edited, or undefined while creating a new draft. */
+  readonly panel?: Panel;
+  readonly pinId: Uuid;
+  readonly assetPort: PanelAssetPort;
+  readonly onSaved: (panelId: Uuid) => void;
+  readonly onCancel: () => void;
+}
+
 export function PanelEditor({
   panel,
+  pinId,
   assetPort,
-}: {
-  readonly panel: Panel;
-  readonly assetPort: PanelAssetPort;
-}): ReactElement {
-  const [draft, setDraft] = useState<Draft>(() => draftOf(panel));
+  onSaved,
+  onCancel,
+}: PanelEditorProps): ReactElement {
+  const [draft, setDraft] = useState<Draft>(() =>
+    panel === undefined ? newNoteDraft() : draftOf(panel),
+  );
   const [mode, setMode] = useState<'edit' | 'preview'>('edit');
   const [error, setError] = useState<EditorError | null>(null);
 
-  const draftRef = useRef(draft);
-  draftRef.current = draft;
-  const baselineRef = useRef<Draft>(draftOf(panel));
-  const pendingRef = useRef<Draft | null>(null);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const flushRef = useRef<() => void>(() => undefined);
+  // Undo/redo or an external command can replace the saved panel revision.
+  // The draft follows the committed note, like the inline Pin title editor.
+  useEffect(() => {
+    if (panel === undefined) return;
+    setDraft(draftOf(panel));
+  }, [panel]);
 
-  /**
-   * Send the pending draft as one `updatePanel` command. Called by the debounce
-   * timer and when the editor unmounts so no edit is dropped.
-   */
-  const flushPending = (): void => {
-    if (timerRef.current !== null) {
-      clearTimeout(timerRef.current);
-      timerRef.current = null;
-    }
-    const pending = pendingRef.current;
-    pendingRef.current = null;
-    if (pending === null) return;
-
-    const baseline = baselineRef.current;
-    const patch = patchFor(pending, baseline);
-    if (patch === null) return;
-
-    baselineRef.current = {
-      title: patch.title ?? baseline.title,
-      bodyMarkdown: patch.bodyMarkdown ?? baseline.bodyMarkdown,
-      assetPaths: patch.assetPaths ?? baseline.assetPaths,
-    };
-    if (!panelStillExists(panel.id)) return;
+  const saveDraft = (): void => {
+    const title = draft.title.trim();
+    if (title.length === 0) return;
+    setError(null);
     try {
-      useAppStore.getState().dispatch({ type: 'updatePanel', panelId: panel.id, patch });
-    } catch (dispatchError) {
+      if (panel === undefined) {
+        const panelId = useAppStore.getState().addPanel(
+          {
+            title,
+            bodyMarkdown: draft.bodyMarkdown,
+            assetPaths: [...draft.assetPaths],
+          },
+          pinId,
+        );
+        if (panelId === null) {
+          setError({ message: 'Could not save the note.' });
+          return;
+        }
+        onSaved(panelId);
+        return;
+      }
+
+      const patch = patchFor(draft, draftOf(panel));
+      if (patch !== null) {
+        useAppStore.getState().dispatch({ type: 'updatePanel', panelId: panel.id, patch });
+      }
+      onSaved(panel.id);
+    } catch (saveError) {
       setError({
-        message:
-          dispatchError instanceof Error ? dispatchError.message : 'Could not save the note.',
+        message: saveError instanceof Error ? saveError.message : 'Could not save the note.',
       });
     }
   };
-  flushRef.current = flushPending;
-
-  const queue = (next: Draft): void => {
-    draftRef.current = next;
-    setDraft(next);
-    pendingRef.current = next;
-    if (timerRef.current !== null) clearTimeout(timerRef.current);
-    timerRef.current = setTimeout(() => {
-      timerRef.current = null;
-      flushRef.current();
-    }, PANEL_EDIT_DEBOUNCE_MS);
-  };
-
-  const commitNow = (next: Draft): void => {
-    draftRef.current = next;
-    setDraft(next);
-    pendingRef.current = next;
-    flushRef.current();
-  };
-
-  // Undo/redo or an external command can replace the panel revision. Sync the
-  // fields only when no local edit is waiting to be dispatched.
-  useEffect(() => {
-    if (pendingRef.current !== null) return;
-    const next = draftOf(panel);
-    baselineRef.current = next;
-    draftRef.current = next;
-    setDraft(next);
-  }, [panel]);
-
-  // Flushing on unmount covers closing the editor, switching panels and closing
-  // the Pin's workspace.
-  useEffect(
-    () => () => {
-      flushRef.current();
-    },
-    [],
-  );
 
   const images = usePanelImages(assetPort, draft.assetPaths);
   const resolveImageSrc = useCallback(
@@ -170,12 +147,11 @@ export function PanelEditor({
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const path = await assetPort.attachPanelAsset({ fileName: file.name, bytes });
-        const current = draftRef.current;
-        commitNow({
-          title: current.title,
+        setDraft((current) => ({
+          ...current,
           bodyMarkdown: appendImageReference(current.bodyMarkdown, file.name, path),
           assetPaths: [...current.assetPaths, path],
-        });
+        }));
       } catch (attachError) {
         setError({
           message:
@@ -186,8 +162,13 @@ export function PanelEditor({
     void attach();
   };
 
+  const trimmedTitle = draft.title.trim();
+
   return (
-    <section className="panel-editor" aria-label={`Edit ${panel.title}`}>
+    <section
+      className="panel-editor"
+      aria-label={panel === undefined ? 'New note' : `Edit ${panel.title}`}
+    >
       <label className="panel-editor-field">
         <span>Title</span>
         <input
@@ -195,15 +176,8 @@ export function PanelEditor({
           aria-label="Note title"
           value={draft.title}
           onChange={(event) => {
-            queue({ ...draftRef.current, title: event.target.value });
-          }}
-          onBlur={() => {
-            // A title cannot be blank (schema minLength 1): restore the last good one.
-            if (draftRef.current.title.trim().length === 0) {
-              const restored = { ...draftRef.current, title: baselineRef.current.title };
-              draftRef.current = restored;
-              setDraft(restored);
-            }
+            const value = event.target.value;
+            setDraft((current) => ({ ...current, title: value }));
           }}
         />
       </label>
@@ -231,20 +205,33 @@ export function PanelEditor({
             Preview
           </button>
         </div>
-        <label className="panel-attach">
-          <span>Attach image</span>
-          <input
-            className="visually-hidden"
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            aria-label="Attach image"
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file !== undefined) onPickImage(file);
-            }}
-          />
-        </label>
+        <div className="panel-editor-actions">
+          <label className="panel-attach">
+            <span>Attach image</span>
+            <input
+              className="visually-hidden"
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              aria-label="Attach image"
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file !== undefined) onPickImage(file);
+              }}
+            />
+          </label>
+          <button
+            type="button"
+            className="panel-action-button panel-save-button"
+            disabled={trimmedTitle.length === 0}
+            onClick={saveDraft}
+          >
+            Save note
+          </button>
+          <button type="button" className="panel-cancel-button" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
       </div>
 
       {error !== null ? (
@@ -262,7 +249,8 @@ export function PanelEditor({
             rows={12}
             value={draft.bodyMarkdown}
             onChange={(event) => {
-              queue({ ...draftRef.current, bodyMarkdown: event.target.value });
+              const value = event.target.value;
+              setDraft((current) => ({ ...current, bodyMarkdown: value }));
             }}
           />
         </label>

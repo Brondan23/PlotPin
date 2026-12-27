@@ -355,6 +355,14 @@ describe('Quick Lookup command palette (Ctrl+K)', () => {
     expect(screen.queryByLabelText('Note title')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
     expect(screen.getByLabelText('Note title')).toHaveProperty('value', attachedPanel.title);
+    fireEvent.change(screen.getByLabelText('Note title'), { target: { value: 'Edited from lookup' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    expect(screen.getByRole('region', { name: 'Read Edited from lookup' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
+    fireEvent.change(screen.getByLabelText('Note title'), { target: { value: 'Fresh note' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    expect(screen.getByRole('region', { name: 'Read Fresh note' })).toBeTruthy();
   });
 });
 

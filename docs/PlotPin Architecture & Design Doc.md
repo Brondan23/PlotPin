@@ -45,7 +45,7 @@ always-relevant design reads without them.
 | **A — Who owns the filesystem?** | **Rust core owns writes** (A1): Tauri commands implement the atomic pipeline; the TS `StorageClient` is the only door and carries bytes + paths only. Rejected: TS via `tauri-plugin-fs` (no fsync guarantee — INV-1 unverifiable) and hybrid split (two owners, races). | ADR-001 |
 | **B — Marker rendering** | **Canvas layer** (B2) with rbush hit-testing, one draw path from day one. Rejected: DOM/SVG markers (perf at F2) and WebGL/PixiJS (dependency weight). | ADR-002 |
 | **C — React ↔ Leaflet** | **Imperative bridge** (C2), one owning component via `ref`, zero React reconciliation in the frame path. Rejected: `react-leaflet` (reconciliation inside the hot path). | ADR-002 |
-| **D — Undo model** | **Command pattern with inverses** (D2), coalesced text edits (500 ms). Rejected: snapshot undo (memory/coarseness) and no-undo (violates INV-4). | store shape §5.5 |
+| **D — Undo model** | **Command pattern with inverses** (D2); note drafts commit as one command on Save. Rejected: snapshot undo (memory/coarseness) and no-undo (violates INV-4). | store shape §5.5 |
 
 Full tables and consequences: `docs/ADRs/ADR-001-storage-seam.md`,
 `docs/ADRs/ADR-002-viewport-seam.md`, and §5.5 below.
@@ -57,7 +57,7 @@ Full tables and consequences: `docs/ADRs/ADR-001-storage-seam.md`,
 1. **Two-process architecture:** WebView (UI + TS domain) ↔ Rust core (I/O, locking, atomic pipeline). Domain logic lives entirely in TypeScript; Rust is a dumb, thoroughly-tested pipe.
 2. **Canvas marker layer** with own hit-testing; one rendering path, spike-validated.
 3. **Imperative React↔Leaflet bridge**; zero React in the frame path.
-4. **Command-pattern undo** with property-tested inverses, coalesced text edits.
+4. **Command-pattern undo** with property-tested inverses; note drafts commit as one command on Save.
 5. Persisted storage = Rust-owned atomic pipeline; TS `StorageClient` is the only door (mockable in unit tests, real in integration tests).
 6. All authoring flows through **domain commands** — the single choke point where undo, dirty-tracking, and autosave scheduling attach.
 
@@ -497,17 +497,21 @@ for the seam interface detail.
 ### 5.8 Panel editor & markdown pipeline
 
 ```
-textarea / title ⇄ debounced(500 ms) coalesced `updatePanel` command (flushed on close/unmount)
+title / bodyMarkdown ⇄ local PanelEditor draft (typing dispatches no command)
+Save note → one `addPanel` (new, attached to the Pin) or `updatePanel` (existing) command
+          → dirty state, inverse on the undo stack, 2 s autosave
+Cancel or closing the editor discards the draft
 attach image → PanelAssetPort → StorageClient.attachAsset → Rust `attach_asset`
-             → one `updatePanel` appends the markdown reference and assetPaths entry
+             → local draft appends the markdown reference and assetPaths entry;
+               Save note commits both in that same command
 preview ← marked.parse(body, gfm: false, raw HTML dropped) → DOMPurify tag/attr allowlist
         → policy pass (links, declared `assets/` images) → scoped CSS
 ```
 
 - Allowlist: headings, em/strong, ul/ol/li, blockquote, code, pre, img (src must resolve into `assets/` — same containment check as Rust, enforced in TS too), links (internal `plotpin://entity/<uuid>` vs external http(s)).
 - Raw HTML is dropped at parse time and DOMPurify strips everything outside the tag/attribute allowlist. The policy pass keeps links only for http(s) and valid internal entity URIs (external links get `noopener noreferrer`), and keeps images only when their `src` is a declared `assetPaths` entry under `assets/` whose bytes resolve through `PanelAssetPort`; unresolved images are omitted. Output is deterministic for the same body and options.
-- Opening an attached Note shows a read-only `PanelReader` view — title plus sanitized rendered markdown and resolved images — with an Edit button that switches to the existing `PanelEditor`. Creating a new Note opens the editor directly. An open Note (read-only or editing) renders directly beneath its own Notes-list entry, not at the end of the list; while open, its list button reads Close and closes the view when clicked, and no footer buttons are shown under the Note.
-- Panel edits are ordinary domain commands (`addPanel`, `updatePanel`, `attachPanelToPin`, `detachPanelFromPin`), so dirty state, undo, deletion confirmation (INV-4) and the 2 s autosave share the Pin pipeline; there is no panel-only save path. Deletion is confirm-gated from each note row in the Pin's Notes list and each Note row in Quick Lookup.
+- Opening an attached Note shows a read-only `PanelReader` view — title plus sanitized rendered markdown and resolved images — with an Edit button that switches to the existing `PanelEditor`. Creating a new Note opens the editor directly. An open Note (read-only or editing) renders directly beneath its own Notes-list entry, not at the end of the list; while open, its list button reads Close and closes the view when clicked, and no footer buttons are shown under the Note. `Save note` commits the draft and returns to the read-only view; `Cancel` returns to the reader for an existing Note and closes a new draft. Closing the Note or switching away discards an unsaved draft.
+- New and existing Note edits stay local drafts until `Save note`; no keystroke dispatches a command, marks the Campaign dirty or arms autosave. Saving submits one ordinary domain command (`addPanel` for a new Note attached to the Pin, `updatePanel` for an existing Note), so dirty state, undo, deletion confirmation (INV-4) and the 2 s autosave share the Pin pipeline; there is no panel-only save path. Deletion is confirm-gated from each note row in the Pin's Notes list and each Note row in Quick Lookup.
 - `PanelBody` is a pure renderer of panel-shaped data. GM Mode feeds it from the Campaign document; Player Mode feeds it only panels present in `PlayerProjection`, so a GM-only or force-hidden panel is structurally absent from the player tree. No panel renderer reads the GM store.
 - Internal links render as clickable chips navigating to the entity — journal links are authored *inline* via `[[`-autocomplete; the resulting `journalLinks` entries are derived at save time (single source of truth: markdown text; `journalLinks` in JSON is the serialized projection). The chip navigation and `[[`-autocomplete affordances remain deferred beyond pp-00021; the sanitizer already admits the `plotpin://entity/<uuid>` scheme.
 

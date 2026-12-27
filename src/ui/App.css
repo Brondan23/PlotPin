@@ -2104,6 +2104,7 @@ textarea:focus-visible,
 .panel-action-button,
 .panel-list-action,
 .panel-mode-button,
+.panel-cancel-button,
 .panel-delete-button {
   padding: 5px 9px;
   background: rgb(var(--leather-rgb) / 0.5);
@@ -2313,6 +2314,24 @@ textarea:focus-visible,
   background: rgba(18, 13, 11, 0.4);
   border: 1px solid var(--line-subtle);
   border-radius: 7px;
+}
+
+.panel-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.panel-cancel-button {
+  background: transparent;
+  border-color: var(--line);
+  color: var(--text-muted);
+}
+
+.panel-cancel-button:hover {
+  background: var(--surface-raised);
+  color: var(--text-strong);
 }
 
 .panel-editor-mode .panel-mode-button {

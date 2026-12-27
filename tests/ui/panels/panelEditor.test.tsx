@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 /**
- * Note editor acceptance cases PN1–PN12 (pp-00021).
+ * Note editor acceptance cases PN1–PN14 (pp-00021).
  *
- * Drives the real App shell from the Pin menu into the note workspace: create
- * and edit with the 500 ms coalesced command, unified dirty state and autosave,
- * close-time flush, read-only view, row-local open/close toggle, sanitized preview,
- * asset attach through the Storage Seam, Pin↔note binding and confirm-gated
- * deletion (INV-4).
+ * Drives the real App shell from the Pin menu into the note workspace: local
+ * drafts committed by Save note into the unified dirty state and autosave,
+ * cancel/discard behavior, read-only view, row-local open/close toggle,
+ * sanitized preview, asset attach through the Storage Seam, Pin↔note binding
+ * and confirm-gated deletion (INV-4).
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -15,7 +15,6 @@ import { useAppStore, type Marker, type Panel } from '../../../src/store/index.j
 import * as mapSurface from '../../../src/viewport/leafletMapSurface.js';
 import type { RasterSource } from '../../../src/viewport/RasterSource.js';
 import { App } from '../../../src/ui/App.js';
-import { PANEL_EDIT_DEBOUNCE_MS } from '../../../src/ui/panels/PanelEditor.js';
 import { generateF0 } from '../../fixtures/generateF0.js';
 import { must } from '../../fixtures/shared.js';
 import { fakeMapSurface } from '../../support/fakeMapSurface.js';
@@ -87,7 +86,7 @@ afterEach(() => {
 });
 
 describe('Note editor', () => {
-  it('PN1 opens notes from the Pin menu, creates a note, coalesces edits and autosaves', async () => {
+  it('PN1 opens notes from the Pin menu, creates a new note draft and saves it into the autosave pipeline', async () => {
     vi.useFakeTimers();
     const { fake, storage } = renderCampaign();
 
@@ -98,32 +97,43 @@ describe('Note editor', () => {
     const newNote = workspace.getByRole('button', { name: 'New Note' });
     expect(document.activeElement).toBe(newNote);
 
+    const panelsBefore = useAppStore.getState().campaign?.panels.length ?? 0;
     fireEvent.click(newNote);
+
+    // The new note is a local draft: nothing enters the Campaign, undo or autosave.
+    expect(useAppStore.getState().campaign?.panels.length).toBe(panelsBefore);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(useAppStore.getState().undo.past).toHaveLength(0);
+    expect(screen.getByLabelText('Note title')).toHaveProperty('value', 'Untitled Note');
+
+    const title = screen.getByLabelText('Note title');
+    const body = screen.getByLabelText('Note body');
+    const save = screen.getByRole('button', { name: 'Save note' });
+    fireEvent.change(title, { target: { value: '   ' } });
+    expect(save).toHaveProperty('disabled', true);
+    fireEvent.change(title, { target: { value: '  Bandit Ambush  ' } });
+    expect(save).toHaveProperty('disabled', false);
+    fireEvent.change(body, { target: { value: '## Ambush\n\n**Six** bandits.' } });
+
+    act(() => {
+      vi.advanceTimersByTime(2000);
+    });
+    expect(useAppStore.getState().campaign?.panels.length).toBe(panelsBefore);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(useAppStore.getState().undo.past).toHaveLength(0);
+    expect(storage.calls).toHaveLength(0);
+
+    fireEvent.click(save);
+
     const created = must(latestPanel(), 'new note');
-    expect(created.title).toBe('Untitled Note');
+    expect(created.title).toBe('Bandit Ambush');
+    expect(created.bodyMarkdown).toBe('## Ambush\n\n**Six** bandits.');
     expect('playerVisible' in created).toBe(false);
     expect(must(pinById(PIN.id), 'Pin').panelIds).toContain(created.id);
     expect(useAppStore.getState().status.dirty).toBe(true);
     expect(useAppStore.getState().undo.past).toHaveLength(1);
-
-    const title = screen.getByLabelText('Note title');
-    const body = screen.getByLabelText('Note body');
-    fireEvent.change(title, { target: { value: 'Bandit Ambush' } });
-    fireEvent.change(body, { target: { value: '## Ambush\n\n**Six** bandits.' } });
-
-    // Before the 500 ms debounce settles, the Campaign still has the old revision.
-    expect(panelById(created.id)?.title).toBe('Untitled Note');
-    expect(useAppStore.getState().undo.past).toHaveLength(1);
-
-    act(() => {
-      vi.advanceTimersByTime(PANEL_EDIT_DEBOUNCE_MS);
-    });
-
-    const edited = must(panelById(created.id), 'edited note');
-    expect(edited.title).toBe('Bandit Ambush');
-    expect(edited.bodyMarkdown).toBe('## Ambush\n\n**Six** bandits.');
-    expect(useAppStore.getState().undo.past).toHaveLength(2);
-    expect(useAppStore.getState().status.dirty).toBe(true);
+    expect(screen.queryByLabelText('Note body')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Read Bandit Ambush' })).toBeTruthy();
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
@@ -136,23 +146,38 @@ describe('Note editor', () => {
     expect(useAppStore.getState().status.dirty).toBe(false);
   });
 
-  it('PN2 closing the editor flushes a pending edit immediately', () => {
+  it('PN2 closing the editor discards a pending edit without dirtying the Campaign', () => {
     vi.useFakeTimers();
-    const { fake } = renderCampaign();
+    const { fake, storage } = renderCampaign();
     openNotes(fake);
-    fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
-    const created = must(latestPanel(), 'new note');
+    fireEvent.click(screen.getByRole('button', { name: `Open ${ATTACHED_PANEL.title}` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
 
     fireEvent.change(screen.getByLabelText('Note body'), {
       target: { value: 'Typed just before closing' },
     });
-    expect(panelById(created.id)?.bodyMarkdown).toBe('');
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+    expect(panelById(ATTACHED_PANEL.id)).toEqual(ATTACHED_PANEL);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(useAppStore.getState().undo.past).toHaveLength(0);
 
-    fireEvent.click(screen.getByRole('button', { name: `Close ${created.title}` }));
+    fireEvent.click(screen.getByRole('button', { name: `Close ${ATTACHED_PANEL.title}` }));
 
-    expect(panelById(created.id)?.bodyMarkdown).toBe('Typed just before closing');
-    expect(useAppStore.getState().undo.past).toHaveLength(2);
     expect(screen.queryByLabelText('Note body')).toBeNull();
+    expect(panelById(ATTACHED_PANEL.id)).toEqual(ATTACHED_PANEL);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(storage.calls).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: `Open ${ATTACHED_PANEL.title}` }));
+    expect(screen.getByText(ATTACHED_PANEL.bodyMarkdown)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
+    fireEvent.change(screen.getByLabelText('Note body'), { target: { value: 'Cancelled edit' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(panelById(ATTACHED_PANEL.id)).toEqual(ATTACHED_PANEL);
+    expect(screen.getByRole('region', { name: `Read ${ATTACHED_PANEL.title}` })).toBeTruthy();
   });
 
   it('PN3 preview renders sanitized CommonMark from the live draft', () => {
@@ -176,17 +201,17 @@ describe('Note editor', () => {
     expect(preview.querySelector('img')).toBeNull();
     expect(preview.querySelector('a')).toBeNull();
     expect(preview.innerHTML).not.toMatch(/script|javascript:|evil\.example/i);
-    // The draft is still local until the debounce settles.
+    // Preview renders the local draft; the Campaign keeps the saved revision.
     expect(panelById(ATTACHED_PANEL.id)?.bodyMarkdown).toBe(ATTACHED_PANEL.bodyMarkdown);
   });
 
-  it('PN4 attaching an image copies it through storage and references the asset in the note', async () => {
+  it('PN4 attaching an image stages its reference in the draft and saves it with the note', async () => {
     const storage = createInMemoryStorageClient();
     const attachedPath = 'assets/map-ab12cd34ef56.png';
     const { fake } = renderCampaign(storage);
     openNotes(fake);
     fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
-    const created = must(latestPanel(), 'new note');
+    const panelsBefore = useAppStore.getState().campaign?.panels.length ?? 0;
 
     storage.queueAttach({ path: attachedPath });
     storage.queueAsset({ mediaType: 'image/png', bytes: PNG_BYTES });
@@ -194,16 +219,18 @@ describe('Note editor', () => {
     fireEvent.change(screen.getByLabelText('Attach image'), { target: { files: [file] } });
 
     await waitFor(() => {
-      expect(panelById(created.id)?.assetPaths).toEqual([attachedPath]);
+      expect(screen.getByLabelText('Note body')).toHaveProperty(
+        'value',
+        `![map](${attachedPath})`,
+      );
     });
-
-    const updated = must(panelById(created.id), 'updated note');
-    expect(updated.bodyMarkdown).toBe(`![map](${attachedPath})`);
+    // The asset copy happens, but the note stays a draft until Save note.
+    expect(useAppStore.getState().campaign?.panels.length).toBe(panelsBefore);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(useAppStore.getState().undo.past).toHaveLength(0);
     expect(storage.attachCalls).toEqual([
       { dir: DIR, fileName: 'map.png', dataBase64: PNG_BASE64 },
     ]);
-    // One command updated both the body reference and assetPaths.
-    expect(useAppStore.getState().undo.past).toHaveLength(2);
 
     fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
     await waitFor(() => {
@@ -212,14 +239,21 @@ describe('Note editor', () => {
       );
     });
     expect(storage.assetCalls).toEqual([{ dir: DIR, path: attachedPath }]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    const created = must(latestPanel(), 'new note');
+    expect(created.assetPaths).toEqual([attachedPath]);
+    expect(created.bodyMarkdown).toBe(`![map](${attachedPath})`);
+    // One command created the note with both its body reference and assetPaths.
+    expect(useAppStore.getState().undo.past).toHaveLength(1);
   });
 
-  it('PN5 a rejected attachment shows an alert and leaves the note untouched', async () => {
+  it('PN5 a rejected attachment shows an alert and leaves the new note draft untouched', async () => {
     const storage = createInMemoryStorageClient();
     const { fake } = renderCampaign(storage);
     openNotes(fake);
     fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
-    const created = must(latestPanel(), 'new note');
+    const panelsBefore = useAppStore.getState().campaign?.panels.length ?? 0;
 
     storage.queueAttach({ kind: 'InvalidPath', detail: 'unsupported asset type: map.gif' });
     const file = new File([PNG_BYTES], 'map.gif', { type: 'image/gif' });
@@ -228,9 +262,11 @@ describe('Note editor', () => {
     await waitFor(() => {
       expect(screen.getByRole('alert').textContent).toContain('unsupported asset type');
     });
-    expect(panelById(created.id)?.assetPaths).toEqual([]);
-    expect(panelById(created.id)?.bodyMarkdown).toBe('');
-    expect(useAppStore.getState().undo.past).toHaveLength(1);
+    expect(screen.getByLabelText('Note title')).toHaveProperty('value', 'Untitled Note');
+    expect(screen.getByLabelText('Note body')).toHaveProperty('value', '');
+    expect(useAppStore.getState().campaign?.panels.length).toBe(panelsBefore);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(useAppStore.getState().undo.past).toHaveLength(0);
   });
 
   it('PN6 attaches an existing note to the Pin and detaches it through undoable commands', () => {
@@ -302,6 +338,8 @@ describe('Note editor', () => {
     expect(screen.getByLabelText('Note title')).toHaveProperty('value', ATTACHED_PANEL.title);
     expect(screen.getByLabelText('Note body')).toHaveProperty('value', ATTACHED_PANEL.bodyMarkdown);
     expect(screen.getByRole('button', { name: 'Preview' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Save note' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy();
     expect(screen.getByLabelText('Attach image')).toBeTruthy();
     expect(screen.queryByRole('region', { name: `Read ${ATTACHED_PANEL.title}` })).toBeNull();
   });
@@ -390,6 +428,74 @@ describe('Note editor', () => {
       );
     });
     expect(storage.assetCalls).toEqual([{ dir: DIR, path: imagePath }]);
+  });
+
+  it('PN13 keeps existing note edits as a draft until Save note commits and autosaves', async () => {
+    vi.useFakeTimers();
+    const { fake, storage } = renderCampaign();
+    openNotes(fake);
+    fireEvent.click(screen.getByRole('button', { name: `Open ${ATTACHED_PANEL.title}` }));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
+
+    // Saving an unchanged note returns to the reader without a command.
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+    expect(screen.getByRole('region', { name: `Read ${ATTACHED_PANEL.title}` })).toBeTruthy();
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(useAppStore.getState().undo.past).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit note' }));
+    fireEvent.change(screen.getByLabelText('Note title'), {
+      target: { value: '  Renamed Note  ' },
+    });
+    fireEvent.change(screen.getByLabelText('Note body'), { target: { value: 'New body' } });
+    act(() => {
+      vi.advanceTimersByTime(2500);
+    });
+
+    expect(panelById(ATTACHED_PANEL.id)).toEqual(ATTACHED_PANEL);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(useAppStore.getState().undo.past).toHaveLength(0);
+    expect(storage.calls).toHaveLength(0);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save note' }));
+
+    const updated = must(panelById(ATTACHED_PANEL.id), 'updated note');
+    expect(updated.title).toBe('Renamed Note');
+    expect(updated.bodyMarkdown).toBe('New body');
+    expect(updated.assetPaths).toEqual(ATTACHED_PANEL.assetPaths);
+    expect(useAppStore.getState().undo.past).toHaveLength(1);
+    expect(useAppStore.getState().status.dirty).toBe(true);
+    expect(screen.queryByLabelText('Note body')).toBeNull();
+    expect(screen.getByRole('region', { name: 'Read Renamed Note' })).toBeTruthy();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2000);
+    });
+    expect(storage.calls).toHaveLength(1);
+    const saved = storage.calls[0]?.json ?? '';
+    expect(saved).toContain('Renamed Note');
+    expect(saved).toContain('New body');
+    expect(useAppStore.getState().status.dirty).toBe(false);
+
+    act(() => {
+      useAppStore.getState().undoCommand();
+    });
+    expect(panelById(ATTACHED_PANEL.id)).toEqual(ATTACHED_PANEL);
+  });
+
+  it('PN14 cancels a new note draft without creating a note', () => {
+    const { fake } = renderCampaign();
+    openNotes(fake);
+    const panelsBefore = useAppStore.getState().campaign?.panels.length ?? 0;
+
+    fireEvent.click(screen.getByRole('button', { name: 'New Note' }));
+    fireEvent.change(screen.getByLabelText('Note title'), { target: { value: 'Discard Me' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    expect(screen.queryByLabelText('Note title')).toBeNull();
+    expect(useAppStore.getState().campaign?.panels.length).toBe(panelsBefore);
+    expect(useAppStore.getState().status.dirty).toBe(false);
+    expect(useAppStore.getState().undo.past).toHaveLength(0);
   });
 
   it('PN7 note deletion is confirm-gated, cascades panelIds and undoes exactly', () => {

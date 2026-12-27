@@ -3,9 +3,10 @@
  *
  * Lists the notes bound to the inspected Pin, creates notes, attaches,
  * detaches or deletes them through `panelIds`, and opens an attached note
- * read-only until the GM chooses Edit. Every mutation is a domain command, so
- * create/edit/bind/delete share one undo stack and the unified autosave.
- * Deletion is confirm-gated and undoable until a save succeeds (INV-4).
+ * read-only until the GM chooses Edit. New and edited notes stay local drafts
+ * until Save note; saved edits, bindings and deletion are domain commands, so
+ * they share one undo stack and the unified autosave. Deletion is confirm-gated
+ * and undoable until a save succeeds (INV-4).
  */
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import {
@@ -16,16 +17,15 @@ import {
   type Uuid,
 } from '../../store/index.js';
 import { PanelDeleteDialog } from './PanelDeleteDialog.js';
-import { PanelEditor } from './PanelEditor.js';
+import { NEW_NOTE_TITLE, PanelEditor } from './PanelEditor.js';
 import { PanelReader } from './PanelReader.js';
 import { usePanelDelete } from './usePanelDelete.js';
 
 const NO_PANELS: readonly Panel[] = [];
 
-interface OpenPanelState {
-  readonly panelId: Uuid;
-  readonly editing: boolean;
-}
+type OpenPanelState =
+  | { readonly kind: 'panel'; readonly panelId: Uuid; readonly editing: boolean }
+  | { readonly kind: 'new' };
 
 export interface OpenPanelRequest {
   readonly panelId: Uuid;
@@ -60,6 +60,7 @@ export function PanelWorkspace({
   const [openPanelState, setOpenPanelState] = useState<OpenPanelState | null>(null);
   const [attachChoice, setAttachChoice] = useState('');
   const newPanelRef = useRef<HTMLButtonElement>(null);
+  const handledOpenRequestRef = useRef<number | null>(null);
 
   useEffect(() => {
     setOpenPanelState(null);
@@ -73,25 +74,34 @@ export function PanelWorkspace({
 
   useEffect(() => {
     if (openPanelRequest === null) return;
+    if (handledOpenRequestRef.current === openPanelRequest.token) return;
     if (!pin.panelIds.includes(openPanelRequest.panelId)) return;
-    setOpenPanelState({ panelId: openPanelRequest.panelId, editing: false });
+    handledOpenRequestRef.current = openPanelRequest.token;
+    setOpenPanelState({ kind: 'panel', panelId: openPanelRequest.panelId, editing: false });
   }, [openPanelRequest, pin.id, pin.panelIds]);
 
   const attachedIds = new Set(attached.map((panel) => panel.id));
   const unattached = allPanels.filter((panel) => !attachedIds.has(panel.id));
-  const activePanel =
-    openPanelState === null
-      ? null
-      : attached.find((panel) => panel.id === openPanelState.panelId) ?? null;
+  const showPanel = (panelId: Uuid): void => {
+    setOpenPanelState({ kind: 'panel', panelId, editing: false });
+  };
 
   const detach = (panelId: Uuid): void => {
     useAppStore.getState().dispatch({ type: 'detachPanelFromPin', pinId: pin.id, panelId });
-    if (openPanelState?.panelId === panelId) setOpenPanelState(null);
+    if (openPanelState?.kind === 'panel' && openPanelState.panelId === panelId) {
+      setOpenPanelState(null);
+    }
   };
 
   const confirmDelete = (): void => {
     const panelId = confirmPanelDelete();
-    if (panelId !== null && openPanelState?.panelId === panelId) setOpenPanelState(null);
+    if (
+      panelId !== null &&
+      openPanelState?.kind === 'panel' &&
+      openPanelState.panelId === panelId
+    ) {
+      setOpenPanelState(null);
+    }
   };
 
   return (
@@ -103,26 +113,25 @@ export function PanelWorkspace({
           className="panel-new-button"
           ref={newPanelRef}
           onClick={() => {
-            const panelId = useAppStore
-              .getState()
-              .addPanel({ title: 'Untitled Note', bodyMarkdown: '', assetPaths: [] }, pin.id);
-            if (panelId !== null) {
-              setOpenPanelState({ panelId, editing: true });
-              setAttachChoice('');
-            }
+            setOpenPanelState({ kind: 'new' });
+            setAttachChoice('');
           }}
         >
           New Note
         </button>
       </div>
 
-      {attached.length === 0 ? (
+      {attached.length === 0 && openPanelState?.kind !== 'new' ? (
         <p className="surface-hint">No notes attached to this Pin yet.</p>
       ) : (
         <ul className="panel-list">
           {attached.map((panel) => {
-            const isOpen = activePanel?.id === panel.id;
-            const isEditing = openPanelState?.panelId === panel.id && openPanelState.editing;
+            const openForPanel =
+              openPanelState?.kind === 'panel' && openPanelState.panelId === panel.id
+                ? openPanelState
+                : null;
+            const isOpen = openForPanel !== null;
+            const isEditing = openForPanel?.editing === true;
             const toggleLabel = isOpen ? 'Close' : 'Open';
             return (
               <li key={panel.id} className="panel-list-item">
@@ -133,7 +142,8 @@ export function PanelWorkspace({
                     className="panel-list-action"
                     aria-label={`${toggleLabel} ${panel.title}`}
                     onClick={() => {
-                      setOpenPanelState(isOpen ? null : { panelId: panel.id, editing: false });
+                      if (isOpen) setOpenPanelState(null);
+                      else showPanel(panel.id);
                     }}
                   >
                     {toggleLabel}
@@ -162,13 +172,21 @@ export function PanelWorkspace({
                 {isOpen ? (
                   <div className="panel-open-region">
                     {isEditing ? (
-                      <PanelEditor panel={panel} assetPort={assetPort} />
+                      <PanelEditor
+                        panel={panel}
+                        pinId={pin.id}
+                        assetPort={assetPort}
+                        onSaved={showPanel}
+                        onCancel={() => {
+                          showPanel(panel.id);
+                        }}
+                      />
                     ) : (
                       <PanelReader
                         panel={panel}
                         assetPort={assetPort}
                         onEdit={() => {
-                          setOpenPanelState({ panelId: panel.id, editing: true });
+                          setOpenPanelState({ kind: 'panel', panelId: panel.id, editing: true });
                         }}
                       />
                     )}
@@ -177,6 +195,23 @@ export function PanelWorkspace({
               </li>
             );
           })}
+          {openPanelState?.kind === 'new' ? (
+            <li className="panel-list-item">
+              <div className="panel-list-row">
+                <span className="panel-list-title">{NEW_NOTE_TITLE}</span>
+              </div>
+              <div className="panel-open-region">
+                <PanelEditor
+                  pinId={pin.id}
+                  assetPort={assetPort}
+                  onSaved={showPanel}
+                  onCancel={() => {
+                    setOpenPanelState(null);
+                  }}
+                />
+              </div>
+            </li>
+          ) : null}
         </ul>
       )}
 
@@ -211,7 +246,7 @@ export function PanelWorkspace({
                 .getState()
                 .dispatch({ type: 'attachPanelToPin', pinId: pin.id, panelId });
               setAttachChoice('');
-              setOpenPanelState({ panelId, editing: false });
+              showPanel(panelId);
             }}
           >
             Attach
