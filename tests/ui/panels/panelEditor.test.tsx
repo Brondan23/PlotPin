@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
 /**
- * Note editor acceptance cases PN1–PN10 (pp-00021).
+ * Note editor acceptance cases PN1–PN11 (pp-00021).
  *
  * Drives the real App shell from the Pin menu into the note workspace: create
  * and edit with the 500 ms coalesced command, unified dirty state and autosave,
- * close-time flush, sanitized preview, asset attach through the Storage Seam,
- * Pin↔note binding and confirm-gated deletion (INV-4).
+ * close-time flush, read-only view and open/close toggle, sanitized preview,
+ * asset attach through the Storage Seam, Pin↔note binding and confirm-gated
+ * deletion (INV-4).
  */
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

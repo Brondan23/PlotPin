@@ -122,18 +122,19 @@ export function PanelWorkspace({
         <ul className="panel-list">
           {attached.map((panel) => {
             const isOpen = activePanel?.id === panel.id;
+            const toggleLabel = isOpen ? 'Close' : 'Open';
             return (
               <li key={panel.id} className="panel-list-item">
                 <span className="panel-list-title">{panel.title}</span>
                 <button
                   type="button"
                   className="panel-list-action"
-                  aria-label={`${isOpen ? 'Close' : 'Open'} ${panel.title}`}
+                  aria-label={`${toggleLabel} ${panel.title}`}
                   onClick={() => {
                     setOpenPanelState(isOpen ? null : { panelId: panel.id, editing: false });
                   }}
                 >
-                  {isOpen ? 'Close' : 'Open'}
+                  {toggleLabel}
                 </button>
                 <button
                   type="button"
