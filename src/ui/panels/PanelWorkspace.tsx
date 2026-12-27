@@ -125,37 +125,55 @@ export function PanelWorkspace({
             const toggleLabel = isOpen ? 'Close' : 'Open';
             return (
               <li key={panel.id} className="panel-list-item">
-                <span className="panel-list-title">{panel.title}</span>
-                <button
-                  type="button"
-                  className="panel-list-action"
-                  aria-label={`${toggleLabel} ${panel.title}`}
-                  onClick={() => {
-                    setOpenPanelState(isOpen ? null : { panelId: panel.id, editing: false });
-                  }}
-                >
-                  {toggleLabel}
-                </button>
-                <button
-                  type="button"
-                  className="panel-list-action"
-                  aria-label={`Detach ${panel.title}`}
-                  onClick={() => {
-                    detach(panel.id);
-                  }}
-                >
-                  Detach
-                </button>
-                <button
-                  type="button"
-                  className="panel-list-action panel-list-delete"
-                  aria-label={`Delete ${panel.title}`}
-                  onClick={() => {
-                    requestDelete(panel.id);
-                  }}
-                >
-                  Delete
-                </button>
+                <div className="panel-list-row">
+                  <span className="panel-list-title">{panel.title}</span>
+                  <button
+                    type="button"
+                    className="panel-list-action"
+                    aria-label={`${toggleLabel} ${panel.title}`}
+                    onClick={() => {
+                      setOpenPanelState(isOpen ? null : { panelId: panel.id, editing: false });
+                    }}
+                  >
+                    {toggleLabel}
+                  </button>
+                  <button
+                    type="button"
+                    className="panel-list-action"
+                    aria-label={`Detach ${panel.title}`}
+                    onClick={() => {
+                      detach(panel.id);
+                    }}
+                  >
+                    Detach
+                  </button>
+                  <button
+                    type="button"
+                    className="panel-list-action panel-list-delete"
+                    aria-label={`Delete ${panel.title}`}
+                    onClick={() => {
+                      requestDelete(panel.id);
+                    }}
+                  >
+                    Delete
+                  </button>
+                </div>
+                {isOpen ? (
+                  <div className="panel-editor-region">
+                    {openPanelState?.editing === true ? (
+                      <PanelEditor key={panel.id} panel={panel} assetPort={assetPort} />
+                    ) : (
+                      <PanelReader
+                        key={panel.id}
+                        panel={panel}
+                        assetPort={assetPort}
+                        onEdit={() => {
+                          setOpenPanelState({ panelId: panel.id, editing: true });
+                        }}
+                      />
+                    )}
+                  </div>
+                ) : null}
               </li>
             );
           })}
@@ -198,23 +216,6 @@ export function PanelWorkspace({
           >
             Attach
           </button>
-        </div>
-      ) : null}
-
-      {activePanel !== null ? (
-        <div className="panel-editor-region">
-          {openPanelState?.editing === true ? (
-            <PanelEditor key={activePanel.id} panel={activePanel} assetPort={assetPort} />
-          ) : (
-            <PanelReader
-              key={activePanel.id}
-              panel={activePanel}
-              assetPort={assetPort}
-              onEdit={() => {
-                setOpenPanelState({ panelId: activePanel.id, editing: true });
-              }}
-            />
-          )}
         </div>
       ) : null}
 

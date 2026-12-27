@@ -567,6 +567,7 @@ DOMPurify allowlist plus a link/image policy pass, and images restricted to decl
 | PN9 | deletes a panel directly from Quick Lookup after confirmation, keeps the palette open and restores it on undo |
 | PN10 | opens an attached Note read-only and switches to the existing editor via its Edit button |
 | PN11 | toggles an attached Note between Open and Close in the Notes list without footer buttons |
+| PN12 | opens a Note directly under the Notes-list entry that was clicked |
 
 **Projection boundary** (`tests/ui/panels/panelProjectionBoundary.test.tsx`)
 

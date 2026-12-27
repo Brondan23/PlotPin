@@ -2157,12 +2157,18 @@ textarea:focus-visible,
 
 .panel-list-item {
   display: flex;
-  align-items: center;
-  gap: 5px;
+  flex-direction: column;
+  gap: 6px;
   padding: 6px 7px;
   background: rgb(var(--leather-rgb) / 0.4);
   border: 1px solid var(--line-subtle);
   border-radius: 7px;
+}
+
+.panel-list-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
 }
 
 .panel-list-title {

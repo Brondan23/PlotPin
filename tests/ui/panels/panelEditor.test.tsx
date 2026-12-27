@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 /**
- * Note editor acceptance cases PN1–PN11 (pp-00021).
+ * Note editor acceptance cases PN1–PN12 (pp-00021).
  *
  * Drives the real App shell from the Pin menu into the note workspace: create
  * and edit with the 500 ms coalesced command, unified dirty state and autosave,
- * close-time flush, read-only view and open/close toggle, sanitized preview,
+ * close-time flush, read-only view, row-local open/close toggle, sanitized preview,
  * asset attach through the Storage Seam, Pin↔note binding and confirm-gated
  * deletion (INV-4).
  */
@@ -304,6 +304,40 @@ describe('Note editor', () => {
     expect(screen.getByRole('button', { name: 'Preview' })).toBeTruthy();
     expect(screen.getByLabelText('Attach image')).toBeTruthy();
     expect(screen.queryByRole('region', { name: `Read ${ATTACHED_PANEL.title}` })).toBeNull();
+  });
+
+  it('PN12 opens a note directly under the Notes-list entry that was clicked', () => {
+    const { fake } = renderCampaign();
+    openNotes(fake);
+    fireEvent.change(screen.getByLabelText('Attach existing note'), {
+      target: { value: UNATTACHED_PANEL.id },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Attach' }));
+    fireEvent.click(screen.getByRole('button', { name: `Close ${UNATTACHED_PANEL.title}` }));
+
+    const workspace = screen.getByLabelText('Notes');
+    const items = within(workspace).getAllByRole('listitem');
+    const firstItem = must(
+      items.find((item) => within(item).queryByText(ATTACHED_PANEL.title) !== null),
+      'first note row',
+    );
+    const secondItem = must(
+      items.find((item) => within(item).queryByText(UNATTACHED_PANEL.title) !== null),
+      'second note row',
+    );
+    const openButton = within(firstItem).getByRole('button', { name: `Open ${ATTACHED_PANEL.title}` });
+
+    fireEvent.click(openButton);
+
+    const reader = within(firstItem).getByRole('region', { name: `Read ${ATTACHED_PANEL.title}` });
+    expect(firstItem.contains(reader)).toBe(true);
+    expect(secondItem.contains(reader)).toBe(false);
+    expect(
+      openButton.compareDocumentPosition(reader) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      reader.compareDocumentPosition(secondItem) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('PN11 toggles an attached note between Open and Close in the Notes list without footer buttons', () => {
