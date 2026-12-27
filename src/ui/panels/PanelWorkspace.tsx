@@ -122,6 +122,7 @@ export function PanelWorkspace({
         <ul className="panel-list">
           {attached.map((panel) => {
             const isOpen = activePanel?.id === panel.id;
+            const isEditing = openPanelState?.panelId === panel.id && openPanelState.editing;
             const toggleLabel = isOpen ? 'Close' : 'Open';
             return (
               <li key={panel.id} className="panel-list-item">
@@ -159,12 +160,11 @@ export function PanelWorkspace({
                   </button>
                 </div>
                 {isOpen ? (
-                  <div className="panel-editor-region">
-                    {openPanelState?.editing === true ? (
-                      <PanelEditor key={panel.id} panel={panel} assetPort={assetPort} />
+                  <div className="panel-open-region">
+                    {isEditing ? (
+                      <PanelEditor panel={panel} assetPort={assetPort} />
                     ) : (
                       <PanelReader
-                        key={panel.id}
                         panel={panel}
                         assetPort={assetPort}
                         onEdit={() => {

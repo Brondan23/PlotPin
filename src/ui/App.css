@@ -2213,7 +2213,7 @@ textarea:focus-visible,
   flex: 1;
 }
 
-.panel-editor-region {
+.panel-open-region {
   display: flex;
   flex-direction: column;
   gap: 8px;
