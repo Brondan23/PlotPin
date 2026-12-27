@@ -280,4 +280,41 @@ describe('Pan and zoom plumbing (pp-00045)', () => {
     expect(settle.mock.calls.length).toBe(afterShow + 1);
     surface.destroy();
   });
+
+  it('steps zoom in and out, resets to initialView, and notifies settled-view listeners', () => {
+    const element = container();
+    const surface = createLeafletMapSurface(element);
+    const scales: (number | null)[] = [];
+    const unsubscribe = surface.onViewSettled((scale) => {
+      scales.push(scale);
+    });
+
+    surface.show(raster('blob:controls'), MAP);
+    expect(scales).toEqual([0.5]);
+
+    surface.zoomIn();
+    expect(surface.leaflet.getZoom()).toBeCloseTo(-1 + KEY_ZOOM_STEP, 9);
+
+    surface.zoomOut();
+    expect(surface.leaflet.getZoom()).toBeCloseTo(-1, 9);
+
+    keydown(surface, 'ArrowRight', true);
+    surface.zoomIn();
+    expect(surface.leaflet.getCenter().lng).not.toBeCloseTo(MAP.initialView.x, 3);
+
+    surface.resetView();
+    expect(surface.leaflet.getZoom()).toBe(-1);
+    expect(surface.leaflet.getCenter().lng).toBeCloseTo(MAP.initialView.x, 6);
+    expect(surface.leaflet.getCenter().lat).toBeCloseTo(MAP.imageHeight - MAP.initialView.y, 6);
+
+    surface.clear();
+    expect(scales[scales.length - 1]).toBeNull();
+
+    unsubscribe();
+    const countAfterUnsubscribe = scales.length;
+    surface.show(raster('blob:controls-2'), MAP);
+    expect(scales).toHaveLength(countAfterUnsubscribe);
+
+    surface.destroy();
+  });
 });

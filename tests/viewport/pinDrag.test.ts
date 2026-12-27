@@ -18,6 +18,8 @@ import type { Marker } from '../../src/domain/campaign.js';
 import { createLeafletMapSurface, type MapSurface } from '../../src/viewport/leafletMapSurface.js';
 import { PIN_SNAP_SCREEN_PX } from '../../src/viewport/pinLayer.js';
 import type { LoadedRaster, RasterMapRef } from '../../src/viewport/RasterSource.js';
+import { createCanvasMock } from '../support/canvasMock.js';
+import { casingPaints, iconPathOrigin, pathOrigin } from '../support/pinPaint.js';
 
 const MAP: RasterMapRef = {
   id: 'map-a',
@@ -43,14 +45,8 @@ const DRAGGED = marker('dragged', 800, 300);
 const NEIGHBOUR = marker('neighbour', 834, 300);
 
 function setup(markers: readonly Marker[] = [DRAGGED, NEIGHBOUR]) {
-  const context = {
-    clearRect: vi.fn(), setTransform: vi.fn(), beginPath: vi.fn(),
-    arc: vi.fn<(x: number, y: number, radius: number, start: number, end: number) => void>(),
-    fill: vi.fn(), stroke: vi.fn(), fillStyle: '', strokeStyle: '', lineWidth: 0,
-  };
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-    context as unknown as CanvasRenderingContext2D,
-  );
+  const canvas = createCanvasMock();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(canvas.context);
   const container = document.createElement('div');
   Object.defineProperties(container, {
     clientWidth: { configurable: true, value: 800 },
@@ -65,7 +61,8 @@ function setup(markers: readonly Marker[] = [DRAGGED, NEIGHBOUR]) {
   };
   surface.show(raster, MAP);
   surface.setMarkers(MAP.id, markers);
-  return { container, surface, context };
+  canvas.paints.length = 0;
+  return { container, surface, paints: canvas.paints };
 }
 
 function press(container: Element, screenPx: number): void {
@@ -145,15 +142,14 @@ describe('Pin dragging', () => {
   });
 
   it('DR4 the dragged Pin follows the pointer on the canvas and the map does not pan', () => {
-    const { container, surface, context } = setup();
+    const { container, surface, paints } = setup();
     const centreBefore = surface.leaflet.getCenter();
-    context.arc.mockClear();
 
     press(container, screenX(800));
     moveTo(screenX(860));
-    const drawn = context.arc.mock.calls.map(([x, y]) => [x, y]);
-    expect(drawn).toContainEqual([screenX(860), 300]);
-    expect(drawn).not.toContainEqual([screenX(800), 300]); // its original position is vacated
+    const drawn = casingPaints(paints).map(pathOrigin);
+    expect(drawn).toContainEqual(iconPathOrigin(DRAGGED, { x: screenX(860), y: 300 }));
+    expect(drawn).not.toContainEqual(iconPathOrigin(DRAGGED, { x: screenX(800), y: 300 })); // vacated
     release(screenX(860));
 
     expect(surface.leaflet.getCenter()).toEqual(centreBefore);

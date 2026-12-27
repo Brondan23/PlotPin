@@ -12,5 +12,6 @@ edition = "2021"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+dirs = "7"
 plotpin-core = { path = "core" }
 tauri = { version = "2", features = [] }

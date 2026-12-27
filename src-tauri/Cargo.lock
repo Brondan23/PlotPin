@@ -2475,6 +2475,7 @@ dependencies = [
 name = "plotpin"
 version = "0.1.0"
 dependencies = [
+ "dirs",
  "plotpin-core",
  "tauri",
  "tauri-build",

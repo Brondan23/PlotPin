@@ -1,9 +1,11 @@
-# Persistence test matrix (pp-00012, extended by pp-00014, pp-00019, pp-00021)
+# Persistence test matrix (pp-00012, extended by pp-00014, pp-00019, pp-00021, Campaign Chooser)
 
 **Owner:** Dev Team PlotPin · **Status:** normative for the Storage Seam tests
 **Scope:** the atomic save pipeline and load/recovery core (`src-tauri/core`), the
 TypeScript seam (`src/storage`), the save/load orchestration (`src/store`), the recovery
-surface (`src/ui/RecoverySurface.tsx`) and the INV-4 deletion primitives.
+surface (`src/ui/RecoverySurface.tsx`), the read-only Campaign Chooser directory scan,
+chooser UI and last-opened Campaign memory (`src/ui/OpenCampaignPanel.tsx`,
+`src/ui/useCampaignChooser.ts`), and the INV-4 deletion primitives.
 
 This document is the review artifact for "every branch has a test". A case id appears
 both here and as the prefix of exactly one test name; `tests/meta/case-matrix.test.ts`
@@ -13,10 +15,10 @@ both here and as the prefix of exactly one test name; `tests/meta/case-matrix.te
 
 | Layer | Location | Proves |
 |---|---|---|
-| L1 pure unit | `src-tauri/core/src/{schema,containment,validation,integrity,recovery_report}.rs` | schema acceptance/rejection, path containment, hydratability, quarantine classification, report/evidence naming |
+| L1 pure unit | `src-tauri/core/src/{schema,containment,validation,integrity,recovery_report,directory_scan,last_campaign}.rs` | schema acceptance/rejection, path containment, hydratability, quarantine classification, report/evidence naming, chooser folder listing, last-opened Campaign preference |
 | L2 pipeline on a real temp dir | `src-tauri/core/src/{commit,atomic_write,load_campaign}.rs` with `ScriptedFs`/`StdFs` | operation order, rotation, receipt, every failure boundary, torn writes, fallback and restore |
 | L3 real process abort | `src-tauri/core/examples/probe.rs` driven from `tests/e2e/persistence/crash.e2e.test.ts` | a killed save leaves the old *or* the new complete file |
-| L4 TS unit | `tests/storage`, `tests/store`, `tests/domain`, `tests/ui` | adapter mapping, debounce/single-flight, INV-2 refusal before IPC, deletion inverses, recovery surfaces |
+| L4 TS unit | `tests/storage`, `tests/store`, `tests/domain`, `tests/ui` | adapter mapping, debounce/single-flight, INV-2 refusal before IPC, deletion inverses, recovery surfaces, chooser browsing, last-opened Campaign resume |
 | L5 process E2E | `tests/e2e/persistence` | production adapter → real core binary → real disk → production loader |
 
 L2 runs on a **real** filesystem with a recording/failing wrapper, never an in-memory
@@ -41,6 +43,10 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 - **Windows/macOS runtime evidence.** The code paths are portable and the `cfg(windows)`
   branch is compile-checked, but the suite executes on Linux. Runtime evidence on the
   other platforms belongs to the packaging matrix (pp-00037).
+- **Campaign Chooser reachability.** The read-only scan skips hidden dot-folders and
+  symlinks, and navigation stops at the home volume's root, so a Campaign on another
+  Windows drive cannot be opened from the chooser yet. A typed-path fallback or drive
+  picker is future work.
 - **The crash matrix is a fixed boundary set, not a property sweep.** PE11 aborts before
   each of the eight filesystem operations. A torn tmp write is covered by simulation
   (FM3/FM11); a torn `.bak` copy is not injectable and is not exercised anywhere — see
@@ -171,7 +177,7 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | GA3 | the gate returns the inner receipt unchanged |
 | GA4 | eight threads leave a schema-valid live file equal to one input |
 
-### 4.7 TS adapter (`tests/storage/TauriStorageClient.test.ts`, `TauriStorageClient.attachAsset.test.ts`)
+### 4.7 TS adapter (`tests/storage/TauriStorageClient.test.ts`, `TauriStorageClient.attachAsset.test.ts`, `TauriStorageClient.chooser.test.ts`, `TauriStorageClient.lastCampaign.test.ts`)
 
 | ID | Case |
 |---|---|
@@ -191,6 +197,11 @@ CI runs all three in the `gates` job, so INV-1/INV-2 are gated on every push.
 | TA24 | returns the Campaign-relative `assets/` path from the receipt |
 | TA25 | a receipt without a usable `assets/` path becomes `Transport` |
 | TA26 | a typed core rejection is preserved as `StorageError` |
+| TA27 | invokes `home_dir` and returns the home path; malformed payloads become `Transport` |
+| TA28 | invokes `list_campaign_dir` with exactly `{ dir }` and maps folder entries |
+| TA29 | malformed folder entries become `Transport` and typed core rejections are preserved |
+| TA30 | invokes `last_campaign_dir` with no args and maps a remembered path or `null`; malformed payloads become `Transport` |
+| TA31 | invokes `remember_campaign_dir` with exactly `{ dir }` and preserves typed core rejections |
 
 ### 4.8 Autosave scheduler (`tests/store/autosaveScheduler.test.ts`)
 
@@ -390,6 +401,9 @@ bug would be silent instead of loud.
 | SS12 | a recovery decision keeps its observed lock in `status.lock` |
 | SS13 | a safe-mode decision keeps its observed lock in `status.lock` |
 | SS14 | an invalid decision keeps its observed lock in `status.lock` |
+| SS15 | a selected Campaign folder is remembered for hydrated, recoverable, Safe Mode and load-stop decisions, but not a failed load |
+| SS16 | a failed preference write does not fail opening the Campaign |
+| SS17 | `dismissFailedLoad` clears only a failed load surface |
 
 ### 4.20 Recovery surface (`tests/ui/RecoverySurface.test.tsx`)
 
@@ -488,8 +502,11 @@ repo's E2E tier is process-level Vitest.
 
 ### 4.27 Panel editor and asset handling (pp-00021)
 
-Panels join the unified command, undo, deletion-session and autosave pipeline. The
-panel renderer is a security boundary: CommonMark subset only, raw HTML dropped,
+Panels join the unified command, undo, deletion-session and autosave pipeline. New
+and edited notes, including picked images, stay local drafts until `Save note` copies
+staged images and submits one command; typing or picking never dirties the Campaign
+or writes to `assets/`. The panel renderer is a security boundary: CommonMark subset
+only, raw HTML dropped,
 DOMPurify allowlist plus a link/image policy pass, and images restricted to declared
 `assets/` paths whose bytes resolve through the Storage Seam.
 
@@ -542,16 +559,77 @@ DOMPurify allowlist plus a link/image policy pass, and images restricted to decl
 
 | ID | Case |
 |---|---|
-| PN1 | opens panels from the Pin menu, creates a panel, coalesces edits and autosaves |
-| PN2 | closing the editor flushes a pending edit immediately |
+| PN1 | opens notes from the Pin menu, creates a new note draft and saves it into the autosave pipeline |
+| PN2 | closing the editor discards a pending edit without dirtying the Campaign |
 | PN3 | preview renders sanitized CommonMark from the live draft |
-| PN4 | attaching an image copies it through storage and references the asset in the panel |
-| PN5 | a rejected attachment shows an alert and leaves the panel untouched |
-| PN6 | attaches an existing panel to the Pin and detaches it through undoable commands |
-| PN7 | panel deletion is confirm-gated, cascades `panelIds` and undoes exactly |
+| PN4 | attaching an image stages its reference in the draft and saves it with the note |
+| PN5 | a rejected attachment shows an alert and leaves the new note draft untouched |
+| PN6 | attaches an existing note to the Pin and detaches it through undoable commands |
+| PN7 | note deletion is confirm-gated, cascades panelIds and undoes exactly |
+| PN8 | deletes a note directly from the Pin Notes list after confirmation |
+| PN9 | deletes a note directly from Quick Lookup after confirmation and leaves the palette open |
+| PN10 | opens an attached note read-only and switches to the existing editor via its Edit button |
+| PN11 | toggles an attached note between Open and Close in the Notes list without footer buttons |
+| PN12 | opens a note directly under the Notes-list entry that was clicked |
+| PN13 | keeps existing note edits as a draft until Save note commits and autosaves |
+| PN14 | cancels a new note draft without creating a note |
+| PN15 | discarding a note draft with a staged image writes no asset |
+| PN16 | a failed staged image preserves earlier copies and retries only remaining images |
 
 **Projection boundary** (`tests/ui/panels/panelProjectionBoundary.test.tsx`)
 
 | ID | Case |
 |---|---|
 | PV1 | renders only panels present in the `PlayerProjection`; GM-only and force-hidden panels stay absent and embedded scripts are stripped |
+
+### 4.28 Campaign Chooser directory scan (`core/src/directory_scan.rs`)
+
+The Campaign Chooser lists browsable subfolders through `plotpin_core::list_campaign_dir`
+(read-only, metadata only) so the GM can open a Campaign with the mouse. A folder's
+display name comes from `campaign.json` `meta.name` when the file parses; the scan never
+validates, opens or writes a Campaign.
+
+| ID | Case |
+|---|---|
+| CD1 | lists only real subfolders, skipping files and hidden folders, in alphabetical order |
+| CD2 | marks a folder containing `campaign.json` as a Campaign and carries its `meta.name` |
+| CD3 | a broken or nameless `campaign.json` still lists as a Campaign candidate without a name |
+| CD4 | a missing or non-folder root is an `InvalidPath` |
+| CD5 | symlinked folders are never offered (unix) |
+| CD6 | a symlinked `campaign.json` is not read or offered as a Campaign (unix) |
+| CD7 | case-only folder-name ties sort deterministically |
+
+### 4.29 Last opened Campaign memory (`core/src/last_campaign.rs`, `src/ui/useCampaignChooser.ts`)
+
+The app remembers the folder of the last opened Campaign in an advisory
+`last-campaign.json` file in the app config directory, written atomically by the Rust
+core. Startup opens that folder directly; a missing or malformed preference, or a
+remembered folder whose load fails, falls back to the home directory Campaign Chooser.
+Recovery, Safe Mode and load-stop outcomes remain on their recovery surface. Only
+non-failed load decisions are remembered; a failed preference write never fails an open.
+
+**Core (`core/src/last_campaign.rs`)**
+
+| ID | Case |
+|---|---|
+| LC1 | remembering a folder creates the settings directory and round-trips the path |
+| LC2 | a missing preference reads as `None` |
+| LC3 | malformed, wrong-shape or blank preferences read as `None` |
+| LC4 | remembering again replaces the previous folder and leaves no tmp file |
+| LC5 | a blank folder is rejected without overwriting the previous record |
+| LC6 | a settings path that is not a folder fails as `IoFailure` |
+| LC7 | a missing or file Campaign path is rejected without overwriting the previous record |
+| LC8 | an unreadable preference file fails as `IoFailure` |
+
+**UI and App (`tests/ui/OpenCampaignPanel.test.tsx`, `tests/ui/AppRememberedCampaign.test.tsx`)**
+
+| ID | Case |
+|---|---|
+| RM1 | opens the remembered Campaign directly without browsing the home folder |
+| RM2 | starts at the home folder when no Campaign is remembered |
+| RM3 | falls back to the home chooser when the remembered Campaign cannot be opened |
+| RM4 | keeps a remembered recoverable Campaign on its recovery surface instead of browsing home |
+| RM5 | falls back to the home chooser when reading the remembered preference fails |
+| RM6 | App opens a remembered Campaign on launch and remembers a newly chosen one for the next launch |
+| RM7 | keeps a remembered Safe Mode Campaign on its recovery surface |
+| RM8 | keeps a remembered load-stop Campaign on its recovery surface |

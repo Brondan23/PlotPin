@@ -42,6 +42,9 @@ import { createCampaignSaver } from './campaignSaver.js';
  * load never synthesizes an empty Campaign over existing files (Tech Spec §4.3).
  */
 
+/** Outcome kind returned by `openCampaign`, derived from the loader decision. */
+export type CampaignLoadKind = CampaignLoadDecision['kind'];
+
 export interface LookupState {
   open: boolean;
   query: string;
@@ -123,8 +126,17 @@ function createPanelIdentity(): PanelIdentity {
 
 /** Session actions. UI components call these; they never set state directly. */
 export interface SessionActions {
-  /** Load a Campaign folder from disk. Returns the decision for callers/tests. */
-  openCampaign(dir: string, storage: StorageClient): Promise<CampaignLoadDecision['kind']>;
+  /**
+   * Load a Campaign folder from disk. Returns the decision for callers/tests.
+   * Any decision other than `failed` remembers `dir` as the last opened Campaign.
+   */
+  openCampaign(dir: string, storage: StorageClient): Promise<CampaignLoadKind>;
+  /**
+   * Return from a failed load (nothing was hydrated) to the welcome state.
+   * Used when startup cannot open the remembered Campaign and falls back to the
+   * Campaign Chooser; recovery decisions are left untouched.
+   */
+  dismissFailedLoad(): void;
   /** Restore the offered backup, then reload. */
   restoreBackup(storage: StorageClient): Promise<'restored' | 'failed' | 'no-recovery'>;
   /** Retry the load for the folder currently on a recovery surface. */
@@ -180,6 +192,15 @@ export interface SessionActions {
    */
   selectPin(pinId: Uuid | null): void;
   /**
+   * Open or close the Quick Lookup palette. Closing clears the query. UI/session
+   * state only: never mutates the Campaign document or triggers autosave.
+   */
+  setLookupOpen(open: boolean): void;
+  /**
+   * Update the Quick Lookup search query. UI/session state only.
+   */
+  setLookupQuery(query: string): void;
+  /**
    * Save the current campaign through the INV-4-aware path: unconfirmed deletions
    * are restored in the save view, and only a save whose bytes match the confirmed
    * view hardens those deletions.
@@ -203,8 +224,10 @@ export type AppState = {
  * component may receive the client, but it must not reach into `storage/` itself.
  */
 export type SessionStorage = StorageClient;
+export type { CampaignDirEntry } from '../storage/StorageClient.js';
 export type {
   CampaignDoc,
+  CampaignMap,
   JournalLink,
   Marker,
   MarkerCategory,
@@ -304,6 +327,15 @@ function recoveryDir(state: AppState): string | null {
   return state.status.recovery.kind === 'none' ? null : state.status.recovery.dir;
 }
 
+/** Preference storage is advisory: failing to remember must never fail an open. */
+async function rememberOpenedCampaign(dir: string, storage: StorageClient): Promise<void> {
+  try {
+    await storage.rememberCampaignDir(dir);
+  } catch {
+    // The Campaign stays open; the next successful open retries the preference.
+  }
+}
+
 /** Only a Pin of the hydrated Campaign can be selected; an unknown id is ignored. */
 function markerExists(campaign: CampaignDoc | null, pinId: Uuid): boolean {
   return campaign !== null && campaign.markers.some((marker) => marker.id === pinId);
@@ -335,7 +367,15 @@ export const useAppStore = create<AppState>((set, get) => ({
   async openCampaign(dir, storage) {
     const decision = await loadCampaign(dir, storage);
     set((state) => stateForLoadDecision(state, decision));
+    if (decision.kind !== 'failed') await rememberOpenedCampaign(dir, storage);
     return decision.kind;
+  },
+
+  dismissFailedLoad() {
+    if (get().status.recovery.kind !== 'failed') return;
+    set((state) => ({
+      status: { ...state.status, recovery: { kind: 'none' } },
+    }));
   },
 
   async restoreBackup(storage) {
@@ -457,6 +497,25 @@ export const useAppStore = create<AppState>((set, get) => ({
         && state.ui.selection.every((id, position) => id === nextSelection[position]);
       if (unchanged) return {};
       return { ui: { ...state.ui, selection: nextSelection } };
+    });
+  },
+
+  setLookupOpen(open) {
+    set((state) => {
+      const nextLookup: LookupState = open
+        ? { ...state.ui.lookup, open: true }
+        : { open: false, query: '' };
+      if (state.ui.lookup.open === nextLookup.open && state.ui.lookup.query === nextLookup.query) {
+        return {};
+      }
+      return { ui: { ...state.ui, lookup: nextLookup } };
+    });
+  },
+
+  setLookupQuery(query) {
+    set((state) => {
+      if (state.ui.lookup.query === query) return {};
+      return { ui: { ...state.ui, lookup: { ...state.ui.lookup, query } } };
     });
   },
 

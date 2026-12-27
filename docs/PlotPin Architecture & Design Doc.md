@@ -45,7 +45,7 @@ always-relevant design reads without them.
 | **A — Who owns the filesystem?** | **Rust core owns writes** (A1): Tauri commands implement the atomic pipeline; the TS `StorageClient` is the only door and carries bytes + paths only. Rejected: TS via `tauri-plugin-fs` (no fsync guarantee — INV-1 unverifiable) and hybrid split (two owners, races). | ADR-001 |
 | **B — Marker rendering** | **Canvas layer** (B2) with rbush hit-testing, one draw path from day one. Rejected: DOM/SVG markers (perf at F2) and WebGL/PixiJS (dependency weight). | ADR-002 |
 | **C — React ↔ Leaflet** | **Imperative bridge** (C2), one owning component via `ref`, zero React reconciliation in the frame path. Rejected: `react-leaflet` (reconciliation inside the hot path). | ADR-002 |
-| **D — Undo model** | **Command pattern with inverses** (D2), coalesced text edits (500 ms). Rejected: snapshot undo (memory/coarseness) and no-undo (violates INV-4). | store shape §5.5 |
+| **D — Undo model** | **Command pattern with inverses** (D2); note drafts commit as one command on Save. Rejected: snapshot undo (memory/coarseness) and no-undo (violates INV-4). | store shape §5.5 |
 
 Full tables and consequences: `docs/ADRs/ADR-001-storage-seam.md`,
 `docs/ADRs/ADR-002-viewport-seam.md`, and §5.5 below.
@@ -57,7 +57,7 @@ Full tables and consequences: `docs/ADRs/ADR-001-storage-seam.md`,
 1. **Two-process architecture:** WebView (UI + TS domain) ↔ Rust core (I/O, locking, atomic pipeline). Domain logic lives entirely in TypeScript; Rust is a dumb, thoroughly-tested pipe.
 2. **Canvas marker layer** with own hit-testing; one rendering path, spike-validated.
 3. **Imperative React↔Leaflet bridge**; zero React in the frame path.
-4. **Command-pattern undo** with property-tested inverses, coalesced text edits.
+4. **Command-pattern undo** with property-tested inverses; note drafts commit as one command on Save.
 5. Persisted storage = Rust-owned atomic pipeline; TS `StorageClient` is the only door (mockable in unit tests, real in integration tests).
 6. All authoring flows through **domain commands** — the single choke point where undo, dirty-tracking, and autosave scheduling attach.
 
@@ -89,7 +89,9 @@ Full tables and consequences: `docs/ADRs/ADR-001-storage-seam.md`,
 ┌───────────────────────┴──────────────────────────────┐         │
 │  Rust core (src-tauri)                                        │
 │  commands: load_campaign, save_campaign, lock, unlock,        │
-│  probe_asset · + atomic pipeline, recovery, watch? (no)        │
+│  read_asset, attach_asset, home_dir, list_campaign_dir,       │
+│  last_campaign_dir, remember_campaign_dir ·                   │
+│  + atomic pipeline, recovery, watch? (no)                     │
 └───────────────────────────────────────────────────────────────┘
 ```
 
@@ -117,6 +119,20 @@ async fn save_campaign(dir: PathBuf, json: String, state: State<AppState>)
 
 #[tauri::command]
 async fn read_asset(dir: String, path: String) -> Result<AssetResponse, CoreError>;
+
+#[tauri::command]
+fn home_dir() -> Result<String, CoreError>;
+
+#[tauri::command]
+async fn list_campaign_dir(dir: String) -> Result<Vec<CampaignDirEntry>, CoreError>;
+
+// Last-opened Campaign memory: shell resolves the app config directory and runs
+// the core preference read/write on a blocking task like every other storage command.
+#[tauri::command]
+async fn last_campaign_dir(app: AppHandle) -> Result<Option<String>, CoreError>;
+
+#[tauri::command]
+async fn remember_campaign_dir(app: AppHandle, dir: String) -> Result<(), CoreError>;
 ```
 
 **Save pipeline (Rust, normative):**
@@ -172,6 +188,14 @@ export interface StorageClient {
   // signature, sanitizes the source name and commits a collision-free path under
   // assets/; the WebView never chooses the final path or writes the file.
   attachAsset(dir: string, fileName: string, dataBase64: string): Promise<AssetAttachReceipt>;
+  // Campaign Chooser: the user's home directory as the mouse-driven starting
+  // folder, and a read-only metadata listing of one directory's subfolders.
+  homeDir(): Promise<string>;
+  listCampaignDir(dir: string): Promise<readonly CampaignDirEntry[]>;
+  // Last opened Campaign memory: advisory preference so startup can skip the
+  // chooser; null when nothing was remembered.
+  lastCampaignDir(): Promise<string | null>;
+  rememberCampaignDir(dir: string): Promise<void>;
 }
 
 interface AssetBytes {
@@ -180,6 +204,12 @@ interface AssetBytes {
 }
 
 interface AssetAttachReceipt { path: string }       // Campaign-relative path under assets/
+
+interface CampaignDirEntry {
+  name: string;                                     // folder name inside the listed directory
+  isCampaign: boolean;                              // folder contains a campaign.json
+  campaignName: string | null;                      // meta.name from that file when readable
+}
 
 type LoadOutcome =
   | { kind: "loaded"; json: string; warnings: string[]; lock: LockStatus }
@@ -214,16 +244,42 @@ load, never on the frame path. The Viewport Seam receives the bytes through an
 injected reader port, so `ui/` never imports image-loading code and `viewport/` never
 imports `storage/`.
 
-`attachAsset` is the write half for panel images (pp-00021). The panel editor hands
-the picked file's bytes and source name to `plotpin_core::attach_asset`; the core
-proves the media type from the extension and signature, sanitizes the name to a safe
-stem, requires `assets/` to resolve inside the canonical Campaign folder, and commits
-the bytes through the same tmp → fsync → rename → fsync-dir sequence as the Campaign
-document. The target name carries a short random id so an existing asset is never
+`attachAsset` is the write half for panel images (pp-00021). The panel editor stages
+the picked file locally and, on Save note, hands its bytes and source name to
+`plotpin_core::attach_asset`; the core proves the media type from the extension and
+signature, sanitizes the name to a safe stem, requires `assets/` to resolve inside
+the canonical Campaign folder, and commits the bytes through the same
+tmp → fsync → rename → fsync-dir sequence as the Campaign document. The target name carries a short random id so an existing asset is never
 overwritten, and the returned path is always relative (`assets/<stem>-<id>.<ext>`),
 so moving the Campaign folder keeps attachments working. The editor reaches it
 through the store's `PanelAssetPort`, keeping `ui/` off `storage/` and off the
 filesystem.
+
+`homeDir` and `listCampaignDir` feed the Campaign Chooser (`OpenCampaignPanel`), so
+the GM opens a Campaign with the mouse instead of typing an absolute path. `homeDir`
+resolves the shell's user-home folder through `dirs`; `listCampaignDir` calls
+`plotpin_core::list_campaign_dir`, a read-only metadata scan that lists real
+(non-hidden, non-symlink) subfolders alphabetically, marks folders containing
+`campaign.json` as Campaign candidates, and attaches `meta.name` when that file
+parses. The scan never validates, opens or writes a Campaign: clicking a candidate
+still goes through `store.openCampaign` and the normal load/recovery pipeline (with
+the flush-before-switch guard for an already-open Campaign). Browsing is same-volume
+and non-hidden: hidden dot-folders and symlinks are skipped, and on Windows Up stops
+at the home drive's root, so a Campaign on another drive is not offered until a
+drive picker exists.
+
+`lastCampaignDir` and `rememberCampaignDir` feed the last-opened Campaign memory. The
+Rust core proves the remembered folder exists and is a directory, then stores one
+advisory JSON record (`last-campaign.json`) in the shell's app config directory through
+the shared atomic commit; a missing or malformed record reads as `null` so startup
+falls back to the chooser. `store.openCampaign` remembers the
+folder for every non-failed load decision (hydrated or recovery), and a failed
+preference write never fails the Campaign open. On first launch the welcome
+`OpenCampaignPanel` asks for the remembered folder and opens it directly; if that
+fails (for example the folder moved) it dismisses the failed load and shows the home
+chooser, while recoverable, Safe Mode and load-stop outcomes stay on their recovery
+surface. Switching Campaigns from the Campaign menu still opens the chooser, and the
+newly selected Campaign becomes the remembered one for the next launch.
 
 ```typescript
 // viewport/RasterSource.ts — the ONLY raster abstraction (R1.4 swap point)
@@ -298,18 +354,21 @@ image pixels and the Pin it snapped to — snapping within the documented
 `PIN_SNAP_SCREEN_PX = 8` screen px, and clamping a release outside the raster to
 the image bounds. `onDoubleClick(listener)` reports a double-click on empty Map
 in image pixels, `onContextMenu(listener)` reports the Pin under the pointer (or
-null) plus the container point, and `imagePointToContainer(position)` /
-`viewCentre()` place an overlay or the "Add Pin" action. The UI turns each
-gesture into a command; the seam only reports.
+null) plus the container point, `imagePointToContainer(position)` /
+`viewCentre()` place an overlay or the "Add Pin" action, and `zoomIn()`,
+`zoomOut()`, `resetView()` plus `onViewSettled(listener)` drive viewport zoom
+controls and settled scale chrome via DOM refs without touching `leaflet` or
+`mapper` from `ui/`. The UI turns each gesture into a command; the seam only
+reports.
 
-Pin rendering and hover (pp-00020) stay behind the same surface: the canvas
-paints the frozen double-ring palette (`viewport/pinTokens.ts`) — player-visible
-Pins on `#121215` / `#f0f0f4` rings, and GM-only hidden Pins (Option B) with the
-reserved category-tinted hollow core, +2 px radii and brighter `#3b3b46` /
-`#ffffff` rings — and `onPinHover(listener)` reports the Pin under the pointer
-plus its container position (null on leave, drag or Map movement) so the UI can
-show the hover tooltip without a React render per pointer move. Player Mode
-never reads this layer; it renders only from the projection.
+Pin rendering and hover (pp-00020, amended 2026-12-26) stay behind the same
+surface: the canvas paints the Pin icon system (`viewport/pinIcons.ts` +
+`viewport/pinTokens.ts`) — one icon per type (flag, figure, exclamation mark,
+keyhole) on an ink casing, and GM-only hidden Pins (Option B) as the reserved
+outlined variant, 4 px larger — and `onPinHover(listener)` reports the Pin under
+the pointer plus its icon position (null on leave, drag or Map movement) so the
+UI can show the hover tooltip without a React render per pointer move. Player
+Mode never reads this layer; it renders only from the projection.
 
 ### 5.4 `.bak` rotation — precise semantics (D15 hardened)
 
@@ -337,11 +396,15 @@ interface RootStore {
 }
 ```
 
-The store also carries the `SessionActions` (`openCampaign`, `restoreBackup`,
-`retryLoad`, `attachStorage`, `detachStorage`, `flushAutosave`, `dispatch`,
-`addPin`, `requestDelete`, `confirmDelete`, `confirmPendingDeletions`,
-`undoCommand`, `redoCommand`, `saveNow`, `setActiveMap`, `selectPin`) defined
-alongside the shape in `src/store/index.ts`. `dispatch(command)` is the single
+The store also carries the `SessionActions` (`openCampaign`, `dismissFailedLoad`,
+`restoreBackup`, `retryLoad`, `attachStorage`, `detachStorage`, `flushAutosave`,
+`dispatch`, `addPin`, `addPanel`, `requestDelete`, `confirmDelete`, `confirmPendingDeletions`,
+`undoCommand`, `redoCommand`, `saveNow`, `setActiveMap`, `selectPin`,
+`setLookupOpen`, `setLookupQuery`) defined
+alongside the shape in `src/store/index.ts`. `openCampaign` remembers every non-failed
+folder through `StorageClient.rememberCampaignDir`; `dismissFailedLoad` clears only a
+failed load so startup can fall back to the welcome chooser without disturbing a
+recovery surface. `dispatch(command)` is the single
 entry for the GM command vocabulary in `src/domain/commands.ts` (`addPin`,
 `movePin`, `updatePin`, `delete`, `restore`; `restorePin` is the inverse of
 move/update and is never dispatched by the UI). Every command applies immutably,
@@ -406,43 +469,48 @@ position resets to the declared view on switch (each Map keeps no camera
 memory in v1). Selection, dirty state, undo, deletion session, lookup and
 the Campaign document are preserved; no save or autosave is triggered.
 
-The only React re-renders caused by the map are on `moveend`-derived, throttled UI chrome (zoom %, minimap) — never the map layers themselves. As of pp-00045 the `moveend` hop only refreshes the `CoordMapper` cache; `viewportRatio` (zoom % in the UI) is not wired yet and remains intentionally deferred.
+The only React re-renders caused by the map are on `moveend`-derived, throttled UI chrome (zoom %, minimap) — never the map layers themselves. As of pp-00045 the `moveend` hop only refreshes the `CoordMapper` cache. The Viewport HUD reads the settled zoom scale through `MapSurface.onViewSettled` and writes it straight into a ref'd DOM node, so zoom readout updates cause zero React commits per frame; persisting `viewportRatio` in the store remains intentionally deferred.
 
 ### 5.6 Canvas marker layer
 
 The pp-00047 slice provides the canvas renderer and its bounds index; pp-00048
-adds hit-testing/selection through the same seam; pp-00020 paints the frozen Pin
-styling (double-ring palette, reserved category-tinted hollow with larger radii
-and brighter rings for GM-only Pins) and hover reporting. See ADR-002 for the
-seam interface detail.
+adds hit-testing/selection through the same seam; pp-00020 (amended 2026-12-26)
+paints the Pin icon system — one icon per type on an ink casing, with the
+reserved outlined variant for GM-only Pins — and hover reporting. See ADR-002
+for the seam interface detail.
 
 - One `<canvas>` overlay, redrawn on: Leaflet `move` (if visible bounds changed), zoom end, marker-set change. Redraw is **bounds-windowed**: only markers intersecting the padded viewport rect are drawn (typical F2 view: <50 draws).
 - Spatial index: RBush rebuilt lazily (dirty-flag) after marker add/remove/move — O(log n) hit-test, O(n) rebuild at 500 markers is <2 ms.
-- States drawn in-canvas (hover ring, selected glow, category color from a fixed 4-color palette). Marker shapes are vector-drawn glyphs (no per-marker image assets in v1).
+- States: the two-tone rounded focus frame is drawn in-canvas; hover is reported through the seam and rendered as a DOM tooltip (`usePinTooltip`), with no hover ring or selected glow. Pins are vector-drawn icon glyphs — flag, figure, exclamation mark, keyhole — with no per-marker image assets in v1.
 - Keyboard affordance compensates accessibility loss: marker list panel (sortable, filterable) with full keyboard nav, and `Ctrl+K` lookup navigates identically.
 
-### 5.7 Lookup (G2) — index design
+### 5.7 Lookup (G2) — matching design
 
-In-memory inverted index over markers (name), panels (title + body), maps (name):
+`QuickLookupModal` searches Pins (name, category, Map name), Panels (title + body markdown), and Maps (name) across the hydrated Campaign:
 
-- Built at load; incrementally patched by `dispatch` (each command declares its index deltas — same choke point as undo).
-- Ranking: trigram substring score + recency boost for currently-open entities; fuzzy tolerance = 1 edit distance at ≥4 chars (hand-rolled ~120 lines; **fuse.js rejected** — its scoring is opaque and uninstallable-in-head, violating the solo-maintainer constraint).
-- Budget enforcement is mechanical: E2E test asserts the scripted happy path (`Ctrl+K → type "vila" → Enter`) lands on the target marker within 3 recorded interactions.
-- Perf guard: index build must be <150 ms on F2 (CI-checked); otherwise fall back to linear scan (which at 500 markers is also fine — the index is a latency insurance, not a feature).
+- Matching runs against the hydrated document in a memoized pass on each query change — no persisted index yet. At the F2 scale a linear scan stays inside the interactive budget; a load-built index incrementally patched by `dispatch` is deferred until a CI perf guard shows the scan needs it.
+- Ranking: exact and word-prefix matches outrank substrings, which outrank secondary-field hits; a 1-edit fuzzy tolerance applies to word starts for queries of ≥4 characters, and an active-Map boost plus a recency boost for the selected Pin (and Panels attached to it) breaks close scores.
+- Budget enforcement is mechanical: the lookup budget test asserts the scripted happy path (`Ctrl+K → type "vila" → Enter`) lands on the target Pin within 3 recorded interactions; the Playwright E2E layer (roadmap §13) repeats it against the built app.
+- Perf guard: lookup must stay <150 ms on F2 (CI-checked); otherwise build the index above.
+- Note rows expose a confirm-gated delete action (INV-4). Deletion keeps the palette open, and cancel, Escape or confirmation returns focus to the search field.
 
 ### 5.8 Panel editor & markdown pipeline
 
 ```
-textarea / title ⇄ debounced(500 ms) coalesced `updatePanel` command (flushed on close/unmount)
-attach image → PanelAssetPort → StorageClient.attachAsset → Rust `attach_asset`
-             → one `updatePanel` appends the markdown reference and assetPaths entry
+title / body / picked images ⇄ local PanelEditor draft (no command, no write)
+attach image → staged locally with a preview data URL
+Save note → PanelAssetPort → StorageClient.attachAsset → Rust `attach_asset` for staged images
+          → one `addPanel` (new, attached to the Pin) or `updatePanel` (existing) command
+          → dirty state, inverse on the undo stack, 2 s autosave
+Cancel or closing discards the draft and staged images (nothing written to the folder)
 preview ← marked.parse(body, gfm: false, raw HTML dropped) → DOMPurify tag/attr allowlist
         → policy pass (links, declared `assets/` images) → scoped CSS
 ```
 
 - Allowlist: headings, em/strong, ul/ol/li, blockquote, code, pre, img (src must resolve into `assets/` — same containment check as Rust, enforced in TS too), links (internal `plotpin://entity/<uuid>` vs external http(s)).
 - Raw HTML is dropped at parse time and DOMPurify strips everything outside the tag/attribute allowlist. The policy pass keeps links only for http(s) and valid internal entity URIs (external links get `noopener noreferrer`), and keeps images only when their `src` is a declared `assetPaths` entry under `assets/` whose bytes resolve through `PanelAssetPort`; unresolved images are omitted. Output is deterministic for the same body and options.
-- Panel edits are ordinary domain commands (`addPanel`, `updatePanel`, `attachPanelToPin`, `detachPanelFromPin`), so dirty state, undo, deletion confirmation (INV-4) and the 2 s autosave share the Pin pipeline; there is no panel-only save path.
+- Opening an attached Note shows a read-only `PanelReader` view — title plus sanitized rendered markdown and resolved images — with an Edit button that switches to the existing `PanelEditor`. Creating a new Note opens the editor directly. An open Note (read-only or editing) renders directly beneath its own Notes-list entry, not at the end of the list; while open, its list button reads Close and closes the view when clicked, and no footer buttons are shown under the Note. `Save note` commits the draft and returns to the read-only view; `Cancel` returns to the reader for an existing Note and closes a new draft. Closing the Note or switching away discards an unsaved draft.
+- New and existing Note edits stay local drafts until `Save note`; no keystroke dispatches a command, marks the Campaign dirty or arms autosave. Saving submits one ordinary domain command (`addPanel` for a new Note attached to the Pin, `updatePanel` for an existing Note), so dirty state, undo, deletion confirmation (INV-4) and the 2 s autosave share the Pin pipeline; there is no panel-only save path. Deletion is confirm-gated from each note row in the Pin's Notes list and each Note row in Quick Lookup.
 - `PanelBody` is a pure renderer of panel-shaped data. GM Mode feeds it from the Campaign document; Player Mode feeds it only panels present in `PlayerProjection`, so a GM-only or force-hidden panel is structurally absent from the player tree. No panel renderer reads the GM store.
 - Internal links render as clickable chips navigating to the entity — journal links are authored *inline* via `[[`-autocomplete; the resulting `journalLinks` entries are derived at save time (single source of truth: markdown text; `journalLinks` in JSON is the serialized projection). The chip navigation and `[[`-autocomplete affordances remain deferred beyond pp-00021; the sanitizer already admits the `plotpin://entity/<uuid>` scheme.
 
@@ -493,13 +561,13 @@ Dependency-cruiser enforces this in CI; violations fail the build.
 | Risk | Severity | Mitigation |
 |---|---|---|
 | **Path traversal** via crafted `imagePath`/`assetPath` (a campaign folder is user-shareable data) | High | Double containment check (Rust canonicalize + TS allowlist); Rust rejects any resolved path outside `dir`; symlink escapes rejected; tested with adversarial fixtures |
-| **IPC as attack surface** | Medium | Tauri allowlist: only the commands above exposed; args validated (`dir` must exist & be dir); no arbitrary `read_file` command, ever |
+| **IPC as attack surface** | Medium | Tauri allowlist: only the commands above exposed; args validated (`dir` must exist & be dir, including the remembered Campaign folder); no arbitrary `read_file` command, ever |
 | **XSS via panel markdown** | Medium | DOMPurify allowlist post-parse; no `dangerouslySetInnerHTML` outside the sanitized pipeline; image `src` allowlist; CSP forbids remote origins |
 | **Crash-injection gaps** (atomicity believed but not proven) | High | INV-1 property tests kill the process at injected syscalls across the pipeline ×100 permutations in CI (native harness, part of Stage 1 DoD) |
 | **Canvas hit-test drift** (marker visually here, clickable elsewhere) | Medium | Single shared `CoordMapper` — geometry used for draw and pick is identical by construction; golden-layout tests assert pixel equality |
 | **Undo inverse bugs** | Medium | Property tests: `apply(inverse(apply(cmd))) ≡ identity` for every command × F0–F2 states |
 | **Leaflet 1.9 maintenance mode** (project effectively frozen upstream) | Low–Med | Documented: CRS.Simple is simple enough to reimplement behind the seam if ever needed; escape hatch = swap Viewport seam implementation, contract stays |
-| **Privacy** | — | By construction: no network calls, no telemetry, no auto-update phoning home (Tauri updater disabled); all data in user-chosen folder; verified by CI netstub (any `fetch`/socket import fails lint) |
+| **Privacy** | — | By construction: no network calls, no telemetry, no auto-update phoning home (Tauri updater disabled); all Campaign data stays in the user-chosen folder, with only the last-opened folder path stored in the app-config `last-campaign.json` preference; verified by CI netstub (any `fetch`/socket import fails lint) |
 
 ---
 

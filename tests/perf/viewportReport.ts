@@ -25,21 +25,40 @@ export const FRAME_COUNTER_NAMES = [
   'objectUrlsCreated',
   'settles',
   'moveends',
-  'canvasArcs',
+  'canvasPinStrokes',
 ] as const;
 
 export type FrameCounterName = (typeof FRAME_COUNTER_NAMES)[number];
-export type FrameCounters = Readonly<Record<FrameCounterName, number>>;
+type FrameCounterBase = Readonly<Record<Exclude<FrameCounterName, 'canvasPinStrokes'>, number>>;
+export type FrameCounters = FrameCounterBase & { readonly canvasPinStrokes: number };
+
+/**
+ * Reports archived before the 2026-12-26 Pin icon renderer recorded Pin draws
+ * as `canvasArcs` and carry no `canvasPinStrokes` key at all. Only historical
+ * reports use this shape; live probes always produce `FrameCounters`.
+ */
+export type ArchivedFrameCounters = FrameCounterBase & { readonly canvasArcs: number };
+export type PublishedFrameCounters = FrameCounters | ArchivedFrameCounters;
+
+/**
+ * Pin paints observed in one class: the current counter when the report has
+ * one, the archived name otherwise. A present-but-zero current counter stays
+ * zero, so the vacuous-frame guard cannot be satisfied by a stale legacy key.
+ */
+function pinDraws(counters: PublishedFrameCounters): number {
+  if ('canvasPinStrokes' in counters) return counters.canvasPinStrokes;
+  return 'canvasArcs' in counters ? counters.canvasArcs : 0;
+}
 
 /** Work a pan or zoom frame must never do: the frame-path discipline (ADR-002). */
-export const FRAME_PATH_FORBIDDEN_COUNTERS: readonly FrameCounterName[] = [
+export const FRAME_PATH_FORBIDDEN_COUNTERS = [
   'storeNotifications',
   'jsonParse',
   'jsonStringify',
   'reactCommits',
   'rasterReads',
   'objectUrlsCreated',
-];
+] as const;
 
 /** The interactions the frame-path claim covers (Pin-set updates are measured, not claimed). */
 const FRAME_PATH_CLASSES: readonly InteractionClass[] = ['pan', 'zoom'];
@@ -70,7 +89,7 @@ export interface ViewportBenchReport extends G4Report {
    * latency is floored by two frame intervals; this is the JavaScript cost itself.
    */
   readonly frameWork: Readonly<Record<InteractionClass, ClassSummary>>;
-  readonly frameCounters: Readonly<Record<InteractionClass, FrameCounters>>;
+  readonly frameCounters: Readonly<Record<InteractionClass, PublishedFrameCounters>>;
   /** Counters the probe failed to register when shown a known event. Must be empty. */
   readonly probeCheck: { readonly blindSpots: readonly FrameCounterName[] };
 }
@@ -117,7 +136,7 @@ function frameWorkProblems(
 
 function frameProblems(
   cls: InteractionClass,
-  counters: FrameCounters,
+  counters: PublishedFrameCounters,
   measuredSamples: number,
 ): string[] {
   const problems: string[] = [];
@@ -132,8 +151,10 @@ function frameProblems(
   if (counters.moveends !== measuredSamples) {
     problems.push(`${cls} moveends (${String(counters.moveends)}) must equal measured samples (${String(measuredSamples)})`);
   }
-  if (counters.canvasArcs <= 0) {
-    problems.push(`${cls} canvasArcs is 0: no Pins were drawn, so the frame proof would be vacuous`);
+  if (pinDraws(counters) <= 0) {
+    problems.push(
+      `${cls} recorded no Pin paints, so the frame proof would be vacuous`,
+    );
   }
   return problems;
 }
@@ -149,6 +170,22 @@ export function validateViewportReport(report: ViewportBenchReport): string[] {
     assertProtocol(report.protocol);
   } catch (error: unknown) {
     problems.push(error instanceof Error ? error.message : String(error));
+  }
+
+  // A report belongs to either the archived arc era or the current icon era;
+  // mixing counter shapes (or carrying both keys in one class) hides which
+  // renderer ran.
+  const archivedClasses = INTERACTION_CLASSES.filter(
+    (cls) =>
+      'canvasArcs' in report.frameCounters[cls] && !('canvasPinStrokes' in report.frameCounters[cls]),
+  );
+  for (const cls of INTERACTION_CLASSES) {
+    if ('canvasArcs' in report.frameCounters[cls] && 'canvasPinStrokes' in report.frameCounters[cls]) {
+      problems.push(`${cls} carries both archived canvasArcs and current canvasPinStrokes counters`);
+    }
+  }
+  if (archivedClasses.length > 0 && archivedClasses.length < INTERACTION_CLASSES.length) {
+    problems.push('a report must not mix archived canvasArcs counters with current canvasPinStrokes counters');
   }
 
   const measuredSamples = report.protocol.interleavedPasses * report.protocol.samplesPerPass;

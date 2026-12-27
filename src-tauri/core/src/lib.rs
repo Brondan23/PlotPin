@@ -17,10 +17,12 @@ mod asset;
 mod atomic_write;
 mod commit;
 mod containment;
+mod directory_scan;
 mod error;
 mod fs_ops;
 mod gate;
 mod integrity;
+mod last_campaign;
 mod load_campaign;
 mod lock;
 mod pipeline;
@@ -36,8 +38,10 @@ pub use asset::{
     attach_asset, read_asset, AssetAttachReceipt, AssetPayload, AssetResponse, MediaType,
 };
 pub use atomic_write::{save_campaign, SaveReceipt};
+pub use directory_scan::{list_campaign_dir, CampaignDirEntry};
 pub use error::CoreError;
 pub use gate::SaveGate;
+pub use last_campaign::{read_last_campaign, remember_last_campaign};
 pub use load_campaign::{load_campaign, restore_backup, LoadOutcome, RestoreReceipt};
 pub use lock::{
     create_lock, inspect_lock, refresh_heartbeat, release_lock, takeover, LockOwnership, LockStatus,

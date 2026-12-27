@@ -19,6 +19,7 @@ import {
 import { useAppStore } from '../../src/store/index.js';
 import { generateF0 } from '../fixtures/generateF0.js';
 import { must } from '../fixtures/shared.js';
+import { createCanvasMock } from '../support/canvasMock.js';
 import { fakeMapSurface } from '../support/fakeMapSurface.js';
 import type {
   LoadedRaster,
@@ -363,12 +364,9 @@ describe('MapViewport frame path (pp-00045)', () => {
     // The real surface mounts whatever toTileLayer returns; give it a real layer.
     loaded.toTileLayer = () => imageOverlay('blob:frame', [[0, 0], [6000, 8000]]);
     const { source } = sourceReturning(loaded);
-    const context = {
-      setTransform: vi.fn(), clearRect: vi.fn(), beginPath: vi.fn(),
-      arc: vi.fn(), fill: vi.fn(), stroke: vi.fn(),
-    };
+    const canvas = createCanvasMock();
     const getContext = vi.spyOn(HTMLCanvasElement.prototype, 'getContext')
-      .mockReturnValue(context as unknown as CanvasRenderingContext2D);
+      .mockReturnValue(canvas.context);
     const markers = [{
       ...must(generateF0().markers[0], 'Pin'), mapId: MAP.id,
       geometry: { type: 'point' as const, x: 4000, y: 3000 },
@@ -416,14 +414,14 @@ describe('MapViewport frame path (pp-00045)', () => {
 
     // Synthetic frames exercise the populated canvas without claiming a browser
     // input-to-frame measurement; that remains with #84.
-    context.arc.mockClear();
+    canvas.paints.length = 0;
     try {
       for (let i = 0; i < 500; i += 1) {
         activeSurface.leaflet.fire('move');
       }
 
-      // Each redraw paints the frozen triple: halo ring, outer ring and core.
-      expect(context.arc).toHaveBeenCalledTimes(500 * 3);
+      // Each redraw paints one Pin icon: casing stroke, fill and icon line.
+      expect(canvas.paints).toHaveLength(500 * 3);
       expect(settle.mock.calls.length).toBe(settleCallsAfterShow);
       expect(commits).toHaveLength(0);
       expect(storeListener).not.toHaveBeenCalled();

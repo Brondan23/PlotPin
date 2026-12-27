@@ -30,6 +30,10 @@ const guardedStorage: SessionStorage = {
   restoreBackup: () => Promise.reject(new Error('Selecting a Pin must not restore')),
   readAsset: () => Promise.reject(new Error('Selecting a Pin must not read assets')),
   attachAsset: () => Promise.reject(new Error('Selecting a Pin must not copy assets')),
+  homeDir: () => Promise.reject(new Error('Selecting a Pin must not resolve the home folder')),
+  listCampaignDir: () => Promise.reject(new Error('Selecting a Pin must not browse folders')),
+  lastCampaignDir: () => Promise.reject(new Error('Selecting a Pin must not read preferences')),
+  rememberCampaignDir: () => Promise.reject(new Error('Selecting a Pin must not write preferences')),
 };
 
 const rasterSource: RasterSource = { kind: 'single-image', load: () => new Promise(() => undefined) };

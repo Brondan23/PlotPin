@@ -6,12 +6,16 @@
  */
 import type { Marker, MarkerCategory } from '../store/index.js';
 
-/** Category names as the GM sees them in menus and the Pin editor. */
+/**
+ * Category names as the GM sees them in menus and the Pin editor.
+ * The frozen schema category `note` is presented as Secret (the wireframe's
+ * fourth palette role).
+ */
 const CATEGORY_LABELS: Record<MarkerCategory, string> = {
   location: 'Location',
   npc: 'NPC',
   quest: 'Quest',
-  note: 'Note',
+  note: 'Secret',
 };
 
 export function categoryLabel(category: MarkerCategory): string {
@@ -30,15 +34,15 @@ export function pinVisitedLabel(pin: Marker): string {
 
 /** The Pin as the inspector shows it: name on its own line, then the details. */
 export function pinDetails(pin: Marker): string {
-  return `${pin.category} · ${pinVisibilityLabel(pin)} · ${pinVisitedLabel(pin)}`;
+  return `${categoryLabel(pin.category)} · ${pinVisibilityLabel(pin)} · ${pinVisitedLabel(pin)}`;
 }
 
-/** Hover tooltip text: name, category and visibility (echoes the hollow glyph). */
+/** Hover tooltip text: name, category and visibility (echoes the outlined icon). */
 export function pinTooltipText(pin: Marker): string {
   return `${pin.name} · ${categoryLabel(pin.category)} · ${pinVisibilityLabel(pin)}`;
 }
 
 /** The Pin as a screen reader hears it announced. */
 export function describePin(pin: Marker): string {
-  return `${pin.name}, ${pin.category}, ${pinVisibilityLabel(pin).toLowerCase()}, ${pinVisitedLabel(pin).toLowerCase()}`;
+  return `${pin.name}, ${categoryLabel(pin.category)}, ${pinVisibilityLabel(pin).toLowerCase()}, ${pinVisitedLabel(pin).toLowerCase()}`;
 }

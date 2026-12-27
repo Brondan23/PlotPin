@@ -125,6 +125,18 @@ export interface MapSurface {
   imagePointToContainer(position: Point): Point | null;
   /** The image point at the centre of the view; null while no raster is shown. */
   viewCentre(): Point | null;
+  /** Step zoom in by `KEY_ZOOM_STEP`, clamped to FR-1 bounds. */
+  zoomIn(): void;
+  /** Step zoom out by `KEY_ZOOM_STEP`, clamped to FR-1 bounds. */
+  zoomOut(): void;
+  /** Restore the shown Map's declared `initialView` (pan and zoom). */
+  resetView(): void;
+  /**
+   * Report the settled scale multiplier (`1` = 100%) on `show` and `moveend`, or
+   * `null` on `clear`. Never fires on per-frame `move`, so HUD chrome can update
+   * a ref'd DOM readout without entering the frame path.
+   */
+  onViewSettled(listener: (scale: number | null) => void): () => void;
 }
 
 /** Test seam for replacing the CoordMapper with a spy. */
@@ -159,12 +171,21 @@ export function createLeafletMapSurface(
   // to that proxy (usePinCursor), so keys never reach a bare container.
   let overlay: Layer | null = null;
   let currentMapId: string | null = null;
+  let currentMapRef: { readonly map: RasterMapRef; readonly rasterHeight: number } | null = null;
+  const settledListeners = new Set<(scale: number | null) => void>();
   const pinLayer = createPinLayer(leaflet);
+
+  function notifySettled(scale: number | null): void {
+    for (const listener of settledListeners) {
+      listener(scale);
+    }
+  }
 
   function settle(): void {
     if (currentMapId === null) return;
     const center = leaflet.getCenter();
-    mapper.settle(currentMapId, [center.lat, center.lng], leaflet.getZoom());
+    const settled = mapper.settle(currentMapId, [center.lat, center.lng], leaflet.getZoom());
+    notifySettled(settled.scale);
   }
 
   // setView fires moveend synchronously, so the initial settle happens inside show().
@@ -212,15 +233,33 @@ export function createLeafletMapSurface(
 
   function clear(): void {
     pinLayer.clear();
+    const hadMap = currentMapId !== null;
     if (currentMapId !== null) {
       // No settled view exists for a Map whose raster is gone; drop it so #82
       // never reads a phantom. (destroy() clears every map afterwards.)
       mapper.forget(currentMapId);
     }
-    if (overlay === null) return;
+    currentMapRef = null;
+    if (overlay === null) {
+      if (hadMap) notifySettled(null);
+      return;
+    }
     overlay.remove();
     overlay = null;
     currentMapId = null;
+    if (hadMap) notifySettled(null);
+  }
+
+  function applyInitialView(map: RasterMapRef, rasterHeight: number): void {
+    const center: LatLngExpression = pixelToLatLng(
+      map.initialView.x,
+      map.initialView.y,
+      rasterHeight,
+    );
+    const zoom = scaleToZoom(map.initialView.zoom);
+    // animate: false keeps the settle synchronous: setView fires moveend,
+    // which refreshes the CoordMapper cache (see `moveend` listener).
+    leaflet.setView(center, zoom, { animate: false });
   }
 
   return {
@@ -234,16 +273,9 @@ export function createLeafletMapSurface(
       layer.addTo(leaflet);
       overlay = layer;
       currentMapId = map.id;
+      currentMapRef = { map, rasterHeight: raster.height };
 
-      const center: LatLngExpression = pixelToLatLng(
-        map.initialView.x,
-        map.initialView.y,
-        raster.height,
-      );
-      const zoom = scaleToZoom(map.initialView.zoom);
-      // animate: false keeps the settle synchronous: setView fires moveend,
-      // which refreshes the CoordMapper cache (see `moveend` listener).
-      leaflet.setView(center, zoom, { animate: false });
+      applyInitialView(map, raster.height);
       pinLayer.show(map);
     },
 
@@ -292,10 +324,33 @@ export function createLeafletMapSurface(
       return pinLayer.viewCentre();
     },
 
+    zoomIn() {
+      if (destroyed || currentMapId === null) return;
+      leaflet.zoomIn(KEY_ZOOM_STEP, { animate: false });
+    },
+
+    zoomOut() {
+      if (destroyed || currentMapId === null) return;
+      leaflet.zoomOut(KEY_ZOOM_STEP, { animate: false });
+    },
+
+    resetView() {
+      if (destroyed || currentMapRef === null) return;
+      applyInitialView(currentMapRef.map, currentMapRef.rasterHeight);
+    },
+
+    onViewSettled(listener) {
+      settledListeners.add(listener);
+      return () => {
+        settledListeners.delete(listener);
+      };
+    },
+
     destroy() {
       destroyed = true;
       leaflet.off('moveend', settle);
       clear();
+      settledListeners.clear();
       pinLayer.destroy();
       // The Map is gone; cached views are meaningless, drop them.
       mapper.forget();

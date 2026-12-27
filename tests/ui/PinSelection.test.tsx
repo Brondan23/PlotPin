@@ -98,7 +98,7 @@ describe('Browse pins focus proxy', () => {
 });
 
 describe('virtual Pin cursor', () => {
-  it('PB3 steps from the view centre on the first arrow and rings the Pin it lands on', () => {
+  it('PB3 steps from the view centre on the first arrow and frames the Pin it lands on', () => {
     vi.useFakeTimers();
     const { proxy, spies } = renderViewport();
 
@@ -176,7 +176,7 @@ describe('announcements', () => {
       vi.advanceTimersByTime(120);
     });
     expect(liveRegion.textContent).toBe(
-      'Old Mill, location, visible to players, visited',
+      'Old Mill, Location, visible to players, visited',
     );
   });
 
@@ -212,7 +212,7 @@ describe('announcements', () => {
     act(() => {
       vi.advanceTimersByTime(120);
     });
-    expect(liveRegion.textContent).toBe('River Ford, location, hidden from players, not visited');
+    expect(liveRegion.textContent).toBe('River Ford, Location, hidden from players, not visited');
   });
 });
 
@@ -252,7 +252,7 @@ describe('selecting', () => {
     act(() => {
       vi.advanceTimersByTime(120);
     });
-    expect(liveRegion.textContent).toBe('Bandit Camp, location, hidden from players, not visited');
+    expect(liveRegion.textContent).toBe('Bandit Camp, Location, hidden from players, not visited');
 
     act(() => {
       onPick(null);
@@ -261,7 +261,7 @@ describe('selecting', () => {
     expect(onSelectPin).toHaveBeenLastCalledWith(null);
   });
 
-  it('PB11 Escape clears the selection and the ring, and returns focus to the proxy', () => {
+  it('PB11 Escape clears the selection and the frame, and returns focus to the proxy', () => {
     const { proxy, spies, onSelectPin } = renderViewport();
     fireEvent.keyDown(proxy, { key: 'ArrowRight' });
     fireEvent.keyDown(proxy, { key: 'Enter' });
@@ -275,7 +275,7 @@ describe('selecting', () => {
     expect(document.activeElement).toBe(proxy);
   });
 
-  it('PB12 rings the selected Pin when no cursor is on the Map', () => {
+  it('PB12 frames the selected Pin when no cursor is on the Map', () => {
     const { spies } = renderViewport({ selectedPinId: 'old-mill' });
 
     expect(spies.focusPin).toHaveBeenLastCalledWith('old-mill');

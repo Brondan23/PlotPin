@@ -47,7 +47,7 @@ export function createPanelAssetPort(options: PanelAssetPortOptions): PanelAsset
     async attachPanelAsset(file) {
       const dir = getDir();
       if (dir === null) {
-        throw new Error('Open a Campaign before attaching panel images.');
+        throw new Error('Open a Campaign before attaching note images.');
       }
       const receipt = await storage.attachAsset(dir, file.fileName, encodeBase64(file.bytes));
       return receipt.path;

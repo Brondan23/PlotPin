@@ -283,8 +283,8 @@ interface PinMenuProps {
 
 /**
  * Actions on one Pin. Focus moves to the first action on open, so Escape reaches
- * this menu rather than the Map. "Open panels" hands focus to the Inspector's
- * panel workspace for this Pin (pp-00021).
+ * this menu rather than the Map. "Open notes" hands focus to the Inspector's
+ * note workspace for this Pin (pp-00021).
  */
 function PinMenu({
   anchor,
@@ -336,7 +336,7 @@ function PinMenu({
         {visibilityAction}
       </button>
       <button type="button" role="menuitem" className="pin-menu-item" onClick={onOpenPanels}>
-        Open panels
+        Open notes
       </button>
       <button type="button" role="menuitem" className="pin-menu-item pin-menu-danger" onClick={onDelete}>
         Delete…
@@ -355,7 +355,7 @@ interface PinDeleteDialogProps {
 /**
  * Confirm a Pin deletion and list what goes with it. Confirming soft-deletes the
  * Pin and its Event Links; they stay undoable until a save writes the result.
- * Attached panels are kept in the Campaign. Cancel has focus, so Enter does not delete.
+ * Attached notes are kept in the Campaign. Cancel has focus, so Enter does not delete.
  */
 function PinDeleteDialog({ campaign, pin, onConfirm, onCancel }: PinDeleteDialogProps): ReactElement {
   const panels = campaign.panels.filter((panel) => pin.panelIds.includes(panel.id));
@@ -373,7 +373,7 @@ function PinDeleteDialog({ campaign, pin, onConfirm, onCancel }: PinDeleteDialog
       onKeyDown={onEscape(onCancel)}
     >
       <h2 className="pin-delete-title">Delete &ldquo;{pin.name}&rdquo;?</h2>
-      <h3 className="pin-delete-heading">Attached panels</h3>
+      <h3 className="pin-delete-heading">Attached notes</h3>
       {panels.length === 0 ? (
         <p className="surface-hint">None</p>
       ) : (
@@ -383,7 +383,7 @@ function PinDeleteDialog({ campaign, pin, onConfirm, onCancel }: PinDeleteDialog
               <li key={panel.id}>{panel.title}</li>
             ))}
           </ul>
-          <p className="surface-hint">Panels stay in the Campaign.</p>
+          <p className="surface-hint">Notes stay in the Campaign.</p>
         </>
       )}
       <h3 className="pin-delete-heading">Event Links</h3>

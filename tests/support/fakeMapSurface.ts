@@ -37,6 +37,10 @@ export function fakeMapSurface(cursorScript: readonly Marker[] = []) {
     onPinHover: vi.fn<(listener: (hover: PinHover | null) => void) => () => void>(() => () => undefined),
     imagePointToContainer: vi.fn((position: Point): Point => ({ x: position.x, y: position.y })),
     viewCentre: vi.fn((): Point => FAKE_VIEW_CENTRE),
+    zoomIn: vi.fn(),
+    zoomOut: vi.fn(),
+    resetView: vi.fn(),
+    onViewSettled: vi.fn<(listener: (scale: number | null) => void) => () => void>(() => () => undefined),
   };
   const surface: MapSurface = {
     ...spies,

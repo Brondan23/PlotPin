@@ -1,8 +1,8 @@
 /**
- * Frozen Pin contrast proof helpers (pp-00020, #17).
+ * Pin contrast proof helpers (pp-00020, amended 2026-12-26).
  *
  * Shared by `tests/viewport/pinVisual.test.ts` (token-level guard) and
- * `tests/viewport/pinLayer.test.ts` (painted-glyph render loop) so the three
+ * `tests/viewport/pinLayer.test.ts` (painted-icon render loop) so the three
  * wireframe Screen 5 swatches and WCAG contrast arithmetic stay identical.
  */
 /** Wireframe Screen 5 swatches: dark, mid-tone, parchment. */
@@ -26,30 +26,4 @@ export function contrastRatio(first: string, second: string): number {
   const brighter = Math.max(luminance(first), luminance(second));
   const darker = Math.min(luminance(first), luminance(second));
   return (brighter + 0.05) / (darker + 0.05);
-}
-
-function hexTuple(hex: string): readonly [number, number, number] {
-  const value = Number.parseInt(hex.slice(1), 16);
-  return [(value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff];
-}
-
-function rgbaTuple(rgba: string): readonly [number, number, number, number] {
-  const match = /^rgba\((\d+),(\d+),(\d+),([\d.]+)\)$/.exec(rgba);
-  if (match === null) throw new Error(`unexpected rgba token: ${rgba}`);
-  return [Number(match[1]), Number(match[2]), Number(match[3]), Number(match[4])];
-}
-
-function hexFrom(tuple: readonly [number, number, number]): string {
-  return `#${tuple.map((value) => value.toString(16).padStart(2, '0')).join('')}`;
-}
-
-/** Alpha-composite an `rgba(...)` fill over an opaque `#rrggbb` background. */
-export function compositeOver(overlay: string, background: string): string {
-  const [red, green, blue, alpha] = rgbaTuple(overlay);
-  const [bgRed, bgGreen, bgBlue] = hexTuple(background);
-  return hexFrom([
-    Math.round(alpha * red + (1 - alpha) * bgRed),
-    Math.round(alpha * green + (1 - alpha) * bgGreen),
-    Math.round(alpha * blue + (1 - alpha) * bgBlue),
-  ]);
 }

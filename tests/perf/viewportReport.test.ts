@@ -11,10 +11,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { INTERACTION_CLASSES, buildReport, summarize, type InteractionClass } from './harness.js';
 import {
+  FRAME_COUNTER_NAMES,
   diffFrameCounters,
   emptyFrameCounters,
   sumFrameCounters,
   validateViewportReport,
+  type ArchivedFrameCounters,
   type FrameCounters,
   type ViewportBenchReport,
 } from './viewportReport.js';
@@ -31,6 +33,19 @@ function counters(overrides: Partial<FrameCounters> = {}): FrameCounters {
   return { ...emptyFrameCounters(), ...overrides };
 }
 
+function archivedCounters(overrides: Partial<ArchivedFrameCounters> = {}): ArchivedFrameCounters {
+  const base = Object.fromEntries(
+    FRAME_COUNTER_NAMES.filter((name) => name !== 'canvasPinStrokes').map((name) => [name, 0]),
+  ) as Omit<ArchivedFrameCounters, 'canvasArcs'>;
+  return {
+    ...base,
+    moveends: SAMPLES_PER_CLASS,
+    settles: SAMPLES_PER_CLASS,
+    canvasArcs: 900,
+    ...overrides,
+  };
+}
+
 /** A report that satisfies every rule: pan and zoom run clean, one move per sample. */
 function cleanReport(): ViewportBenchReport {
   const samples: Record<InteractionClass, number[]> = {
@@ -39,7 +54,7 @@ function cleanReport(): ViewportBenchReport {
     'marker-add': Array.from({ length: SAMPLES_PER_CLASS }, () => 40),
     'marker-drag': Array.from({ length: SAMPLES_PER_CLASS }, () => 40),
   };
-  const moveFrames = counters({ moveends: SAMPLES_PER_CLASS, settles: SAMPLES_PER_CLASS, canvasArcs: 900 });
+  const moveFrames = counters({ moveends: SAMPLES_PER_CLASS, settles: SAMPLES_PER_CLASS, canvasPinStrokes: 900 });
   const work: Record<InteractionClass, number[]> = {
     pan: Array.from({ length: SAMPLES_PER_CLASS }, () => 2),
     zoom: Array.from({ length: SAMPLES_PER_CLASS }, () => 2),
@@ -62,8 +77,8 @@ function cleanReport(): ViewportBenchReport {
     frameCounters: {
       pan: moveFrames,
       zoom: moveFrames,
-      'marker-add': counters({ canvasArcs: 550 }),
-      'marker-drag': counters({ canvasArcs: 550 }),
+      'marker-add': counters({ canvasPinStrokes: 550 }),
+      'marker-drag': counters({ canvasPinStrokes: 550 }),
     },
     probeCheck: { blindSpots: [] },
   };
@@ -71,10 +86,10 @@ function cleanReport(): ViewportBenchReport {
 
 describe('F2 browser report contract (pp-00049)', () => {
   it('PF1 sums and diffs frame counters field by field', () => {
-    const before = counters({ moveends: 2, canvasArcs: 100 });
-    const after = counters({ moveends: 5, canvasArcs: 160, jsonParse: 1 });
+    const before = counters({ moveends: 2, canvasPinStrokes: 100 });
+    const after = counters({ moveends: 5, canvasPinStrokes: 160, jsonParse: 1 });
 
-    expect(diffFrameCounters(before, after)).toEqual(counters({ moveends: 3, canvasArcs: 60, jsonParse: 1 }));
+    expect(diffFrameCounters(before, after)).toEqual(counters({ moveends: 3, canvasPinStrokes: 60, jsonParse: 1 }));
     expect(sumFrameCounters(counters({ moveends: 1 }), counters({ moveends: 2, reactCommits: 4 }))).toEqual(
       counters({ moveends: 3, reactCommits: 4 }),
     );
@@ -117,10 +132,61 @@ describe('F2 browser report contract (pp-00049)', () => {
       ...report,
       frameCounters: {
         ...report.frameCounters,
-        pan: counters({ moveends: SAMPLES_PER_CLASS, settles: SAMPLES_PER_CLASS, canvasArcs: 0 }),
+        pan: counters({ moveends: SAMPLES_PER_CLASS, settles: SAMPLES_PER_CLASS, canvasPinStrokes: 0 }),
       },
     };
-    expect(validateViewportReport(blank)).toEqual([expect.stringContaining('pan canvasArcs')]);
+    expect(validateViewportReport(blank)).toEqual([expect.stringContaining('pan recorded no Pin paints')]);
+
+    // A current report that also carries a stale legacy key must still fail.
+    const staleLegacy = {
+      ...blank,
+      frameCounters: {
+        ...blank.frameCounters,
+        pan: {
+          ...counters({ moveends: SAMPLES_PER_CLASS, settles: SAMPLES_PER_CLASS, canvasPinStrokes: 0 }),
+          canvasArcs: 900,
+        } as unknown as FrameCounters,
+      },
+    };
+    expect(validateViewportReport(staleLegacy)).toEqual([
+      expect.stringContaining('pan carries both archived canvasArcs and current canvasPinStrokes counters'),
+      expect.stringContaining('pan recorded no Pin paints'),
+    ]);
+
+    // A malformed class with neither counter also fails, never passing via undefined.
+    const missingBoth: Record<string, number> = {
+      ...counters({ moveends: SAMPLES_PER_CLASS, settles: SAMPLES_PER_CLASS }),
+    };
+    delete missingBoth.canvasPinStrokes;
+    const noDrawCounter = {
+      ...blank,
+      frameCounters: { ...blank.frameCounters, pan: missingBoth as unknown as FrameCounters },
+    };
+    expect(validateViewportReport(noDrawCounter)).toEqual([
+      expect.stringContaining('pan recorded no Pin paints'),
+    ]);
+
+    // An archived report has no current key in any class and is read through
+    // the legacy name.
+    const archived = {
+      ...report,
+      frameCounters: Object.fromEntries(
+        INTERACTION_CLASSES.map((cls) => [cls, archivedCounters()]),
+      ) as ViewportBenchReport['frameCounters'],
+    };
+    expect(validateViewportReport(archived)).toEqual([]);
+
+    // Mixing counter eras across classes is not a valid report.
+    const hybrid = {
+      ...archived,
+      frameCounters: {
+        ...archived.frameCounters,
+        zoom: counters({ moveends: SAMPLES_PER_CLASS, settles: SAMPLES_PER_CLASS, canvasPinStrokes: 900 }),
+      },
+    };
+    expect(validateViewportReport(hybrid)).toEqual([
+      expect.stringContaining('must not mix archived canvasArcs counters'),
+    ]);
   });
 
   it('PF6 flags a verdict, a percentile order or a sample count that contradicts the data', () => {

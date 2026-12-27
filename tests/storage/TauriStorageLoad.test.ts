@@ -4,9 +4,13 @@
  * The adapter is the only place where a broken bridge could be mistaken for a disk
  * failure, so every recovery payload shape is pinned here.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createTauriStorageClient } from '../../src/storage/TauriStorageClient.js';
-import { StorageError } from '../../src/storage/errors.js';
+import {
+  clientRejecting,
+  clientReturning,
+  failureOf,
+} from '../support/tauriStorageClientDoubles.js';
 
 const DIR = '/campaigns/barovia';
 const LOCK_HOLDER = {
@@ -18,24 +22,8 @@ const LOCK_HOLDER = {
 } as const;
 const LOCK = { state: 'live', ...LOCK_HOLDER } as const;
 
-function clientReturning(value: unknown) {
-  const invoke = vi.fn().mockResolvedValue(value);
-  return { invoke, client: createTauriStorageClient({ invoke }) };
-}
-
-function clientRejecting(error: unknown) {
-  const invoke = vi.fn().mockRejectedValue(error);
-  return { invoke, client: createTauriStorageClient({ invoke }) };
-}
-
-async function loadFailureOf(client: ReturnType<typeof createTauriStorageClient>) {
-  try {
-    await client.load(DIR);
-  } catch (error) {
-    if (error instanceof StorageError) return error.failure;
-    throw error;
-  }
-  throw new Error('expected the load to fail');
+function loadFailureOf(client: ReturnType<typeof createTauriStorageClient>) {
+  return failureOf(client.load(DIR));
 }
 
 describe('TauriStorageClient load/recovery', () => {
