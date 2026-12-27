@@ -481,7 +481,7 @@ for the seam interface detail.
 
 - One `<canvas>` overlay, redrawn on: Leaflet `move` (if visible bounds changed), zoom end, marker-set change. Redraw is **bounds-windowed**: only markers intersecting the padded viewport rect are drawn (typical F2 view: <50 draws).
 - Spatial index: RBush rebuilt lazily (dirty-flag) after marker add/remove/move — O(log n) hit-test, O(n) rebuild at 500 markers is <2 ms.
-- States drawn in-canvas (hover ring, selected glow, two-tone focus frame). Pins are vector-drawn icon glyphs — flag, figure, exclamation mark, keyhole — with no per-marker image assets in v1.
+- States: the two-tone rounded focus frame is drawn in-canvas; hover is reported through the seam and rendered as a DOM tooltip (`usePinTooltip`), with no hover ring or selected glow. Pins are vector-drawn icon glyphs — flag, figure, exclamation mark, keyhole — with no per-marker image assets in v1.
 - Keyboard affordance compensates accessibility loss: marker list panel (sortable, filterable) with full keyboard nav, and `Ctrl+K` lookup navigates identically.
 
 ### 5.7 Lookup (G2) — matching design

@@ -4,11 +4,11 @@ vi.hoisted(() => {
   (globalThis as { WebKitCSSMatrix?: unknown }).WebKitCSSMatrix = FakeWebKitCSSMatrix;
 });
 /**
- * Pin selection plumbing (pp-00048): click pick, virtual cursor, focus ring.
+ * Pin selection plumbing (pp-00048): click pick, virtual cursor, focus frame.
  *
- * The seam owns hit-testing, spatial stepping and the ring so click and keyboard
+ * The seam owns hit-testing, spatial stepping and the frame so click and keyboard
  * selection share one coordinate mapping. The surface is stateless about which
- * Pin is selected: the UI tells it which Pin to ring.
+ * Pin is selected: the UI tells it which Pin to frame.
  */
 import { imageOverlay, point } from 'leaflet';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -66,11 +66,11 @@ function setup(markers: readonly Marker[] = []) {
 }
 
 /** The casing stroke of a focus frame, which no icon casing shares. */
-const ringPaints = (paints: readonly RecordedPaint[]): RecordedPaint[] =>
+const framePaints = (paints: readonly RecordedPaint[]): RecordedPaint[] =>
   strokesWith(paints, FOCUS_RING_CASING, FOCUS_RING_CASING_WIDTH);
 
-/** Where a ring around `pin` drawn at container `at` starts its rounded path. */
-function ringOrigin(pin: Marker, at: { x: number; y: number }): [number, number] {
+/** Where a frame around `pin` drawn at container `at` starts its rounded path. */
+function frameOrigin(pin: Marker, at: { x: number; y: number }): [number, number] {
   const box = pinIconBox(at, pinVisualFor(pin));
   return [
     box.left - FOCUS_RING_PADDING + FOCUS_RING_CORNER_RADIUS,
@@ -91,18 +91,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-describe('focus ring', () => {
+describe('focus frame', () => {
   // The Map is 1600×600 shown at 1x in an 800×600 viewport centred on image
   // (800, 300): image (600, 300) sits at container (200, 300).
-  it('PK1 rings the focused Pin with a two-tone frame around its icon', () => {
+  it('PK1 frames the focused Pin with a two-tone frame around its icon', () => {
     const pin = marker('pin', 600, 300);
     const { surface, paints, strokeStyles } = setup([pin, marker('other', 100, 100)]);
 
     surface.focusPin('pin');
 
-    const rings = ringPaints(paints);
-    expect(rings).toHaveLength(1);
-    expect(pathOrigin(rings[0] as RecordedPaint)).toEqual(ringOrigin(pin, { x: 200, y: 300 }));
+    const frames = framePaints(paints);
+    expect(frames).toHaveLength(1);
+    expect(pathOrigin(frames[0] as RecordedPaint)).toEqual(frameOrigin(pin, { x: 200, y: 300 }));
     expect(strokeStyles.slice(-2)).toEqual([FOCUS_RING_CASING, FOCUS_RING_COLOR]);
     surface.destroy();
   });
@@ -115,26 +115,26 @@ describe('focus ring', () => {
 
     surface.focusPin('pin');
 
-    const rings = ringPaints(paints);
-    expect(rings).toHaveLength(1);
-    expect(pathOrigin(rings[0] as RecordedPaint)).toEqual(ringOrigin(pin, { x: 300, y: 300 }));
+    const frames = framePaints(paints);
+    expect(frames).toHaveLength(1);
+    expect(pathOrigin(frames[0] as RecordedPaint)).toEqual(frameOrigin(pin, { x: 300, y: 300 }));
     surface.destroy();
   });
 
-  it('PK3 draws no ring for no Pin, an unknown Pin, or another Map\'s Pin', () => {
+  it('PK3 draws no frame for no Pin, an unknown Pin, or another Map\'s Pin', () => {
     const pin = marker('pin', 600, 300);
     const { surface, paints } = setup([pin]);
 
     surface.focusPin('missing');
-    expect(ringPaints(paints)).toEqual([]);
+    expect(framePaints(paints)).toEqual([]);
 
     paints.length = 0;
     surface.focusPin('pin');
-    expect(ringPaints(paints)).toHaveLength(1);
+    expect(framePaints(paints)).toHaveLength(1);
 
     paints.length = 0;
     surface.focusPin(null);
-    expect(ringPaints(paints)).toEqual([]);
+    expect(framePaints(paints)).toEqual([]);
     surface.destroy();
   });
 
@@ -145,14 +145,14 @@ describe('focus ring', () => {
 
     surface.focusPin('far');
 
-    const ring = mapPixelToContainerPoint(surface.leaflet, 1500, 300, MAP.imageHeight);
+    const frame = mapPixelToContainerPoint(surface.leaflet, 1500, 300, MAP.imageHeight);
     expect(surface.leaflet.getCenter().lng).toBeGreaterThan(before);
-    expect(ring.x).toBeGreaterThanOrEqual(FOCUS_MARGIN_PX);
-    expect(ring.x).toBeLessThanOrEqual(800 - FOCUS_MARGIN_PX);
-    // Panning redraws mid-gesture and again on settle; the ring ends in one place.
-    const rings = ringPaints(paints);
-    expect(rings.length).toBeGreaterThan(0);
-    expect(pathOrigin(rings.at(-1) as RecordedPaint)).toEqual(ringOrigin(pin, ring));
+    expect(frame.x).toBeGreaterThanOrEqual(FOCUS_MARGIN_PX);
+    expect(frame.x).toBeLessThanOrEqual(800 - FOCUS_MARGIN_PX);
+    // Panning redraws mid-gesture and again on settle; the frame ends in one place.
+    const frames = framePaints(paints);
+    expect(frames.length).toBeGreaterThan(0);
+    expect(pathOrigin(frames.at(-1) as RecordedPaint)).toEqual(frameOrigin(pin, frame));
     surface.destroy();
   });
 

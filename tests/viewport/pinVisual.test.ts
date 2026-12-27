@@ -67,7 +67,7 @@ describe('Pin icon tokens', () => {
     }
   });
 
-  it('PR3 varies only visibility (fill and size) and never the icon by category', () => {
+  it('PR3 varies only the icon shape by category and only fill and size by visibility', () => {
     const outlined: string[] = [];
     for (const category of CATEGORIES) {
       const visible = pinVisualFor({ category, playerVisible: true });

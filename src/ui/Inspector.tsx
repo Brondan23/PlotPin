@@ -234,7 +234,7 @@ export function Inspector({
             />
           </label>
 
-          <ul className="pin-legend" aria-label="Pin types">
+          <ul className="pin-type-legend" aria-label="Pin types">
             {CATEGORIES.map((category) => (
               <li key={category}>
                 <CategoryIcon category={category} size={13} />

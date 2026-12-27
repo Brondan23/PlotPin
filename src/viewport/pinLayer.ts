@@ -25,14 +25,14 @@ const VIEW_PADDING = 64;
 /** The GM-only variant is the largest icon, so bounds and picks clear it. */
 const QUERY_PADDING = VIEW_PADDING + PIN_GM_ONLY_ICON_SIZE;
 
-/** Gap between a focused Pin's icon and the rounded focus ring around it. */
+/** Gap between a focused Pin's icon and the rounded focus frame around it. */
 export const FOCUS_RING_PADDING = 6;
-/** Corner radius of the focus ring; small enough to read as a frame, not a Pin. */
+/** Corner radius of the focus frame; small enough to read as a frame, not a Pin. */
 export const FOCUS_RING_CORNER_RADIUS = 8;
 const FOCUS_RING_WIDTH = 3;
-/** Casing drawn under the ring; wider than any icon casing so tests can tell them apart. */
+/** Casing drawn under the frame; wider than any icon casing so tests can tell them apart. */
 export const FOCUS_RING_CASING_WIDTH = FOCUS_RING_WIDTH + 3;
-/** Dark casing first, parchment ring on top: visible on any raster tone. */
+/** Dark casing first, parchment frame stroke on top: visible on any raster tone. */
 export const FOCUS_RING_CASING = PIN_ICON_INK;
 export const FOCUS_RING_COLOR = PIN_ICON_FILL;
 /** Screen pixels kept clear around a focused Pin when it is panned into view. */
@@ -143,7 +143,7 @@ function drawPin(context: CanvasRenderingContext2D, position: ContainerPoint, vi
   context.stroke();
 }
 
-/** Rounded rectangle path used by the focus ring; no round Pin form is implied. */
+/** Rounded rectangle path used by the focus frame; no round Pin form is implied. */
 function traceRoundedRect(
   context: CanvasRenderingContext2D,
   x: number,
@@ -165,8 +165,8 @@ function traceRoundedRect(
   context.closePath();
 }
 
-/** Two-tone rounded ring around one focused Pin's icon box. */
-function drawFocusRing(context: CanvasRenderingContext2D, box: PinIconBox): void {
+/** Two-tone rounded frame around one focused Pin's icon box. */
+function drawFocusFrame(context: CanvasRenderingContext2D, box: PinIconBox): void {
   const x = box.left - FOCUS_RING_PADDING;
   const y = box.top - FOCUS_RING_PADDING;
   const width = box.width + FOCUS_RING_PADDING * 2;
@@ -296,10 +296,10 @@ export function createPinLayer(map: LeafletMap) {
     });
     visible.sort((a, b) => a.order - b.order);
     const draggedId = drag?.moved === true ? drag.pinId : null;
-    let focusedEntry: IndexedPin | null = null;
+    let focusedBox: PinIconBox | null = null;
     for (const entry of visible) {
       const position = mapPixelToContainerPoint(map, entry.minX, entry.minY, imageHeight);
-      if (entry.id === focusedId) focusedEntry = entry;
+      if (entry.id === focusedId) focusedBox = pinIconBox(position, pinVisualFor(entry));
       // A Pin being dragged is drawn at the pointer, once, below.
       if (entry.id === draggedId) continue;
       drawPin(context, position, pinVisualFor(entry));
@@ -311,11 +311,8 @@ export function createPinLayer(map: LeafletMap) {
         : mapPixelToContainerPoint(map, snapped.geometry.x, snapped.geometry.y, imageHeight);
       drawPin(context, position, pinVisualFor(drag.pin));
     }
-    if (focusedEntry === null) return;
-    const focusedPosition = mapPixelToContainerPoint(
-      map, focusedEntry.minX, focusedEntry.minY, imageHeight,
-    );
-    drawFocusRing(context, pinIconBox(focusedPosition, pinVisualFor(focusedEntry)));
+    if (focusedBox === null) return;
+    drawFocusFrame(context, focusedBox);
   }
 
   /** Pan just enough that the Pin sits at least FOCUS_MARGIN_PX inside the viewport. */

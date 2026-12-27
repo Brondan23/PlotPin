@@ -66,23 +66,23 @@ const QUEST_EXCLAMATION: PinIconShape = {
 const NPC_FIGURE: PinIconShape = {
   anchor: { x: 12, y: 24 },
   commands: [
-    { kind: 'circle', cx: 12, cy: 7, r: 4.2 },
     { kind: 'move', x: 4, y: 24 },
     { kind: 'curve', x1: 4, y1: 17.5, x2: 8, y2: 14.2, x: 12, y: 14.2 },
     { kind: 'curve', x1: 16, y1: 14.2, x2: 20, y2: 17.5, x: 20, y: 24 },
     { kind: 'close' },
+    { kind: 'circle', cx: 12, cy: 7, r: 4.2 },
   ],
 };
 
 const SECRET_KEYHOLE: PinIconShape = {
   anchor: { x: 12, y: 24 },
   commands: [
-    { kind: 'circle', cx: 12, cy: 8, r: 5 },
     { kind: 'move', x: 9, y: 12.2 },
     { kind: 'line', x: 15, y: 12.2 },
     { kind: 'line', x: 16.6, y: 24 },
     { kind: 'line', x: 7.4, y: 24 },
     { kind: 'close' },
+    { kind: 'circle', cx: 12, cy: 8, r: 5 },
   ],
 };
 
@@ -118,22 +118,6 @@ export function pinIconPath(shape: PinIconShape): string {
       }
     })
     .join('');
-}
-
-/** The first canvas point `tracePinIcon` moves to; tests align on it. */
-export function pinIconFirstPoint(
-  shape: PinIconShape,
-  scale: number,
-  originX: number,
-  originY: number,
-): readonly [number, number] {
-  const first = shape.commands[0];
-  if (first === undefined) throw new Error('icon has no commands');
-  if (first.kind === 'move') return [originX + first.x * scale, originY + first.y * scale];
-  if (first.kind === 'circle') {
-    return [originX + (first.cx - first.r) * scale, originY + first.cy * scale];
-  }
-  throw new Error('an icon must start with a move or a circle');
 }
 
 /**

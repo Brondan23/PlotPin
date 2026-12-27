@@ -365,6 +365,15 @@ describe('Dynamic Inspector, Pin Directory, Event Links, and Map Controls HUD', 
 
     expect(inspector.getByText('Pin details will appear here.')).toBeTruthy();
 
+    // The icon key teaches the four Pin shapes now that colour no longer does.
+    const legend = inspector.getByRole('list', { name: 'Pin types' });
+    expect(within(legend).getAllByRole('listitem').map((item) => item.textContent)).toEqual([
+      'Location',
+      'NPC',
+      'Quest',
+      'Secret',
+    ]);
+
     // Filter by searchbox inside the directory
     const filterBox = inspector.getByRole('searchbox', { name: 'Filter Pins' });
     fireEvent.change(filterBox, { target: { value: FIRST_PIN.name } });

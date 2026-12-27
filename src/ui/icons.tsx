@@ -90,10 +90,11 @@ export function PinGlyph({
   readonly className?: string;
 }): ReactElement {
   // One decision point: the canvas recipe decides filled vs outlined and the
-  // widths; the SVG only converts those screen-pixel widths into design units.
+  // widths. Those widths are screen pixels at the recipe size, so converting
+  // them to design units keeps the proportions at any rendered size.
   const visual = pinVisualFor({ category, playerVisible });
   const d = pinIconPath(visual.icon);
-  const scale = size / PIN_ICON_BOX;
+  const recipeScale = visual.size / PIN_ICON_BOX;
   return (
     <svg
       width={size}
@@ -107,14 +108,14 @@ export function PinGlyph({
         d={d}
         fill="none"
         stroke={PIN_ICON_INK}
-        strokeWidth={visual.casingWidth / scale}
+        strokeWidth={visual.casingWidth / recipeScale}
         strokeLinejoin="round"
       />
       <path
         d={d}
         fill={visual.filled ? PIN_ICON_FILL : 'none'}
         stroke={visual.filled ? PIN_ICON_INK : PIN_ICON_HIDDEN_STROKE}
-        strokeWidth={visual.strokeWidth / scale}
+        strokeWidth={visual.strokeWidth / recipeScale}
         strokeLinejoin="round"
       />
     </svg>

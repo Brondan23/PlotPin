@@ -17,9 +17,9 @@ Seams under test (and what they miss):
 | `viewport/leafletMapSurface` (MS, PZ) | one layer at a time, clear/destroy, clamps, keyboard, settle events | real input handling (touch/pinch, pp-00084) |
 | `ui/MapViewport` (MV, FP) | load/clear ordering, stale-load release, failure surface, frame-path budget | Leaflet internals |
 | `store.selectPin` (PS) | selection is session state; no Campaign mutation, no save | React wiring (covered by AX) |
-| `viewport/pinLayer` (PK) | click pick, virtual cursor stepping, focus ring, pan-into-view | screen-reader output (manual AT pass before alpha) |
+| `viewport/pinLayer` (PK) | click pick, virtual cursor stepping, focus frame, pan-into-view | screen-reader output (manual AT pass before alpha) |
 | `viewport/pinIcons` + `viewport/pinTokens` + `viewport/pinLayer` (PR) | icon geometry per Pin type, ink/parchment icon palette, reserved outline semantics, GM-only larger variant, hover report | real GPU rasterization / visual screenshot diff |
-| `ui/MapViewport` focus proxy (PB) | one "Browse pins" stop, key model, live region, ring fallback | real Leaflet hit-testing (covered by PK) |
+| `ui/MapViewport` focus proxy (PB) | one "Browse pins" stop, key model, live region, frame fallback | real Leaflet hit-testing (covered by PK) |
 | hover tooltip + labels (`tests/ui/pinTooltip.test.tsx`) | visibility echo in tooltip and card, terminology spot check, no React render on hover | real pointer-over-tooltip geometry |
 | `App` selection wiring (AX) | inspector echo, store round trip, no save | styling |
 | process-level E2E (VE) | full path: disk → core → adapter → seam → real layer | Tauri IPC transport only |
@@ -132,10 +132,10 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 
 | Case | Test | Expectation |
 |---|---|---|
-| PK1 | `PK1 rings the focused Pin with a two-tone frame around its icon` | one rounded frame at the seam-mapped icon box; wider dark casing, then the parchment ring |
-| PK2 | `PK2 follows the Pin through zoom using the live seam transform` | ring uses the current transform, not the settled cache |
-| PK3 | `PK3 draws no ring for no Pin, an unknown Pin, or another Map's Pin` | only a Pin of the active Map's snapshot is ringed |
-| PK4 | `PK4 brings an off-screen focused Pin into view with a margin` | pans so the ring sits at least `FOCUS_MARGIN_PX` inside the viewport |
+| PK1 | `PK1 frames the focused Pin with a two-tone frame around its icon` | one rounded frame at the seam-mapped icon box; wider dark casing, then the parchment frame stroke |
+| PK2 | `PK2 follows the Pin through zoom using the live seam transform` | frame uses the current transform, not the settled cache |
+| PK3 | `PK3 draws no frame for no Pin, an unknown Pin, or another Map's Pin` | only a Pin of the active Map's snapshot is framed |
+| PK4 | `PK4 brings an off-screen focused Pin into view with a margin` | pans so the frame sits at least `FOCUS_MARGIN_PX` inside the viewport |
 | PK5 | `PK5 does not pan when the focused Pin is already visible` | a visible Pin never moves the view |
 | PK6 | `PK6 starts at the Pin nearest the view centre` | `nearestPin()` ignores direction |
 | PK7 | `PK7 cannot start while the active Map has no Pins` | `nearestPin()` returns null |
@@ -154,17 +154,17 @@ keyboard selection resolve through the same seam mapping (`PK11`, `PB10`).
 |---|---|---|
 | PB1 | `PB1 is the single keyboard stop for Pins on the Map surface` | one button named "Browse pins" for the Pins, plus the "Add Pin" control (pp-00019); no per-Pin stop |
 | PB2 | `PB2 is offered only while a Map is active` | no proxy without a Map |
-| PB3 | `PB3 steps from the view centre on the first arrow and rings the Pin it lands on` | first arrow asks for the nearest Pin; later ones step from the cursor |
+| PB3 | `PB3 steps from the view centre on the first arrow and frames the Pin it lands on` | first arrow asks for the nearest Pin; later ones step from the cursor |
 | PB4 | `PB4 keeps the cursor where it is when no Pin lies in that direction` | a null step does not clear the cursor |
 | PB5 | `PB5 starts browsing at the nearest Pin when the proxy is activated` | activating the proxy starts at the nearest Pin |
-| PB6 | `PB6 does nothing on a Map without Pins` | no ring, no announcement |
+| PB6 | `PB6 does nothing on a Map without Pins` | no frame, no announcement |
 | PB7 | `PB7 announces the cursor Pin politely after a short pause` | name, category, visibility and visited state after the debounce |
 | PB8 | `PB8 clears the announcement with the cursor so the same Pin can be announced again` | empty live region after Escape |
 | PB9 | `PB9 Enter selects the cursor Pin, or starts browsing while the cursor is nowhere` | Enter is consumed (no native button click); selects the cursor Pin, otherwise starts browsing |
-| PB10 | `PB10 a click selects the Pin through the same seam and moves the cursor onto it` | seam pick selects, rings, announces and focuses the proxy; empty click clears |
-| PB11 | `PB11 Escape clears the selection and the ring, and returns focus to the proxy` | clears from anywhere on the Map surface |
-| PB12 | `PB12 rings the selected Pin when no cursor is on the Map` | ring falls back to `selectedPinId` |
-| PB13 | `PB13 forgets the cursor when the active Map changes` | a cursor id that is not in the active Map's Pins is not ringed |
+| PB10 | `PB10 a click selects the Pin through the same seam and moves the cursor onto it` | seam pick selects, frames, announces and focuses the proxy; empty click clears |
+| PB11 | `PB11 Escape clears the selection and the frame, and returns focus to the proxy` | clears from anywhere on the Map surface |
+| PB12 | `PB12 frames the selected Pin when no cursor is on the Map` | frame falls back to `selectedPinId` |
+| PB13 | `PB13 forgets the cursor when the active Map changes` | a cursor id that is not in the active Map's Pins is not framed |
 | PB14 | `PB14 forwards zoom and pan keys to the seam instead of the Pin cursor` | `handleKey` gets `+`, `-`, Shift+Arrow; the cursor does not |
 | PB15 | `PB15 announces the next Pin after the pause once the cursor was cleared` | after Escape, a new cursor Pin waits for the debounce again |
 | PB16 | `PB16 moving a press on the Map to the proxy keeps the keys alive after a drag` | mousedown on the Map is default-prevented and focuses the proxy; Escape then clears from the Map |
@@ -187,7 +187,7 @@ exclamation mark (Quest) and keyhole (Secret) — in one 24×24 design box, and
 `viewport/pinTokens.ts` owns the icon palette and the one `pinVisualFor`
 decision: player-visible Pins are filled parchment icons on an ink casing;
 GM-only Pins (`playerVisible !== true`, including the S7 fail-safe of an absent
-field) keep the reserved *outline* meaning — the same icon drawn hollow and 4 px
+field) keep the reserved *outline* meaning — the same icon drawn outlined and 4 px
 larger. Shape, not colour, tells the types apart. `viewport/pinLayer.ts` paints
 that recipe on the canvas and reports hover through `MapSurface.onPinHover`;
 `ui/hooks/usePinTooltip.ts` writes the shared label into a ref'd DOM node
@@ -197,11 +197,11 @@ without a React render.
 |---|---|---|
 | PR1 | `PR1 uses one ink/parchment icon palette and gives every Pin type its own icon` | exact icon sizes, casing width, ink/parchment hexes, shadow, and four distinct icon paths anchored on the design box's bottom edge |
 | PR2 | `PR2 fills player-visible Pins and outlines hidden or unset ones` | visible Pins are filled at 26 px; `false` and absent (S7) are outlined at 30 px |
-| PR3 | `PR3 varies only visibility (fill and size) and never the icon by category` | the only outline inputs are `playerVisible !== true`; icon, casing and stroke widths are identical across types |
+| PR3 | `PR3 varies only the icon shape by category and only fill and size by visibility` | the icon differs by category; icon, casing, stroke widths and shadow stay unchanged between visible and hidden of one type; only `playerVisible !== true` produces the outline |
 | PR4 | `PR4 keeps the casing and the icon separable on all three contrast cases` | ink and parchment keep ≥7 contrast with each other and ≥4.5 from one colour on every swatch |
 | PR5 | `PR5 paints an ink casing with shadow, then the icon itself` | casing stroke + shadow, then fill and icon line; shadow does not leak |
 | PR6 | `PR6 fills visible Pins and outlines hidden or unset ones` | exactly one fill for a visible Pin; hidden/unset icons stroke in parchment with no fill |
-| PR7 | `PR7 paints the same icon recipe and focus ring on every contrast swatch` | same recipe across the three swatches, a two-tone rounded focus frame, and ≥4.5 contrast from one icon colour on each swatch |
+| PR7 | `PR7 paints the same icon recipe and focus frame on every contrast swatch` | same recipe across the three swatches, a two-tone rounded focus frame, and ≥4.5 contrast from one icon colour on each swatch |
 | PR8 | `PR8 reports the hovered Pin at its icon and suppresses hover during drag or map movement` | hover reports the icon's top-centre once per Pin; null on leave, drag, and map movement |
 | PR9 | `PR9 echoes "Hidden from players" in the tooltip and the Pin card, matching the outlined icon` | tooltip and inspector share the visibility label; tooltip hides on leave |
 | PR10 | `PR10 keeps user-facing GM strings free of the word "marker"` | rendered GM tooltip/card/chrome text and accessible labels contain no "marker" |

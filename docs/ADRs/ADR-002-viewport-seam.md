@@ -128,25 +128,26 @@ GM-only meaning moves from a hollow circle to an outlined icon. The wireframe
 remains historical evidence; Technical Specification FR-2 carries the same dated
 amendment.)*
 
-### Pin selection: click, virtual cursor, focus ring (pp-00048)
+### Pin selection: click, virtual cursor, focus frame (pp-00048)
 
 The pp-00006 verdict is implemented behind the seam, so click and keyboard
 selection resolve through one coordinate mapping:
 
 - **Hit-testing** stays in the canvas layer. A canvas click is resolved through
   Leaflet's `click` event (which suppresses the click after a drag) and
-  `containerPointToMapPixel`; reach is a screen distance converted once per click
-  so it survives every zoom level. `MapSurface.onPinPick(listener)` reports the
+  `containerPointToMapPixel`; reach is the Pin's icon box plus 4 px, converted
+  once per click so it survives every zoom level. `MapSurface.onPinPick(listener)` reports the
   Pin, or null for empty map.
 - **Virtual cursor.** `nearestPin()` starts at the Pin nearest the middle of the
   view; `stepPinCursor(from, direction)` moves to the nearest Pin in a direction
   (lateral offset weighted so straight-ahead wins; document order breaks ties).
   Both work on image pixels, which are uniformly scaled, so no zoom arithmetic
   leaves `CoordMapper`.
-- **Focus ring.** `focusPin(pinId)` paints a two-tone ring (dark casing, then a
-  high-contrast stroke) on the same canvas and pans the Pin into view with a
-  margin (WCAG 2.4.11). The surface never decides which Pin is ringed: the UI
-  passes the cursor Pin, or the selected Pin when nothing is browsed.
+- **Focus frame.** `focusPin(pinId)` paints a two-tone rounded frame (dark
+  casing, then a high-contrast stroke) 6 px outside the Pin's icon box on the
+  same canvas and pans the Pin into view with a margin (WCAG 2.4.11). The
+  surface never decides which Pin is framed: the UI passes the cursor Pin, or
+  the selected Pin when nothing is browsed.
 - **Focus proxy.** One visually hidden button, accessible name "Browse pins", is the only
   Tab stop for Pins. Plain arrows step the cursor, Enter selects the Pin under it
   (or starts browsing when the cursor is nowhere), Escape clears the selection
@@ -161,7 +162,7 @@ selection resolve through one coordinate mapping:
   and nothing else: no command, no dirty flag, no autosave.
 
 Manual assistive-technology testing (NVDA/Orca/VoiceOver) and a forced-colors
-ring fallback remain open before accessibility conformance is claimed (pp-00006
+frame fallback remain open before accessibility conformance is claimed (pp-00006
 caveats); DD-5, DD-6 and DD-7 are untouched.
 
 The canvas is fixed to the Map container, not the moving Leaflet pane. Mapper

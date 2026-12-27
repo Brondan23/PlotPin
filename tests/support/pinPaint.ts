@@ -6,7 +6,7 @@
  * instead of raw canvas calls.
  */
 import type { Marker } from '../../src/domain/campaign.js';
-import { PIN_ICON_BOX, pinIconFirstPoint } from '../../src/viewport/pinIcons.js';
+import { PIN_ICON_BOX } from '../../src/viewport/pinIcons.js';
 import {
   PIN_ICON_CASING_WIDTH,
   PIN_ICON_INK,
@@ -41,6 +41,8 @@ export function pathOrigin(paint: RecordedPaint): [number, number] {
 export function iconPathOrigin(pin: Marker, at: { x: number; y: number }): [number, number] {
   const visual = pinVisualFor(pin);
   const box = pinIconBox(at, visual);
-  const [x, y] = pinIconFirstPoint(visual.icon, visual.size / PIN_ICON_BOX, box.left, box.top);
-  return [x, y];
+  const first = visual.icon.commands[0];
+  if (first?.kind !== 'move') throw new Error('every icon must start with a move command');
+  const scale = visual.size / PIN_ICON_BOX;
+  return [box.left + first.x * scale, box.top + first.y * scale];
 }

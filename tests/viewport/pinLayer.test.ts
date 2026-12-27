@@ -241,7 +241,7 @@ describe('Pin icon renderer', () => {
     surface.destroy();
   });
 
-  it('PR7 paints the same icon recipe and focus ring on every contrast swatch', () => {
+  it('PR7 paints the same icon recipe and focus frame on every contrast swatch', () => {
     const recipes = CONTRAST_SWATCHES.map((swatch) => {
       const { surface, paints, arcs } = setup();
       surface.setMarkers(MAP.id, [filledMarker('pin', 400, 300, 'npc', true)]);
