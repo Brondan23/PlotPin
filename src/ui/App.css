@@ -2354,12 +2354,6 @@ textarea:focus-visible,
   border-radius: 8px;
 }
 
-.panel-editor-footer {
-  display: flex;
-  justify-content: space-between;
-  gap: 6px;
-}
-
 .panel-delete-dialog {
   padding: 12px;
   background: linear-gradient(180deg, var(--surface-raised) 0%, #211813 100%);

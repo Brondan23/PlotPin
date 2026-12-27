@@ -120,41 +120,44 @@ export function PanelWorkspace({
         <p className="surface-hint">No notes attached to this Pin yet.</p>
       ) : (
         <ul className="panel-list">
-          {attached.map((panel) => (
-            <li key={panel.id} className="panel-list-item">
-              <span className="panel-list-title">{panel.title}</span>
-              <button
-                type="button"
-                className="panel-list-action"
-                aria-label={`Open ${panel.title}`}
-                onClick={() => {
-                  setOpenPanelState({ panelId: panel.id, editing: false });
-                }}
-              >
-                Open
-              </button>
-              <button
-                type="button"
-                className="panel-list-action"
-                aria-label={`Detach ${panel.title}`}
-                onClick={() => {
-                  detach(panel.id);
-                }}
-              >
-                Detach
-              </button>
-              <button
-                type="button"
-                className="panel-list-action panel-list-delete"
-                aria-label={`Delete ${panel.title}`}
-                onClick={() => {
-                  requestDelete(panel.id);
-                }}
-              >
-                Delete
-              </button>
-            </li>
-          ))}
+          {attached.map((panel) => {
+            const isOpen = activePanel?.id === panel.id;
+            return (
+              <li key={panel.id} className="panel-list-item">
+                <span className="panel-list-title">{panel.title}</span>
+                <button
+                  type="button"
+                  className="panel-list-action"
+                  aria-label={`${isOpen ? 'Close' : 'Open'} ${panel.title}`}
+                  onClick={() => {
+                    setOpenPanelState(isOpen ? null : { panelId: panel.id, editing: false });
+                  }}
+                >
+                  {isOpen ? 'Close' : 'Open'}
+                </button>
+                <button
+                  type="button"
+                  className="panel-list-action"
+                  aria-label={`Detach ${panel.title}`}
+                  onClick={() => {
+                    detach(panel.id);
+                  }}
+                >
+                  Detach
+                </button>
+                <button
+                  type="button"
+                  className="panel-list-action panel-list-delete"
+                  aria-label={`Delete ${panel.title}`}
+                  onClick={() => {
+                    requestDelete(panel.id);
+                  }}
+                >
+                  Delete
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
 
@@ -211,26 +214,6 @@ export function PanelWorkspace({
               }}
             />
           )}
-          <div className="panel-editor-footer">
-            <button
-              type="button"
-              className="panel-action-button"
-              onClick={() => {
-                setOpenPanelState(null);
-              }}
-            >
-              Close note
-            </button>
-            <button
-              type="button"
-              className="panel-delete-button"
-              onClick={() => {
-                requestDelete(activePanel.id);
-              }}
-            >
-              Delete note…
-            </button>
-          </div>
         </div>
       ) : null}
 

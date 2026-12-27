@@ -147,10 +147,11 @@ describe('Note editor', () => {
     });
     expect(panelById(created.id)?.bodyMarkdown).toBe('');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close note' }));
+    fireEvent.click(screen.getByRole('button', { name: `Close ${created.title}` }));
 
     expect(panelById(created.id)?.bodyMarkdown).toBe('Typed just before closing');
     expect(useAppStore.getState().undo.past).toHaveLength(2);
+    expect(screen.queryByLabelText('Note body')).toBeNull();
   });
 
   it('PN3 preview renders sanitized CommonMark from the live draft', () => {
@@ -304,6 +305,25 @@ describe('Note editor', () => {
     expect(screen.queryByRole('region', { name: `Read ${ATTACHED_PANEL.title}` })).toBeNull();
   });
 
+  it('PN11 toggles an attached note between Open and Close in the Notes list without footer buttons', () => {
+    const { fake } = renderCampaign();
+    openNotes(fake);
+
+    fireEvent.click(screen.getByRole('button', { name: `Open ${ATTACHED_PANEL.title}` }));
+
+    const closeButton = screen.getByRole('button', { name: `Close ${ATTACHED_PANEL.title}` });
+    expect(screen.queryByRole('button', { name: `Open ${ATTACHED_PANEL.title}` })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Close note' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete note…' })).toBeNull();
+    expect(screen.getByRole('region', { name: `Read ${ATTACHED_PANEL.title}` })).toBeTruthy();
+
+    fireEvent.click(closeButton);
+
+    expect(screen.queryByRole('region', { name: `Read ${ATTACHED_PANEL.title}` })).toBeNull();
+    expect(screen.getByRole('button', { name: `Open ${ATTACHED_PANEL.title}` })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: `Close ${ATTACHED_PANEL.title}` })).toBeNull();
+  });
+
   it('shows resolved images in the read-only note view', async () => {
     const storage = createInMemoryStorageClient();
     const imagePath = 'assets/map-ab12cd34ef56.png';
@@ -342,13 +362,13 @@ describe('Note editor', () => {
     openNotes(fake);
     fireEvent.click(screen.getByRole('button', { name: `Open ${ATTACHED_PANEL.title}` }));
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete note…' }));
+    fireEvent.click(screen.getByRole('button', { name: `Delete ${ATTACHED_PANEL.title}` }));
     const dialog = screen.getByRole('alertdialog', { name: `Delete ${ATTACHED_PANEL.title}?` });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(panelById(ATTACHED_PANEL.id)).toBeDefined();
     expect(useAppStore.getState().status.dirty).toBe(false);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Delete note…' }));
+    fireEvent.click(screen.getByRole('button', { name: `Delete ${ATTACHED_PANEL.title}` }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete Note' }));
 
     expect(panelById(ATTACHED_PANEL.id)).toBeUndefined();
